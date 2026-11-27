@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: tournament-lobby-demo
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PROVIDER_MODE
+        value: mock
+      - key: STEAM_ALLOWLIST
+        sync: false

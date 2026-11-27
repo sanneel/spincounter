@@ -1,0 +1,238 @@
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
+
+const base = 'https://dathost.com/api/0.1';
+export const MATCHZY_WEBHOOK_PATH = '/api/matchzy/webhook';
+export const MATCHZY_CONFIG_PREFIX = '/api/matchzy/config/';
+const safeId = /^[A-Za-z0-9_-]{1,128}$/;
+const tokenRE = /^[A-Za-z0-9_-]{24,256}$/;
+const numericID = /^[0-9]{12}$/;
+const validSteam = id => typeof id === 'string' && /^[0-9]{17}$/.test(id) &&
+  BigInt(id) >= 76561197960265729n && BigInt(id) <= 76561202255233023n;
+const safeToken = t => typeof t === 'string' && tokenRE.test(t);
+function slotNum(v) {
+  if ([1, '1', 'a', 'A'].includes(v)) return 1;
+  if ([2, '2', 'b', 'B'].includes(v)) return 2;
+  throw new Error('Invalid MatchZy server slot.');
+}
+function bearer(header, secret) {
+  if (typeof header !== 'string' || !safeToken(secret) || header.length !== secret.length + 7) return false;
+  const seen = Buffer.from(header);
+  const expected = Buffer.from('Bearer ' + secret);
+  return seen.length === expected.length && timingSafeEqual(seen, expected);
+}
+function addr(server) {
+  const h = server.raw_ip || server.ip;
+  const p = Number(server.ports?.game);
+  if (typeof h !== 'string' || (!isIP(h) && !/^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(h)) ||
+      !Number.isInteger(p) || p < 1 || p > 65535) throw new Error('DatHost returned an invalid match address.');
+  return (isIP(h) === 6 ? '[' + h + ']' : h) + ':' + p;
+}
+const score = n => Number.isSafeInteger(n) && n >= 0 && n <= 999;
+const opposite = i => (i === 0 ? 1 : 0);
+
+export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin } = {}) {
+  if (env.MATCHZY_ACK_DEDICATED_TEST !== 'yes') throw new Error('MatchZy needs explicit dedicated-server test configuration.');
+  const { DATHOST_EMAIL: email, DATHOST_PASSWORD: password, DATHOST_SERVER_1_ID: s1, DATHOST_SERVER_2_ID: s2 } = env;
+  const oneSlot = env.MATCHZY_SMOKE_TWO_PLAYERS === 'yes';
+  const needServers = oneSlot ? [s1] : [s1,s2];
+  const checkSlot = v => {
+    const slot = slotNum(v);
+    if (oneSlot && slot !== 1) throw new Error('MatchZy smoke mode permits only server slot 1.');
+    return slot;
+  };
+  if (typeof email !== 'string' || !email || email.includes(':') || typeof password !== 'string' || !password ||
+      !needServers.every(s => typeof s === 'string' && safeId.test(s)) || (!oneSlot && s1 === s2)) {
+    throw new Error(oneSlot ? 'DatHost credentials and the dedicated server 1 ID are required.' : 'DatHost credentials and two distinct dedicated server IDs are required.');
+  }
+  let publicOrigin;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'https:' || parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.username || parsed.password ||
+        !/^[a-z0-9][a-z0-9.-]*\.[a-z][a-z0-9-]*$/i.test(parsed.hostname) || parsed.hostname.endsWith('.local')) throw Error();
+    publicOrigin = parsed.origin;
+  } catch { throw new Error('A public HTTPS origin is required for MatchZy.'); }
+  const map = env.MATCHZY_MAP || 'de_dust2';
+  if (!/^(?:de|cs)_[a-z0-9_]{1,24}$/.test(map)) throw new Error('Invalid MatchZy map.');
+  const auth = 'Basic ' + Buffer.from(email + ':' + password).toString('base64');
+  const claims = new Map();
+  const idToClaim = id => [...claims.values()].find(c => c.providerId === id);
+  const path = slot => '/game-servers/' + (slot === 1 ? s1 : s2);
+  const serverId = slot => slot === 1 ? s1 : s2;
+  const bootTimeout = 180_000;
+
+  async function api(route, { method = 'GET', fields, json = true } = {}) {
+    const options = { method, redirect:'error', signal:AbortSignal.timeout(15000),
+      headers:{ Authorization:auth, Accept:'application/json' } };
+    if (fields) {
+      const form = new FormData();
+      for (const [k,v] of Object.entries(fields)) form.append(k,v);
+      options.body = form;
+    }
+    const response = await fetcher(base + route, options);
+    if (!response.ok) {
+      const error = new Error('DatHost action failed (HTTP ' + response.status + ').');
+      error.httpStatus = response.status;
+      throw error;
+    }
+    if (json) return response.json();
+  }
+
+  function config(c) {
+    return {
+      matchid: Number(c.providerId),
+      num_maps: 1, maplist: [map], map_sides: ['team1_ct'], skip_veto: true,
+      players_per_team: 1, min_players_to_ready: 1, clinch_series: true,
+      team1: { id:c.teams[0], name:c.teams[0], players:{ [c.players[0]]:'Player 1' } },
+      team2: { id:c.teams[1], name:c.teams[1], players:{ [c.players[1]]:'Player 2' } },
+      spectators: { players:{} },
+      cvars: {
+        matchzy_remote_log_url: publicOrigin + MATCHZY_WEBHOOK_PATH,
+        matchzy_remote_log_header_key: 'Authorization',
+        matchzy_remote_log_header_value: 'Bearer ' + c.eventToken,
+      },
+    };
+  }
+  function status(c) {
+    const active = !c.terminal && !c.error && c.setup && !!c.address;
+    return { providerId:c.providerId, address:active ? c.address : null, ready:active,
+      status:c.error ? 'review' : c.canceled ? 'canceled' : c.terminal ? 'finished' : c.live && active ? 'running' : active ? 'ready' : 'starting',
+      winner:c.winner ?? null, scores:c.scores ?? null, cancelReason:c.canceled ? 'MATCHZY_NO_WINNER' : null };
+  }
+  function finalize(c) {
+    if (!c.seriesEnd || !c.mapResult || !c.live || c.terminal || c.error) return;
+    if (c.seriesEnd.side !== c.mapResult.side) { c.error = true; return; }
+    c.winner = c.players[c.seriesEnd.side];
+    c.scores = c.mapResult.scores;
+    c.terminal = true;
+  }
+  const side = b => b?.winner?.team === 'team1' ? 0 : b?.winner?.team === 'team2' ? 1 : null;
+  const exactTeam = (body, c, i) => {
+    const t = body['team' + (i+1)];
+    return t?.id === c.teams[i] && t?.name === c.teams[i];
+  };
+
+  return {
+    async start({ slot, matchId, players, webhookToken }) {
+      slot = checkSlot(slot);
+      if (typeof matchId !== 'string' || !safeId.test(matchId) || !Array.isArray(players) || players.length !== 2 ||
+          !players.every(validSteam) || players[0] === players[1] || !safeToken(webhookToken)) throw new Error('Invalid MatchZy match parameters.');
+      const prev = claims.get(slot);
+      if (prev && (!prev.terminal || !prev.winner || prev.stopping)) throw new Error('MatchZy slot is busy or needs manual reconciliation.');
+      let providerId;
+      do { providerId = String(randomInt(100_000_000_000,999_999_999_999)); } while (idToClaim(providerId));
+      const c = { providerId, matchId, players:[...players], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
+        eventToken:webhookToken, configToken:randomBytes(32).toString('base64url'), startedAt:Date.now(),
+        owned:false, posted:false, submitting:false, submitted:false, setup:false, live:false, terminal:false, error:false, address:null };
+      claims.set(slot,c);
+      try {
+        const server = await api(path(slot));
+        if (server.id !== serverId(slot) || server.game !== 'cs2' || server.booting !== false ||
+            (prev?.owned ? typeof server.on !== 'boolean' : server.on !== false)) {
+          throw new Error('MatchZy requires a verified CS2 server; a new slot must be stopped.');
+        }
+        c.posted = true;
+        await api(path(slot)+'/start',{ method:'POST', fields:{allow_host_reassignment:'false'}, json:false });
+        c.owned = true;
+        return { providerId, address:null, ready:false };
+      } catch (e) {
+        if (!c.posted || [400,401,403,404,409,422,507].includes(e.httpStatus)) {
+          if (prev) claims.set(slot,prev); else claims.delete(slot);
+          throw e;
+        }
+        c.error = true;
+        throw Object.assign(new Error('MatchZy boot outcome uncertain; inspect the dedicated DatHost server before retrying.'),{uncertain:true});
+      }
+    },
+    async poll({slot,providerId}) {
+      slot = checkSlot(slot);
+      const c = claims.get(slot);
+      if (!c || c.providerId !== providerId) throw new Error('Unknown MatchZy reservation.');
+      if (c.terminal || c.error || c.stopping || !c.owned || c.submitting) return status(c);
+      if (Date.now() - c.startedAt > bootTimeout && !c.setup) {
+        c.error = true;
+        return status(c);
+      }
+      const running = await api(path(slot));
+      if (claims.get(slot)!==c || c.stopping || c.terminal || c.error || c.submitting) return status(c);
+      if (running.id !== serverId(slot) || running.game !== 'cs2') throw new Error('MatchZy server identity changed.');
+      if (running.on !== true || running.booting !== false) { c.address=null;return status(c); }
+      c.address = addr(running);
+      if (!c.submitted) {
+        c.submitting = true;
+        // Only fixed syntax + vetted HTTPS origin + numeric path + random base64url text is interpolated.
+        const line = 'matchzy_loadmatch_url "' + publicOrigin + MATCHZY_CONFIG_PREFIX + providerId + '.json" "Authorization" "Bearer ' + c.configToken + '"';
+        try {
+          await api(path(slot)+'/console',{method:'POST',fields:{line},json:false});
+          c.submitted = true;
+        } catch {
+          // Do not fire the console command twice if its outcome is uncertain.
+          c.error = true;
+        } finally { c.submitting = false; }
+      }
+      return status(c);
+    },
+    getConfig({providerId,authorization}) {
+      if (typeof providerId !== 'string' || !numericID.test(providerId)) return null;
+      const c = idToClaim(providerId);
+      if (!c || !c.owned || !(c.submitting || c.submitted) || c.terminal || c.error || c.stopping ||
+          !bearer(authorization,c.configToken)) return null;
+      c.configFetched = true;
+      return config(c);
+    },
+    acceptEvent({authorization,body}) {
+      if (!Number.isSafeInteger(body?.matchid) || !numericID.test(String(body.matchid))) return {accepted:false};
+      const providerId = String(body.matchid), c = idToClaim(providerId);
+      if (!c || !c.owned || !c.configFetched || c.stopping || !bearer(authorization,c.eventToken)) return {accepted:false};
+      const yes = {accepted:true,providerId};
+      if (c.terminal || c.error) return yes; // authenticated repeat cannot change a terminal outcome
+      switch (body.event) {
+        case 'series_start':
+          if (body.num_maps !== 1 || !exactTeam(body,c,0) || !exactTeam(body,c,1)) return {accepted:false};
+          c.setup = true;
+          break;
+        case 'going_live':
+          if (body.map_number !== 0 || !c.setup) return {accepted:false};
+          c.live=true;
+          break;
+        case 'map_result': {
+          const winning = side(body), scores = [body.team1?.score,body.team2?.score];
+          if (body.map_number !== 0 || !c.setup || !c.live || winning===null ||
+              ![0,1].every(i => exactTeam(body,c,i) && Array.isArray(body['team'+(i+1)].players) &&
+                body['team'+(i+1)].players.length===1 && body['team'+(i+1)].players[0]?.steamid===c.players[i]) ||
+              !scores.every(score) || scores[winning] <= scores[opposite(winning)]) return {accepted:false};
+          if (c.mapResult && (c.mapResult.side!==winning || c.mapResult.scores.some((n,i)=>n!==scores[i]))) c.error=true;
+          else c.mapResult={side:winning,scores};
+          break;
+        }
+        case 'series_end': {
+          if (!c.setup) return {accepted:false};
+          if (body.winner?.team==='none') {
+            c.canceled=true;c.terminal=true;return yes;
+          }
+          const winning = side(body), scores = [body.team1_series_score,body.team2_series_score];
+          if (winning===null || scores[winning]!==1 || scores[opposite(winning)]!==0) return {accepted:false};
+          if (c.seriesEnd && c.seriesEnd.side!==winning) c.error=true;
+          else c.seriesEnd={side:winning};
+          break;
+        }
+        default:
+          return yes; // authenticated routine MatchZy events need not be stored
+      }
+      finalize(c);
+      return yes;
+    },
+    async stop({slot}) {
+      slot=checkSlot(slot);
+      const c=claims.get(slot);
+      if (c && !c.owned && c.posted) throw new Error('MatchZy boot outcome unknown; verify this DatHost server manually.');
+      if (!c?.owned || c.stopping) return {stopped:false};
+      c.stopping=true;
+      try {
+        await api(path(slot)+'/stop',{method:'POST',json:false});
+        if (claims.get(slot)===c) claims.delete(slot);
+        return {stopped:true};
+      } finally { c.stopping=false; }
+    },
+  };
+}

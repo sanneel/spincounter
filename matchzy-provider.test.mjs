@@ -1,0 +1,126 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {makeMatchZyProvider, MATCHZY_WEBHOOK_PATH} from './matchzy-provider.mjs';
+
+const origin='https://example.onrender.com';
+const env={MATCHZY_ACK_DEDICATED_TEST:'yes',DATHOST_EMAIL:'test@example.com',DATHOST_PASSWORD:'fixture',DATHOST_SERVER_1_ID:'a',DATHOST_SERVER_2_ID:'b'};
+const players=['76561198000000101','76561200000000104'];
+const other=['76561198000000102','76561198000000103'];
+const eventsToken='my-test-event-token-1234567890234';
+const otherToken='other-test-event-token-2345678901234';
+function fixture() {
+  const servers=new Map(['a','b'].map((id,i)=>[id,{id,game:'cs2',on:false,booting:false,raw_ip:'192.0.2.'+(10+i),ports:{game:27015}}]));
+  const calls=[];
+  let failure=null, configLoader;
+  const fetcher=async (url,opt)=>{
+    const u=new URL(url); assert.equal(u.origin,'https://dathost.com');
+    assert.equal(opt.headers.Authorization, 'Basic '+Buffer.from('test@example.com:fixture').toString('base64'));
+    assert.equal(opt.redirect,'error');
+    const match=u.pathname.match(/^\/api\/0\.1\/game-servers\/([ab])(?:\/(start|stop|console))?$/);
+    assert(match);
+    const [,id,op]=match, server=servers.get(id);
+    calls.push([opt.method,id,op]);
+    if(!op){assert.equal(opt.method,'GET');return Response.json(server);}
+    assert.equal(opt.method,'POST');
+    if(op==='start'){
+      assert.equal(opt.body.get('allow_host_reassignment'),'false');
+      server.on=true;server.booting=true;
+      return new Response(null,{status:failure==='start'?503:200});
+    }
+    if(op==='stop'){server.on=server.booting=false;return new Response(null,{status:200});}
+    const line=opt.body.get('line');
+    const m=line.match(/^matchzy_loadmatch_url "https:\/\/example\.onrender\.com\/api\/matchzy\/config\/(\d{12})\.json" "Authorization" "Bearer ([a-zA-Z0-9_-]+)"$/);
+    assert(m);
+    if(failure==='console')return new Response(null,{status:503});
+    configLoader?.(m[1],m[2]);
+    return new Response(null,{status:200});
+  };
+  const provider=makeMatchZyProvider({env,origin,fetcher});
+  return {provider,servers,calls,fail(v){failure=v;},loader(fn){configLoader=fn;}};
+}
+const start=(p,slot,team=players,webhookToken=eventsToken)=>p.start({slot,matchId:'local-'+slot,players:team,webhookToken});
+function emit(p,c,event,fields={},token=eventsToken) {
+  return p.acceptEvent({authorization:'Bearer '+token,body:{matchid:c.matchid,event,...fields}});
+}
+const roster=(c,scores)=>[c.team1,c.team2].map((t,i)=>({id:t.id,name:t.name,score:scores?.[i],players:Object.keys(t.players).map(steamid=>({steamid}))}));
+function finish(p,c) {
+  const [team1,team2]=roster(c,[13,7]);
+  const winner={team:'team1',side:'ct'};
+  assert.equal(emit(p,c,'going_live',{map_number:0}).accepted,true);
+  assert.equal(emit(p,c,'series_end',{winner,team1_series_score:1,team2_series_score:0}).accepted,true);
+  assert.equal(emit(p,c,'map_result',{winner,team1,team2,map_number:0}).accepted,true);
+}
+
+test('dedicated servers boot in parallel, config retrieval and readiness are authenticated, results close/reuse slots',async()=>{
+  const f=fixture(), p=f.provider, configs=new Map();
+  f.loader((id,secret)=>{
+    assert.equal(p.getConfig({providerId:id,authorization:'Bearer '+eventsToken}),null);
+    const conf=p.getConfig({providerId:id,authorization:'Bearer '+secret});
+    assert(conf);assert.equal(conf.matchid, Number(id));assert.equal(conf.players_per_team,1);
+    assert.equal(conf.cvars.matchzy_remote_log_url,origin+MATCHZY_WEBHOOK_PATH);
+    assert.equal(conf.cvars.matchzy_remote_log_header_value,'Bearer '+(configs.size===0?eventsToken:otherToken));
+    configs.set(id,conf);
+  });
+  const [a,b]=await Promise.all([start(p,1),start(p,2,other,otherToken)]);
+  assert.notEqual(a.providerId,b.providerId);
+  assert.equal((await p.poll({slot:1,providerId:a.providerId})).ready,false);
+  assert.equal(f.calls.filter(([, ,op])=>op==='console').length,0);
+  f.servers.get('a').booting=false;
+  await Promise.all([p.poll({slot:1,providerId:a.providerId}),p.poll({slot:1,providerId:a.providerId})]);
+  assert.equal(f.calls.filter(([, ,op])=>op==='console').length,1);
+  f.servers.get('b').booting=false;
+  await p.poll({slot:2,providerId:b.providerId});
+  const c=configs.get(a.providerId);
+  const [team1,team2]=roster(c);
+  assert.equal(emit(p,c,'series_start',{team1,team2,num_maps:1},otherToken).accepted,false);
+  assert.equal(emit(p,c,'series_start',{team1,team2,num_maps:1}).accepted,true);
+  assert.equal((await p.poll({slot:1,providerId:a.providerId})).address,'192.0.2.10:27015');
+  assert.equal((await p.poll({slot:2,providerId:b.providerId})).ready,false);
+  finish(p,c);
+  const out=await p.poll({slot:1,providerId:a.providerId});
+  assert.equal(out.status,'finished');assert.equal(out.winner,players[0]);assert.deepEqual(out.scores,[13,7]);
+  assert.equal(out.address,null);
+  const final=await start(p,1,[players[0],other[0]]);
+  assert.notEqual(final.providerId,a.providerId);
+  assert.equal(emit(p,c,'series_end',{winner:{team:'none'}}).accepted,false);
+  assert.deepEqual(await p.stop({slot:1}),{stopped:true});
+  assert.deepEqual(await p.stop({slot:2}),{stopped:true});
+  assert.deepEqual(await p.stop({slot:2}),{stopped:false});
+});
+test('no start on an unmanaged live server; uncertain boot is not retried',async()=>{
+  const f=fixture(),p=f.provider;
+  assert.throws(()=>makeMatchZyProvider({env:{...env,MATCHZY_ACK_DEDICATED_TEST:'no'},origin}),/explicit/);
+  assert.throws(()=>makeMatchZyProvider({env,origin:'http://localhost'}),/HTTPS/);
+  f.servers.get('a').on=true;
+  await assert.rejects(start(p,1),/stopped/);
+  assert.equal(f.calls.filter(([method])=>method==='POST').length,0);
+  f.servers.get('a').on=false;f.fail('start');
+  await assert.rejects(start(p,1),{uncertain:true});
+  await assert.rejects(start(p,1),/busy/);
+  await assert.rejects(p.stop({slot:1}),/manually/);
+});
+test('never releases wrong roster or single uncorroborated result', async()=>{
+  const f=fixture(),p=f.provider;let c;
+  f.loader((id,key)=>{c=p.getConfig({providerId:id,authorization:'Bearer '+key});});
+  const a=await start(p,1);f.servers.get('a').booting=false;
+  await p.poll({slot:1,providerId:a.providerId});
+  const [team1,team2]=roster(c,[13,4]);const winner={team:'team1'};
+  emit(p,c,'series_start',{team1,team2,num_maps:1});emit(p,c,'going_live',{map_number:0});
+  const wrong={...team2,players:[{steamid:other[0]}]};
+  assert.equal(emit(p,c,'map_result',{winner,team1,team2:wrong,map_number:0}).accepted,false);
+  emit(p,c,'series_end',{winner,team1_series_score:1,team2_series_score:0});
+  assert.equal((await p.poll({slot:1,providerId:a.providerId})).winner,null);
+  assert.equal(emit(p,c,'map_result',{winner,team1,team2,map_number:0}).accepted,true);
+  assert.equal((await p.poll({slot:1,providerId:a.providerId})).winner,players[0]);
+});
+
+test('explicit two-player smoke mode needs only slot 1 and rejects slot 2 before network',async()=>{
+  let calls=0;
+  const p=makeMatchZyProvider({origin,env:{...env,DATHOST_SERVER_2_ID:undefined,MATCHZY_SMOKE_TWO_PLAYERS:'yes'},
+    fetcher:async()=>{calls++;return Response.json({id:'a',game:'cs2',on:false,booting:false});}});
+  await assert.rejects(start(p,2),/only server slot 1/);
+  await assert.rejects(p.poll({slot:2,providerId:'123'}),/only server slot 1/);
+  await assert.rejects(p.stop({slot:2}),/only server slot 1/);
+  assert.equal(calls,0);
+  assert.equal((await start(p,1)).ready,false);
+});

@@ -1,0 +1,30 @@
+SpinCounter | ტესტის სერვერი და Render-ის ჩაბარება
+
+სატესტო რეჟიმია: რეალური ფული, დეპოზიტი და გასანაღდებელი პრიზი არ არსებობს.
+საიტი საჯაროდ არ გაუზიაროთ. კოდი private repository-ში შეინახეთ.
+არ გამოიყენოთ არც ერთი არსებული სერვერი, რომელიც ამ ტესტისთვის ცალკე არ გამოგიყვიათ.
+
+როლები
+• Render: Steam Login, ოთხი ადგილი, საერთო მაგიდა, Ready და მატჩის მდგომარეობა.
+• DatHost: CS2 თამაშის ჰოსტინგი და მისამართი; API-ით start/stop/console.
+• MatchZy: საკუთარი 1v1-ის ორი SteamID64-ის გუნდებში ჩასმა და მატჩის მოვლენები.
+
+პირველი რეალური ტესტი, მხოლოდ ერთი სერვერი
+1. DatHost-ში აირჩიე CS2, Istanbul. ოფიციალური API-ის მინიმუმი 5 ჰოსტინგის სლოტია; მატჩის წესებში თითო გუნდში 1 მოთამაშე იქნება.
+2. Mods & Plugins → MetaMod, CounterStrikeSharp, MatchZy → Save და restart. არ ჩართო პარალელურად CS2 Retakes ან DatHost-ის native Match API ამავე სატესტო მატჩზე. Panel Console-ში css_plugins list-ით დაადასტურე, რომ MatchZy ჩაიტვირთა.
+3. პირველი სრული ავტომატური ტურნირის წინ, ორ მოწვეულ Steam ანგარიშზე შევამოწმოთ ერთი მოკლე 1v1, კონფიგურაციის მიღება, ავტორიზებული მოვლენები, ანგარიში და სერვერის გაჩერება. პირველი ნამდვილი ტესტისთვის Render-ში ჩართე MATCHZY_SMOKE_TWO_PLAYERS=yes და მიუთითე მხოლოდ DATHOST_SERVER_1_ID; მაგიდა ორკაციანი გახდება. სრული Ready-ნაკადისთვის ორი უკვე შექმნილი სერვერის ID გვჭირდება. ორივე smoke პარამეტრს და MatchZy რეჟიმს მხოლოდ ანგარიში და შესაძლო დარიცხვა რომ დადასტურდება, მაშინ შეეხე.
+4. როცა პირველი წარმატებულია, დაამატე მეორე ცალკე ტესტ-სერვერი და იგივე პლაგინები, შემდეგ წაშალე MATCHZY_SMOKE_TWO_PLAYERS. ნახევარფინალები პარალელურია, ფინალი ერთ გათავისუფლებულ სერვერზეა. გარიგების ფასს ან სერვერის ყიდვას ეს ფაილი არ ადასტურებს.
+შენიშვნა: ჩართული სერვერი შეიძლება განაგრძობდეს დარიცხვას, თუ Render გაითიშა. ჩართე autostop სადაც ხელმისაწვდომია და ყოველი ტესტის შემდეგ პანელში თავად გადაამოწმე off მდგომარეობა.
+
+საიტისთვის Claude-ზე გადასაცემი დავალება
+„გამოიყენე ამ ZIP-ის განახლებული ფაილები private repository-ში. Render-ზე პირველად PROVIDER_MODE=mock დატოვე, გაუშვი npm test, დააყენე ოთხი STEAM_ALLOWLIST და გადაამოწმე HTTPS Steam Login + /healthz. ნუ შეცვლი ლობის მიმართულებებს, სანამ mock ტესტი არ გაივლის. MatchZy რეჟიმში არ გადახვიდე, სანამ ორი ცალკე სატესტო სერვერის ხელმისაწვდომობას არ დაგიდასტურებ. არ გამოაქვეყნო source, არ წაიკითხო/დაბეჭდო პაროლები და არ ჩართო რეალური გადახდები. DatHost-ის email/password და სერვერის ID-ები მხოლოდ Render-ის Environment-ში დაემატოს; არასდროს ჩასვა კოდში ან prompt-ში.“
+
+რეჟიმი სრულად ჩასართავად: PROVIDER_MODE=matchzy; MATCHZY_ACK_DEDICATED_TEST=yes; DATHOST_EMAIL; DATHOST_PASSWORD; DATHOST_SERVER_1_ID; DATHOST_SERVER_2_ID. ზუსტი დამატებითი ველები ნახე MATCHZY.md-ში. არ გამოიყენო ნამდვილი Steam-ის პაროლი DatHost-ზე.
+წაკითხვის ტესტი: node dathost-preflight.mjs. ეს მხოლოდ GET-ით ამოწმებს უკვე მითითებულ სერვერს, არ რთავს და არ ყიდულობს.
+
+ოფიციალური წყაროები:
+https://help.dathost.net/article/133-cs2-practice-and-scrims
+https://dathost.com/reference/cs2-servers-rest-api
+https://dathost.com/reference/post_game_servers
+https://shobhit-pathak.github.io/MatchZy/match_setup/
+https://shobhit-pathak.github.io/MatchZy/configuration/

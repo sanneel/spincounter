@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#121711">
+<meta name="description" content="SpinCounter — კერძო სატესტო მატჩი">
+<title>SpinCounter · სატესტო მაგიდა</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header class="top"><div class="wrap bar"><a href="/" class="brand" aria-label="SpinCounter მთავარი"><span aria-hidden="true" class="logo">✳</span>SpinCounter</a><div class="right"><span class="tag"><i></i> <span id="mode">TEST ENVIRONMENT</span></span><button id="logout" class="subtle" hidden>გასვლა</button></div></div></header>
+<main class="wrap">
+<section class="hero">
+<div class="hero-title"><div class="kicker">01 / PRIVATE MATCH</div><h1>დაჯექი.<br><em>ითამაშე.</em></h1><p id="heroCopy">ოთხი ადგილი, ერთი სპინი, ერთი გამარჯვებული.</p></div>
+<aside class="wallet" aria-label="სატესტო ბალანსი"><span>სატესტო ბალანსი</span><strong id="balance">—</strong><small>ქულა · არა რეალური ფული</small></aside>
+</section>
+<section class="grid">
+ <section class="panel lobby">
+  <div class="panel-title"><div><span class="kicker">01 / LOBBY</span><h2>სათამაშო მაგიდა</h2></div><strong class="count" id="count">0 / 4</strong></div>
+  <p id="lobbyCopy">შეავსეთ ოთხივე ადგილი და ყველა მოთამაშემ დაადასტუროს მზადყოფნა.</p>
+  <div id="seats" class="seats" aria-label="სათამაშო ადგილები"></div>
+  <div class="actions"><a id="login" href="/auth/steam" class="button primary" hidden>Steam-ით შესვლა <span aria-hidden="true">↗</span></a><button id="join" class="primary" hidden>მაგიდასთან დაჯდომა</button><button id="ready" class="primary" hidden>მზად ვარ</button></div>
+  <p id="lobbyStatus" class="status" role="status">მაგიდა იტვირთება…</p>
+ </section>
+ <section class="panel spin">
+  <div class="panel-title"><div><span class="kicker">02 / PRIZE</span><h2>პრიზის ბორბალი</h2></div></div>
+  <div class="prize-row"><div class="wheel-box" aria-hidden="true"><div class="wheel" id="wheel"></div><span class="hub">SC</span><span class="pointer"></span></div><div class="prize-copy"><span>სატესტო პრიზი</span><output id="prize" aria-live="polite">—</output><p id="wheelStatus">ოთხივე მოთამაშის მზადყოფნის შემდეგ.</p></div></div>
+ </section>
+ <section class="panel match">
+  <div class="panel-title"><div><span class="kicker">03 / SERVER</span><h2 id="matchLabel">მატჩის სერვერი</h2></div><div class="right"><button id="reset" class="subtle" hidden>თავიდან</button><span id="phase" class="phase" role="status">მოლოდინი</span></div></div>
+  <p id="matchStatus">Connect ღილაკი ხელმისაწვდომი გახდება, როცა სერვერის მისამართი დადასტურდება.</p>
+  <div class="match-address" id="connection" hidden><span class="ip" id="ip"></span><button id="copy" class="subtle">IP-ის კოპირება</button><a id="connect" class="button primary">Connect to IP ↗</a></div>
+  <p class="copy-feedback" id="copyFeedback" role="status"></p>
+  <div id="score" class="score" hidden></div>
+  <section id="adminSim" class="sim-tools" hidden aria-label="სიმულაციის კონტროლი">
+   <h3>მატჩის სატესტო შედეგი</h3>
+   <p>მხოლოდ ადმინისტრატორისთვის. რეალური CS2 შედეგი არ არის.</p>
+   <div id="simulationRows"></div>
+  </section>
+ </section>
+</section>
+<p id="error" class="err" role="alert" hidden></p>
+</main>
+<footer class="wrap"><span>SpinCounter · კერძო ტესტი</span><span>ქულები არ განაღდება. რეალური გადახდები არ მუშავდება.</span></footer>
+</body>
+</html>
