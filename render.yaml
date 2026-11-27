@@ -13,5 +13,3 @@ services:
         value: "22"
       - key: PROVIDER_MODE
         value: mock
-      - key: STEAM_ALLOWLIST
-        sync: false

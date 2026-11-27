@@ -20,9 +20,13 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  if(!secure&&!local)throw new Error('HTTPS APP_ORIGIN or RENDER_EXTERNAL_URL required (except for explicit loopback tests)');
  const allowed=new Set((env.STEAM_ALLOWLIST||'').split(/[ ,\n]+/).filter(Boolean));
  if(local&&!allowed.size)for(let i=1;i<=4;i++)allowed.add('7656119800000010'+i);
- if(!allowed.size || [...allowed].some(x=>!isSteamID(x)))throw new Error('Set STEAM_ALLOWLIST to the invited SteamID64 values');
- const admin=env.ADMIN_STEAMID||[...allowed][0];
- if(!allowed.has(admin))throw new Error('ADMIN_STEAMID must be allowlisted');
+ if([...allowed].some(x=>!isSteamID(x)))throw new Error('STEAM_ALLOWLIST must contain only SteamID64 values');
+ // Empty STEAM_ALLOWLIST = any Steam account may sign in.
+ const open=allowed.size===0;
+ if(env.ADMIN_STEAMID&&!isSteamID(env.ADMIN_STEAMID))throw new Error('ADMIN_STEAMID must be a SteamID64');
+ // Host: ADMIN_STEAMID, else first allowlisted ID, else the first person who signs in.
+ let admin=env.ADMIN_STEAMID||[...allowed][0]||null;
+ if(admin&&!open&&!allowed.has(admin))throw new Error('ADMIN_STEAMID must be allowlisted');
  const mode=env.PROVIDER_MODE||'mock';
  const requiredSeats=env.MATCHZY_SMOKE_TWO_PLAYERS==='yes'&&['mock','matchzy'].includes(mode)?2:4;
  if(!['mock','dathost','matchzy'].includes(mode))throw new Error('Unknown PROVIDER_MODE');
@@ -34,7 +38,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
  function capMap(map,max){for(const [k,v] of map){if(v.expires<Date.now())map.delete(k)}while(map.size>=max)map.delete(map.keys().next().value)}
  function session(req){const x=sessions.get(cookie(req,'sc_session'));return x?.expires>=Date.now()?x.id:null}
- function login(req,res,id){capMap(sessions,300);sessions.delete(cookie(req,'sc_session'));let token=random();sessions.set(token,{id,expires:Date.now()+8*3600e3});if(!balances.has(id))balances.set(id,100);res.setHeader('Set-Cookie',[setCookie('sc_session',token,8*3600),setCookie('sc_openid','',0)])}
+ function login(req,res,id){capMap(sessions,300);sessions.delete(cookie(req,'sc_session'));let token=random();sessions.set(token,{id,expires:Date.now()+8*3600e3});if(!balances.has(id))balances.set(id,100);if(!admin)admin=id;res.setHeader('Set-Cookie',[setCookie('sc_session',token,8*3600),setCookie('sc_openid','',0)])}
  function reply(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body))}
  function redirect(res,to){res.writeHead(303,{Location:to});res.end()}
  function enforce(req){if(req.headers.origin!==origin||req.headers['x-spin-action']!=='1')throw fail(403,'მოთხოვნა უარყოფილია')}
@@ -137,7 +141,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
      const checked=await fetcher(STEAM,{method:'POST',body:verify,redirect:'error',signal:AbortSignal.timeout(8000)});
      if(!checked.ok||!(await checked.text()).split(/\r?\n/).includes('is_valid:true')||nonces.has(nonce))throw Error();
      capMap(nonces,2000);nonces.set(nonce,{expires:Date.now()+10*60e3});
-     if(!allowed.has(match[1]))return redirect(res,'/?login=denied');
+     if(!open&&!allowed.has(match[1]))return redirect(res,'/?login=denied');
      login(req,res,match[1]);void loadProfile(match[1]);return redirect(res,'/');
     }catch{return redirect(res,'/?login=failed')}
    }

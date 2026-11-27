@@ -77,3 +77,18 @@ test('two-player smoke path requests only slot one and settles a single test mat
  assert.equal(state.requiredSeats,2);assert.equal(state.simMatches.length,1);assert.equal(state.match.address,'192.0.2.11:27015');
  const done=await (await post('/api/mock-result',a,{label:state.match.label,side:1})).json();assert.equal(done.phase,'complete');assert.equal(done.me.balance,90+state.prize);
 });
+test('without STEAM_ALLOWLIST any Steam account signs in and the first one becomes host',async t=>{
+ const anyId='76561198123456789';
+ const app=build({APP_ORIGIN:'https://example.test'},{fetcher:async url=>url.startsWith('https://steamcommunity.com/profiles/')?new Response('',{status:404}):new Response('ns:http://specs.openid.net/auth/2.0\nis_valid:true\n')}),base=await start(app);
+ t.after(()=>app.server.close());
+ const sign=await fetch(base+'/auth/steam',{redirect:'manual'}),dest=new URL(sign.headers.get('location'));
+ const cookie=sign.headers.getSetCookie()[0].split(';')[0],ret=new URL(dest.searchParams.get('openid.return_to'));
+ const claimed='https://steamcommunity.com/openid/id/'+anyId;
+ const fields={ns:'http://specs.openid.net/auth/2.0',mode:'id_res',op_endpoint:'https://steamcommunity.com/openid/login',claimed_id:claimed,identity:claimed,return_to:ret.href,response_nonce:new Date().toISOString().slice(0,19)+'Zopen1',assoc_handle:'test',signed:'op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle',sig:'fixture'};
+ for(const [k,v]of Object.entries(fields))ret.searchParams.set('openid.'+k,v);
+ const ok=await fetch(base+ret.pathname+ret.search,{redirect:'manual',headers:{cookie}});assert.equal(ok.headers.get('location'),'/');
+ const session=ok.headers.getSetCookie()[0].split(';')[0];
+ const st=await (await fetch(base+'/api/state',{headers:{cookie:session}})).json();
+ assert.equal(st.me.id,anyId);assert.equal(st.canSimulate,true);
+ assert.throws(()=>build({APP_ORIGIN:'https://example.test',STEAM_ALLOWLIST:'not-an-id'}));
+});
