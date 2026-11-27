@@ -31,6 +31,7 @@ test('four clients join and ready, both matches and final, payout is once',async
 });
 test('real Steam route redirects only to Steam, validates signed approved ID, replay denied',async t=>{
  const app=build({APP_ORIGIN:'https://example.test',STEAM_ALLOWLIST:IDS.join(','),LOCAL_TEST_LOGIN:'yes'},{fetcher:async(url,opt)=>{
+  if(url==='https://steamcommunity.com/profiles/'+IDS[0]+'/?xml=1')return new Response('<profile><steamID><![CDATA[Zura <b>]]></steamID><avatarMedium><![CDATA[https://avatars.akamai.steamstatic.com/abc_medium.jpg]]></avatarMedium></profile>');
   assert.equal(url,'https://steamcommunity.com/openid/login');assert.equal(opt.body.get('openid.mode'),'check_authentication');return new Response('ns:http://specs.openid.net/auth/2.0\nis_valid:true\n');
  }}),base=await start(app);t.after(()=>app.server.close());
  const sign=await fetch(base+'/auth/steam',{redirect:'manual'});const dest=new URL(sign.headers.get('location'));
@@ -42,7 +43,10 @@ test('real Steam route redirects only to Steam, validates signed approved ID, re
  const cb=base+ret.pathname+ret.search;
  const missing=await fetch(cb,{redirect:'manual'});assert.equal(missing.headers.get('location'),'/?login=failed');
  const ok=await fetch(cb,{redirect:'manual',headers:{cookie}});assert.equal(ok.headers.get('location'),'/');
- assert.ok(ok.headers.getSetCookie()[0].includes('Secure'));assert.equal((await fetch(cb,{redirect:'manual',headers:{cookie}})).headers.get('location'),'/?login=failed');
+ assert.ok(ok.headers.getSetCookie()[0].includes('Secure'));
+ const session=ok.headers.getSetCookie()[0].split(';')[0];await new Promise(r=>setTimeout(r,20));
+ const me=(await (await fetch(base+'/api/state',{headers:{cookie:session}})).json()).me;
+ assert.equal(me.name,'Zura <b>');assert.equal(me.avatar,'https://avatars.akamai.steamstatic.com/abc_medium.jpg');assert.equal((await fetch(cb,{redirect:'manual',headers:{cookie}})).headers.get('location'),'/?login=failed');
  let forbidden=await fetch(base+'/api/test-login',{method:'POST',headers:{origin:app.origin,'x-spin-action':'1','content-type':'application/json'},body:JSON.stringify({id:IDS[0]})});
  assert.equal(forbidden.status,401);
 });

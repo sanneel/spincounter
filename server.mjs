@@ -27,7 +27,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  const requiredSeats=env.MATCHZY_SMOKE_TWO_PLAYERS==='yes'&&['mock','matchzy'].includes(mode)?2:4;
  if(!['mock','dathost','matchzy'].includes(mode))throw new Error('Unknown PROVIDER_MODE');
  const provider=givenProvider||(mode==='matchzy'?makeMatchZyProvider({env,origin,fetcher}):makeProvider({mode,env,origin,fetcher}));
- const sessions=new Map(), balances=new Map(), authFlows=new Map(), nonces=new Map();
+ const sessions=new Map(), balances=new Map(), profiles=new Map(), authFlows=new Map(), nonces=new Map();
  const newTable=()=>({id:random(),phase:'open',seats:[],prize:null,matches:[],error:null,startSlots:new Set(),pending:[],cleanup:Promise.resolve(true),uncertain:false,startedAt:0});
  let table=newTable();
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
@@ -38,11 +38,22 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  function reply(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body))}
  function redirect(res,to){res.writeHead(303,{Location:to});res.end()}
  function enforce(req){if(req.headers.origin!==origin||req.headers['x-spin-action']!=='1')throw fail(403,'მოთხოვნა უარყოფილია')}
- function label(id){return 'მოთამაშე '+(table.seats.findIndex(s=>s.id===id)+1)}
+ function label(id){return profiles.get(id)?.name||'მოთამაშე '+(table.seats.findIndex(s=>s.id===id)+1)}
+ const AVATAR=/^https:\/\/avatars\.(?:akamai\.|fastly\.|cloudflare\.)?steamstatic\.com\/[\w./-]+$/;
+ async function loadProfile(id){
+  try{
+   const r=await fetcher(`https://steamcommunity.com/profiles/${id}/?xml=1`,{redirect:'follow',signal:AbortSignal.timeout(6000)});
+   if(!r.ok)return;
+   const xml=(await r.text()).slice(0,200000),pick=tag=>{const open='<'+tag+'><![CDATA[',a=xml.indexOf(open),b=a<0?-1:xml.indexOf(']]></'+tag+'>',a);return a<0||b<0?null:xml.slice(a+open.length,b)};
+   const name=String(pick('steamID')||'').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,32);
+   const avatar=pick('avatarMedium');
+   if(name)profiles.set(id,{name,avatar:AVATAR.test(avatar||'')?avatar:null});
+  }catch{}
+ }
  function snapshot(id){
   const index=table.seats.findIndex(x=>x.id===id),self=table.seats[index],match=[...table.matches].reverse().find(x=>x.players.includes(id));
-  return {mode,requiredSeats,canSimulate:mode==='mock'&&id===admin,simMatches:mode==='mock'&&id===admin?table.matches.map(x=>({label:x.label,ready:x.ready,done:x.done})):[],canReset:id===admin&&['complete','error'].includes(table.phase),me:id?{id,balance:balances.get(id)??100,seat:index<0?null:index+1,ready:self?.ready??false}:null,phase:table.phase,
-   seats:id?table.seats.map((x,i)=>({label:'მოთამაშე '+(i+1),ready:x.ready})):[],prize:id?table.prize:null,
+  return {mode,requiredSeats,canSimulate:mode==='mock'&&id===admin,simMatches:mode==='mock'&&id===admin?table.matches.map(x=>({label:x.label,ready:x.ready,done:x.done})):[],canReset:id===admin&&['complete','error'].includes(table.phase),me:id?{id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:balances.get(id)??100,seat:index<0?null:index+1,ready:self?.ready??false}:null,phase:table.phase,
+   seats:id?table.seats.map((x,i)=>({label:profiles.get(x.id)?.name||'მოთამაშე '+(i+1),avatar:profiles.get(x.id)?.avatar||null,ready:x.ready,me:x.id===id})):[],prize:id?table.prize:null,
    match:match?{label:match.label,address:match.ready&&!match.done?match.address:null,score:match.score,simulated:mode==='mock'}:null,error:id?table.error:null};
  }
  function createMatch(t,label,slot,players){const m={id:random(),label,slot,players,token:random(),providerId:null,address:null,ready:false,done:false,score:null,winner:null};t.matches.push(m);return m}
@@ -99,7 +110,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
   polling=true;try{await Promise.allSettled(t.matches.map(m=>keep(t,m)))}finally{polling=false}
  },4500).unref();
  const server=createServer({requestTimeout:12000,headersTimeout:10000,maxHeaderSize:16384},async(req,res)=>{
-  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
+  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.fastly.steamstatic.com https://avatars.cloudflare.steamstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
   try{
    const u=new URL(req.url,origin),p=u.pathname,method=req.method,params=u.searchParams,id=session(req);
    if(method==='GET'&&assets[p]){const [file,type]=assets[p];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+file,import.meta.url)))}
@@ -127,7 +138,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
      if(!checked.ok||!(await checked.text()).split(/\r?\n/).includes('is_valid:true')||nonces.has(nonce))throw Error();
      capMap(nonces,2000);nonces.set(nonce,{expires:Date.now()+10*60e3});
      if(!allowed.has(match[1]))return redirect(res,'/?login=denied');
-     login(req,res,match[1]);return redirect(res,'/');
+     login(req,res,match[1]);void loadProfile(match[1]);return redirect(res,'/');
     }catch{return redirect(res,'/?login=failed')}
    }
    const configRoute=p.match(/^\/api\/matchzy\/config\/(\d{1,18})\.json$/);
@@ -155,7 +166,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
    }
    if(method==='POST'&&p.startsWith('/api/')){
     enforce(req);
-    if(local&&p==='/api/test-login'){const {id:given}=await body(req);if(!allowed.has(given))throw fail(403,'denied');login(req,res,given);return reply(res,200,snapshot(given))}
+    if(local&&p==='/api/test-login'){const {id:given}=await body(req);if(!allowed.has(given))throw fail(403,'denied');login(req,res,given);if(!profiles.has(given))profiles.set(given,{name:['s1mple_fan','NaVi_Zura','gio.awp','dato_ct'][Number(given.slice(-1))-1]||'tester',avatar:null});return reply(res,200,snapshot(given))}
     if(!id)throw fail(401,'ჯერ Steam-ით შედი');
     if(p==='/api/logout'){sessions.delete(cookie(req,'sc_session'));res.setHeader('Set-Cookie',setCookie('sc_session','',0));return reply(res,200,snapshot(null))}
     if(p==='/api/join'){
