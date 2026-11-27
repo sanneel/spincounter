@@ -120,8 +120,11 @@
     show("meChip",Boolean(me));
     if(me){set("meName",me.name||"Steam მოთამაშე");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar,"sm"),{id:"meAvatar"}));}
     set("count",occupied+" / "+limit);
-    set("heroCopy",limit===2?"ორი ადგილი, ერთი 1v1 სატესტო მატჩი.":"ოთხი ადგილი, ერთი სპინი, ერთი გამარჯვებული.");
-    set("lobbyCopy",limit===2?"ორივე მოთამაშემ დაადასტუროს მზადყოფნა.":"შეავსეთ ოთხივე ადგილი და ყველა მოთამაშემ დაადასტუროს მზადყოფნა.");
+    const started=phase!=="open", readyCount=currentSeats.filter(s=>s?.ready).length;
+    show("tableSec",!started);show("matchSec",started);
+    const wasHidden=by("stage").hidden;show("stage",started);
+    if(started&&wasHidden)void wheelNode.getBoundingClientRect();
+    by("dots").replaceChildren(...Array.from({length:limit},(_,i)=>element("span",undefined,"dot"+(i<occupied?" taken":"")+(i<readyCount?" ready":""))));
     renderSeats(currentSeats,limit);
     show("logout",Boolean(me));
     show("reset",Boolean(me&&state.canReset));
@@ -130,7 +133,7 @@
     show("join",Boolean(me&&!joined&&phase==="open"&&occupied<limit));
     show("ready",Boolean(me&&joined&&!me.ready&&phase==="open"));
     for(const id of ["join","ready","logout","reset"])by(id).disabled=busy;
-    set("lobbyStatus",!me?"შესასვლელად გამოიყენე Steam.":phase==="open"?(!joined?(occupied===limit?"მაგიდა სავსეა.":"დაჯექი მაგიდასთან."):me.ready?(allReady?"ყველა მზად არის.":"მზად ხარ. ელოდები დანარჩენ მოთამაშეებს."):"დაადასტურე მზადყოფნა."):"ამ მაგიდაზე ახალი ადგილი აღარ არის.");
+    set("lobbyStatus",!me||started?"":!joined?(occupied===limit?"მაგიდა სავსეა":""):me.ready?(allReady?"":"მზად ხარ · მზადაა "+readyCount+" / "+limit):"");
     set("phase",phases[phase]||"მოლოდინი");
     if(phase==="open" && prize==null){
       if(wheel.prize!==null){
@@ -138,7 +141,7 @@
         resetWheel();
       }
       set("prize","");
-      set("wheelStatus","ბორბალი დატრიალდება, როცა ყველა მზად იქნება.");
+      set("wheelStatus","");
     }else if(typeof prize==="number" && wheel.prize!==prize){
       const pos=Math.max(0,prizes.indexOf(prize)), reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const instant=reduced||(firstState&&phase!=="provisioning");

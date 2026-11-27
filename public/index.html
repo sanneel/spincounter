@@ -23,31 +23,29 @@
 </header>
 
 <main class="wrap">
- <section class="stage">
+ <section class="table" id="tableSec">
+  <h2 class="table-title">მაგიდა</h2>
+  <div class="counter"><span id="count">0 / 4</span></div>
+  <div class="dots" id="dots" aria-hidden="true"></div>
+  <div class="actions">
+   <a id="login" href="/auth/steam" class="btn primary big" hidden>Steam-ით შესვლა</a>
+   <button id="join" class="btn primary big" hidden>შესვლა მაგიდაზე</button>
+   <button id="ready" class="btn primary big" hidden>მზად ვარ</button>
+  </div>
+  <p id="lobbyStatus" class="status" role="status"></p>
+ </section>
+
+ <section class="stage" id="stage" hidden>
   <div class="wheel-stage">
    <svg class="pointer" viewBox="0 0 40 46" aria-hidden="true"><path d="M20 44 L4 8 Q20 -4 36 8 Z" /></svg>
    <div class="wheel" id="wheel" aria-hidden="true"></div>
    <output id="prize" class="hub-value" aria-live="polite"></output>
   </div>
-  <p id="wheelStatus" class="muted center">ბორბალი დატრიალდება, როცა ყველა მზად იქნება.</p>
- </section>
-
- <section class="table">
-  <div class="line-head">
-   <h2>მაგიდა <span class="count" id="count">0 / 4</span></h2>
-   <span class="muted small" id="heroCopy">ოთხი ადგილი, ერთი სპინი, ერთი გამარჯვებული.</span>
-  </div>
+  <p id="wheelStatus" class="muted center small"></p>
   <ol id="seats" class="seats"></ol>
-  <div class="actions">
-   <a id="login" href="/auth/steam" class="btn primary big" hidden>Steam-ით შესვლა</a>
-   <button id="join" class="btn primary big" hidden>მაგიდასთან დაჯდომა</button>
-   <button id="ready" class="btn primary big" hidden>მზად ვარ</button>
-  </div>
-  <p id="lobbyStatus" class="status" role="status">იტვირთება…</p>
-  <p id="lobbyCopy" hidden></p>
  </section>
 
- <section class="match">
+ <section class="match" id="matchSec" hidden>
   <div class="line-head">
    <h2 id="matchLabel">მატჩი</h2>
    <div class="row"><span id="phase" class="muted small" role="status">მოლოდინი</span><button id="reset" class="btn" hidden>თავიდან</button></div>
