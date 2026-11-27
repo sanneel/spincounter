@@ -11,8 +11,8 @@
   let state = null, busy = false, wheel = {generation:0, rotated:0, prize:null, timeout:null},
     actionError = loginState==="denied" ? "Steam შესვლა გაუქმდა." : loginState==="failed" ? "Steam-ით ვერ შეხვედი. სცადე ისევ." : "", pollError = "", refreshing = false;
   const wheelNode = by("wheel");
-  const SEG_COLORS = ["#e5484d","#f2b544","#3e8ef7","#30a46c","#8e4ec6","#f76b15"];
-  const SEG_TEXT = ["#fff","#1c1406","#fff","#fff","#fff","#fff"];
+  const SEG_COLORS = ["#cf2233","#f4f1ea","#cf2233","#f4f1ea","#cf2233","#f4f1ea"];
+  const SEG_TEXT = ["#ffffff","#cf2233","#ffffff","#cf2233","#ffffff","#cf2233"];
   const NS = "http://www.w3.org/2000/svg";
   const segNodes = [];
   function svg(tag,attrs,parent){const n=document.createElementNS(NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(parent)parent.append(n);return n;}
@@ -20,26 +20,21 @@
   (function buildWheel(){
     const root=svg("svg",{viewBox:"-120 -120 240 240"});
     const defs=svg("defs",{},root);
-    const rim=svg("linearGradient",{id:"rim",x1:"0",y1:"0",x2:"1",y2:"1"},defs);
-    svg("stop",{offset:"0","stop-color":"#ffd77a"},rim);svg("stop",{offset:".5","stop-color":"#b9801f"},rim);svg("stop",{offset:"1","stop-color":"#f2b544"},rim);
-    const hub=svg("radialGradient",{id:"hub",cx:".35",cy:".3",r:".8"},defs);
-    svg("stop",{offset:"0","stop-color":"#3a404c"},hub);svg("stop",{offset:"1","stop-color":"#14171d"},hub);
     const shade=svg("radialGradient",{id:"shade",cx:"0",cy:"0",r:"102",gradientUnits:"userSpaceOnUse"},defs);
-    svg("stop",{offset:".55","stop-color":"#000","stop-opacity":"0"},shade);svg("stop",{offset:"1","stop-color":"#000","stop-opacity":".28"},shade);
-    svg("circle",{r:"117",fill:"url(#rim)"},root);
-    svg("circle",{r:"106",fill:"#11141a"},root);
+    svg("stop",{offset:".55","stop-color":"#000","stop-opacity":"0"},shade);svg("stop",{offset:"1","stop-color":"#000","stop-opacity":".18"},shade);
+    svg("circle",{r:"117",fill:"#17181c",stroke:"#2b2d33","stroke-width":"1"},root);
+    svg("circle",{r:"104",fill:"#17181c"},root);
     prizes.forEach((n,i)=>{
       const a0=i*60-30,a1=i*60+30,[x0,y0]=pt(102,a0),[x1,y1]=pt(102,a1);
       const g=svg("g",{class:"seg"},root);
-      svg("path",{d:`M0 0 L${x0} ${y0} A102 102 0 0 1 ${x1} ${y1} Z`,fill:SEG_COLORS[i],stroke:"#11141a","stroke-width":"2"},g);
-      const t=svg("text",{class:"num",x:"0",y:"-64","text-anchor":"middle","dominant-baseline":"middle",fill:SEG_TEXT[i],transform:`rotate(${i*60})`},g);
-      t.textContent=n;
+      svg("path",{d:`M0 0 L${x0} ${y0} A102 102 0 0 1 ${x1} ${y1} Z`,fill:SEG_COLORS[i],stroke:"#17181c","stroke-width":"1.5"},g);
+      const t=svg("text",{class:"num",x:"0",y:"-70","text-anchor":"middle","dominant-baseline":"middle",fill:SEG_TEXT[i],transform:`rotate(${i*60})`},g);
+      t.textContent=n+"ლ";
       segNodes.push(g);
     });
     svg("circle",{r:"102",fill:"url(#shade)","pointer-events":"none"},root);
-    for(let k=0;k<24;k++){const [x,y]=pt(111.5,k*15);svg("circle",{cx:x,cy:y,r:"2.6",fill:"#fff4d6"},root);}
-    svg("circle",{r:"26",fill:"url(#hub)",stroke:"#f2b544","stroke-width":"3"},root);
-    svg("circle",{r:"8",fill:"#f2b544"},root);
+    for(let k=0;k<24;k++){const [x,y]=pt(110.5,k*15);svg("circle",{cx:x,cy:y,r:"2.4",fill:"#f4f1ea"},root);}
+    svg("circle",{r:"31",fill:"#17181c",stroke:"#f4f1ea","stroke-width":"2.5"},root);
     wheelNode.append(root);
   })();
   const pointerNode = document.querySelector(".pointer");
@@ -142,7 +137,7 @@
         clearTimeout(wheel.timeout);wheel={generation:wheel.generation+1,rotated:0,prize:null,timeout:null};
         resetWheel();
       }
-      set("prize","—");
+      set("prize","");
       set("wheelStatus","ბორბალი დატრიალდება, როცა ყველა მზად იქნება.");
     }else if(typeof prize==="number" && wheel.prize!==prize){
       const pos=Math.max(0,prizes.indexOf(prize)), reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -164,10 +159,10 @@
         if(generation!==wheel.generation)return;
         wheel.timeout=null;
         wheelNode.classList.add("landed");segNodes[pos].classList.add("win");
-        set("prize",prize);set("wheelStatus","სატესტო პრიზი დადასტურდა");render();
+        set("prize",prize+"ლ");set("wheelStatus","სატესტო პრიზი დადასტურდა");render();
       },instant?30:5700);
     }else if(prize==null){
-      set("prize","—");set("wheelStatus",phase==="provisioning"?"ბორბალი მზადდება…":"სატესტო შედეგის მოლოდინი.");
+      set("prize","");set("wheelStatus",phase==="provisioning"?"ბორბალი მზადდება…":"სატესტო შედეგის მოლოდინი.");
     }
     firstState=false;
     set("matchLabel",match?.label||"მატჩი");

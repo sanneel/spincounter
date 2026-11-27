@@ -3,59 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0d0f13">
+<meta name="theme-color" content="#0e0f12">
 <meta name="description" content="SpinCounter — კერძო სატესტო მატჩი">
 <title>SpinCounter</title>
 <link rel="stylesheet" href="/style.css">
 <script defer src="/app.js"></script>
 </head>
 <body>
-<header class="top">
- <div class="wrap bar">
-  <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>SpinCounter</a>
-  <div class="bar-right">
-   <span class="badge" id="mode">TEST</span>
-   <div class="me" id="meChip" hidden>
-    <span class="avatar sm" id="meAvatar"></span>
-    <span class="me-text"><strong id="meName">—</strong><small><b id="balance">—</b> ქულა</small></span>
-   </div>
-   <button id="logout" class="link" hidden>გასვლა</button>
+<header class="wrap bar">
+ <a href="/" class="brand">SpinCounter</a>
+ <div class="bar-right">
+  <span class="badge" id="mode">TEST</span>
+  <div class="me" id="meChip" hidden>
+   <span class="avatar sm" id="meAvatar"></span>
+   <span class="me-text"><strong id="meName">—</strong><small><b id="balance">—</b> ქულა</small></span>
   </div>
+  <button id="logout" class="link" hidden>გასვლა</button>
  </div>
 </header>
 
-<main class="wrap layout">
- <section class="card wheel-card">
+<main class="wrap">
+ <section class="stage">
   <div class="wheel-stage">
    <svg class="pointer" viewBox="0 0 40 46" aria-hidden="true"><path d="M20 44 L4 8 Q20 -4 36 8 Z" /></svg>
    <div class="wheel" id="wheel" aria-hidden="true"></div>
-  </div>
-  <div class="prize-line">
-   <span class="muted">პრიზი</span>
-   <output id="prize" aria-live="polite">—</output>
+   <output id="prize" class="hub-value" aria-live="polite"></output>
   </div>
   <p id="wheelStatus" class="muted center">ბორბალი დატრიალდება, როცა ყველა მზად იქნება.</p>
  </section>
 
- <section class="card table-card">
-  <div class="card-head"><h2>მაგიდა</h2><span class="count" id="count">0 / 4</span></div>
-  <p id="heroCopy" class="muted">ოთხი ადგილი, ერთი სპინი, ერთი გამარჯვებული.</p>
+ <section class="table">
+  <div class="line-head">
+   <h2>მაგიდა <span class="count" id="count">0 / 4</span></h2>
+   <span class="muted small" id="heroCopy">ოთხი ადგილი, ერთი სპინი, ერთი გამარჯვებული.</span>
+  </div>
   <ol id="seats" class="seats"></ol>
-  <p id="lobbyCopy" class="muted small">შეავსეთ ოთხივე ადგილი და ყველა მოთამაშემ დაადასტუროს მზადყოფნა.</p>
   <div class="actions">
    <a id="login" href="/auth/steam" class="btn primary big" hidden>Steam-ით შესვლა</a>
    <button id="join" class="btn primary big" hidden>მაგიდასთან დაჯდომა</button>
    <button id="ready" class="btn primary big" hidden>მზად ვარ</button>
   </div>
   <p id="lobbyStatus" class="status" role="status">იტვირთება…</p>
+  <p id="lobbyCopy" hidden></p>
  </section>
 
- <section class="card match-card">
-  <div class="card-head">
+ <section class="match">
+  <div class="line-head">
    <h2 id="matchLabel">მატჩი</h2>
-   <div class="row"><span id="phase" class="phase" role="status">მოლოდინი</span><button id="reset" class="btn" hidden>თავიდან</button></div>
+   <div class="row"><span id="phase" class="muted small" role="status">მოლოდინი</span><button id="reset" class="btn" hidden>თავიდან</button></div>
   </div>
-  <p id="matchStatus" class="muted">სერვერის მისამართი გამოჩნდება, როცა ის მზად იქნება.</p>
+  <p id="matchStatus" class="muted small">სერვერის მისამართი გამოჩნდება, როცა ის მზად იქნება.</p>
   <div id="connection" class="connect" hidden>
    <code id="ip"></code>
    <button id="copy" class="btn">კოპირება</button>
@@ -64,8 +61,7 @@
   <p id="copyFeedback" class="muted small" role="status"></p>
   <p id="score" class="score" hidden></p>
   <div id="adminSim" class="sim" hidden aria-label="სიმულაციის კონტროლი">
-   <h3>სატესტო შედეგი</h3>
-   <p class="muted small">მხოლოდ მასპინძლისთვის. ეს რეალური CS2 შედეგი არ არის.</p>
+   <h3>სატესტო შედეგი <span class="muted small">· მხოლოდ მასპინძლისთვის</span></h3>
    <div id="simulationRows"></div>
   </div>
  </section>
