@@ -216,8 +216,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
   if(!ACTIVE.includes(t.phase))return;
   t.phase='error';t.error=why;t.finishedAt=now();
   for(const s of seats(t))pay(s.id,t.stake);
-  for(const m of t.matches){const was=m.state;m.state='done';if(!t.run&&(was==='starting'||was==='live'))release(m);}
-  releaseRun(t);
+  for(const m of t.matches){const was=m.state;m.state='done';if(!t.run&&(was==='starting'||was==='live')){m.failed=true;release(m);}}
+  if(t.run){t.run.failed=true;releaseRun(t);}
  }
  function finishMatch(t,m,team,score){
   if(!live(m)||t.phase!=='playing'||![0,1].includes(team))return false;
@@ -236,19 +236,20 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
  }
  // Free the slot. Keep the server running when tables still want it, so the next match starts at once.
  // The slot stays busy until a start call still in flight has settled, so two starts never overlap on one server.
+ // A failed or canceled match always stops the server: it may still be running the old match, and the slot must be clean.
  function release(m){
   const slot=slots.find(s=>s.busy===m.id);if(!slot)return;
-  Promise.resolve(m.work).catch(()=>{}).then(()=>{
+  Promise.resolve(m.work).catch(()=>{}).then(async()=>{
    if(slot.busy!==m.id)return;
-   slot.busy=null;slot.idleSince=now();
    if(m.uncertain){slot.blocked=true;log.error('[match] slot',slot.n,'blocked: boot outcome unknown, check the DatHost panel');}
-   else if(!(prewarm&&demand()))stopSlot(slot);
+   else if(m.failed||!(prewarm&&demand()))await stopSlot(slot);
+   slot.busy=null;slot.idleSince=now();
    schedule();
   });
  }
  function stopSlot(slot){
   if(!provider.stop)return;
-  Promise.resolve().then(()=>provider.stop({slot:slot.n})).then(()=>{slot.warm=false;},e=>{slot.blocked=true;log.error('[match] stop failed on slot',slot.n+':',String(e?.message||e).slice(0,200));});
+  return Promise.resolve().then(()=>provider.stop({slot:slot.n})).then(()=>{slot.warm=false;},e=>{slot.blocked=true;log.error('[match] stop failed on slot',slot.n+':',String(e?.message||e).slice(0,200));});
  }
  const demand=()=>[...tables.values()].some(t=>t.phase==='open'||t.run?.state==='queued'||t.matches.some(m=>m.state==='queued'));
  // Boot an idle server as soon as someone opens or joins a table: the ~2 minute CS2 boot then overlaps with players getting ready.
@@ -328,7 +329,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
     canCancel:ACTIVE.includes(mine.phase)&&(mine.creator===viewer||admin()===viewer),
     matches,current,
     server:mine.run?{state:mine.run.state,queuePos:mine.run.state==='queued'?queue.indexOf(mine.run)+1:null,address:mine.run.state==='live'&&mine.teams.flat().some(s=>s.id===viewer)?mine.run.address:null}:null,
-    out:mine.bracket&&mine.matches.some(m=>m.state==='done'&&m.teams.flat().includes(viewer)&&!m.teams[m.winnerTeam].includes(viewer)),
+    out:mine.bracket&&mine.matches.some(m=>m.state==='done'&&m.winnerTeam!==null&&m.teams.flat().includes(viewer)&&!m.teams[m.winnerTeam].includes(viewer)),
     result:mine.result?{won:mine.result.winners.includes(viewer),each:mine.result.each,score:mine.result.score,
      winners:mine.result.winners.map(id=>name(id)||'მოთამაშე')}:null};
   }

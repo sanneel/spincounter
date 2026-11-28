@@ -15,11 +15,16 @@ which keeps the bracket and pays the prize. While a bracket runs the plugin unlo
 1. DatHost panel → your CS2 server → **Files**.
 2. Open `game/csgo/addons/counterstrikesharp/plugins/` (MatchZy is already in there).
 3. Create a folder **`SpinBracket`** and upload `dist/SpinBracket/SpinBracket.dll` into it.
-4. Restart the server once. In the console you should see `[SpinBracket] loaded`.
+4. Restart the server once. In the console you should see `[SpinBracket] loaded`. When updating, replace the DLL and restart again.
 
 ## Turn it on in the website
 Render → Environment → add `SPIN_BRACKET_ONE_SERVER` = `yes` → Save, rebuild and deploy.
 Spin Counter 1v1 / 1v1 AWP tables then run the whole bracket on one server. Other tables still use MatchZy.
+
+## During a match
+- If a player of the running match leaves, the match pauses; they have 90 seconds to come back, then the opponent wins it.
+- If a match cannot start for 5 minutes because a player is not on the server, the bracket is canceled and refunded.
+- Players cannot choose a team themselves while a bracket runs.
 
 ## Console commands (server console only)
 - `spin_bracket_status` shows the current bracket and scores

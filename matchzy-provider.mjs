@@ -293,7 +293,8 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       const c = claims.get(slot);
       if (!c || c.providerId !== providerId) throw new Error('Unknown MatchZy reservation.');
       if (c.terminal || c.error || c.stopping || !c.owned || c.submitting) return status(c);
-      if (Date.now() - c.startedAt > bootTimeout && !c.setup) {
+      // a bracket also has to change to the workshop map before the plugin reports in
+      if (Date.now() - c.startedAt > (c.bracket ? bootTimeout * 2 : bootTimeout) && !c.setup) {
         c.error = true;
         return status(c);
       }
