@@ -1,47 +1,60 @@
 "use strict";
 (() => {
   const by = id => document.getElementById(id);
-  const phases = {
-    open: "მოლოდინი", provisioning: "სერვერი მზადდება", playing: "მატჩი მზადაა",
-    complete: "დასრულდა", error: "შეფერხება"
-  };
-  const prizes = [25,40,50,60,75,100];
-  const labels = ["მოთამაშე 1","მოთამაშე 2","მოთამაშე 3","მოთამაშე 4"];
   const loginState = new URLSearchParams(location.search).get("login");
-  let state = null, busy = false, wheel = {generation:0, rotated:0, prize:null, timeout:null},
-    actionError = loginState==="denied" ? "ამ ანგარიშს მაგიდასთან დაშვება არ აქვს." : loginState==="failed" ? "შესვლა ვერ მოხერხდა. სცადე ისევ." : "", pollError = "", refreshing = false;
-  const wheelNode = by("wheel");
-  const SEG_COLORS = ["#d23b3b","#edeef0","#d23b3b","#edeef0","#d23b3b","#edeef0"];
-  const SEG_TEXT = ["#ffffff","#b02828","#ffffff","#b02828","#ffffff","#b02828"];
+  const STAKES = [5,10,25,50,100];
+  const FILTERS = [["all","ყველა"],["1v1","1v1"],["2v2","2v2"],["5v5","5v5"],["1v1awp","1v1 AWP"]];
+  const KIND_TEXT = {spin:"Spin Counter",classic:"მაგიდა"};
+  const PHASE_TEXT = {open:"ელოდება მოთამაშეებს",waiting:"რიგშია, სერვერს ელოდება",provisioning:"სერვერი მზადდება…",playing:"მატჩი მიმდინარეობს",complete:"მატჩი დასრულდა",error:"მატჩი შეწყდა"};
+  let state = null, busy = false, pollError = "", refreshing = false, filter = "all";
+  let actionError = loginState==="denied" ? "ამ ანგარიშს დაშვება არ აქვს." : loginState==="failed" ? "შესვლა ვერ მოხერხდა. სცადე ისევ." : "";
+  const pick = {kind:"spin", format:"1v1", stake:10, custom:""};
+
+  const set = (id,text) => { by(id).textContent = text; };
+  const show = (id,visible) => { by(id).hidden = !visible; };
+  function el(tag,content,className){
+    const n=document.createElement(tag);
+    if(className)n.className=className;
+    if(content!==undefined&&content!==null)n.textContent=String(content);
+    return n;
+  }
+  const money = n => (Math.round(n*100)/100)+"ლ";
+  function avatarNode(name,url){
+    const a=el("span",undefined,"avatar");
+    if(typeof url==="string"&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(url)){
+      const img=document.createElement("img");img.alt="";img.src=url;img.referrerPolicy="no-referrer";a.append(img);
+    }else a.textContent=name?String(name).trim().charAt(0).toUpperCase():"";
+    return a;
+  }
+
+  /* ---------- wheel (Spin Counter) ---------- */
+  const wheelNode = by("wheel"), pointerNode = document.querySelector(".pointer");
   const NS = "http://www.w3.org/2000/svg";
-  const segNodes = [];
+  let segNodes = [], wheelFor = null, wheel = {rotated:0, landedFor:null, timeout:null}, tickRaf = 0, lastSeg = null;
   function svg(tag,attrs,parent){const n=document.createElementNS(NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(parent)parent.append(n);return n;}
   function pt(r,deg){const a=deg*Math.PI/180;return [(r*Math.sin(a)).toFixed(2),(-r*Math.cos(a)).toFixed(2)];}
-  (function buildWheel(){
-    const root=svg("svg",{viewBox:"-120 -120 240 240"});
-    const defs=svg("defs",{},root);
+  function buildWheel(values){
+    const key=values.join(",");if(wheelFor===key)return;wheelFor=key;
+    const root=svg("svg",{viewBox:"-120 -120 240 240"}),defs=svg("defs",{},root);
     const shade=svg("radialGradient",{id:"shade",cx:"0",cy:"0",r:"102",gradientUnits:"userSpaceOnUse"},defs);
     svg("stop",{offset:".55","stop-color":"#000","stop-opacity":"0"},shade);svg("stop",{offset:"1","stop-color":"#000","stop-opacity":".18"},shade);
     svg("circle",{r:"117",fill:"#17181c",stroke:"#26292f","stroke-width":"1"},root);
     svg("circle",{r:"104",fill:"#17181c"},root);
-    prizes.forEach((n,i)=>{
-      const a0=i*60-30,a1=i*60+30,[x0,y0]=pt(102,a0),[x1,y1]=pt(102,a1);
-      const g=svg("g",{class:"seg"},root);
-      svg("path",{d:`M0 0 L${x0} ${y0} A102 102 0 0 1 ${x1} ${y1} Z`,fill:SEG_COLORS[i],stroke:"#17181c","stroke-width":"1.5"},g);
-      const t=svg("text",{class:"num",x:"0",y:"-70","text-anchor":"middle","dominant-baseline":"middle",fill:SEG_TEXT[i],transform:`rotate(${i*60})`},g);
-      t.textContent=n+"ლ";
+    const step=360/values.length;segNodes=[];
+    values.forEach((n,i)=>{
+      const [x0,y0]=pt(102,i*step-step/2),[x1,y1]=pt(102,i*step+step/2),g=svg("g",{class:"seg"},root);
+      svg("path",{d:`M0 0 L${x0} ${y0} A102 102 0 0 1 ${x1} ${y1} Z`,fill:i%2?"#edeef0":"#d23b3b",stroke:"#17181c","stroke-width":"1.5"},g);
+      const t=svg("text",{class:"num",x:"0",y:"-70","text-anchor":"middle","dominant-baseline":"middle",fill:i%2?"#b02828":"#ffffff",transform:`rotate(${i*step})`},g);
+      t.textContent=n>=1000?Math.round(n/100)/10+"k":String(n);
       segNodes.push(g);
     });
     svg("circle",{r:"102",fill:"url(#shade)","pointer-events":"none"},root);
     for(let k=0;k<24;k++){const [x,y]=pt(110.5,k*15);svg("circle",{cx:x,cy:y,r:"2.4",fill:"#e8450a"},root);}
     svg("circle",{r:"33",fill:"#0b0c0e",stroke:"#e8450a","stroke-width":"2.5"},root);
-    wheelNode.append(root);
-  })();
-  const pointerNode = document.querySelector(".pointer");
-  let tickRaf = 0, lastSeg = null;
+    wheelNode.replaceChildren(root);
+  }
   function currentAngle(){
-    const m=getComputedStyle(wheelNode).transform;
-    if(!m||m==="none")return 0;
+    const m=getComputedStyle(wheelNode).transform;if(!m||m==="none")return 0;
     const v=m.match(/matrix\(([^)]+)\)/);if(!v)return 0;
     const [a,b]=v[1].split(",").map(Number);return (Math.atan2(b,a)*180/Math.PI+360)%360;
   }
@@ -51,212 +64,226 @@
     lastSeg=seg;tickRaf=requestAnimationFrame(tickLoop);
   }
   function resetWheel(){
-    cancelAnimationFrame(tickRaf);
+    clearTimeout(wheel.timeout);cancelAnimationFrame(tickRaf);
+    wheel={rotated:0,landedFor:null,timeout:null};
     wheelNode.classList.remove("landed");segNodes.forEach(g=>g.classList.remove("win"));
-    wheelNode.style.transition="none";wheelNode.style.transform="rotate(0deg)";
-    void wheelNode.getBoundingClientRect();wheelNode.style.transition="";
+    wheelNode.style.transition="none";wheelNode.style.transform="rotate(0deg)";void wheelNode.getBoundingClientRect();wheelNode.style.transition="";
+    set("prize","");
   }
-  let firstState = true;
+  function spinTo(t,instant){
+    const key=t.id+":"+t.prizeIndex;if(wheel.landedFor===key)return;
+    wheel.landedFor=key;
+    const step=360/t.wheel.length,target=(360-t.prizeIndex*step)%360,jitter=Math.random()*step*0.5-step*0.25;
+    const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;instant=instant||reduced;
+    wheel.rotated=wheel.rotated+(instant?0:360*7)+((target-(wheel.rotated%360))+360)%360+jitter;
+    if(instant)wheelNode.style.transition="none";
+    wheelNode.classList.remove("landed");segNodes.forEach(g=>g.classList.remove("win"));
+    wheelNode.style.transform="rotate("+wheel.rotated+"deg)";set("prize","?");
+    if(!instant){lastSeg=null;cancelAnimationFrame(tickRaf);tickRaf=requestAnimationFrame(tickLoop);}
+    wheel.timeout=setTimeout(()=>{
+      cancelAnimationFrame(tickRaf);
+      if(instant){void wheelNode.getBoundingClientRect();wheelNode.style.transition="";}
+      wheel.timeout=null;wheelNode.classList.add("landed");segNodes[t.prizeIndex]?.classList.add("win");
+      set("prize",money(t.prize));render();
+    },instant?30:5700);
+  }
 
-  function set(id,text){by(id).textContent = text;}
-  function show(id,visible){by(id).hidden = !visible;}
-  function element(tag,content,className){
-    const n = document.createElement(tag);
-    if (className) n.className = className;
-    if (content !== undefined) n.textContent = String(content);
-    return n;
-  }
-  function avatarNode(name,url,cls){
-    const a=element("span",undefined,"avatar"+(cls?" "+cls:""));
-    if(typeof url==="string"&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(url)){
-      const img=document.createElement("img");img.alt="";img.src=url;img.referrerPolicy="no-referrer";a.append(img);
-    }else a.textContent=name?String(name).trim().charAt(0).toUpperCase():"";
-    return a;
-  }
-  function renderSeats(seats,limit=4){
-    const nodes = [];
-    for(let i=0;i<limit;i++){
-      const seat = seats[i], n=element("li",undefined,"seat"+(seat?"":" empty"));
-      const name = seat ? (seat.label || labels[i]) : "თავისუფალი ადგილი";
-      n.append(avatarNode(seat?name:"",seat?.avatar));
-      const who=element("div",undefined,"who"), strong=element("strong",name);
-      if(seat?.me)strong.append(element("span","შენ","you"));
-      who.append(strong);
-      n.append(who);
-      n.append(element("span",seat?(seat.ready?"მზადაა":"ელოდება"):"ცარიელი","pill"+(seat?.ready?" ready":"")));
-      nodes.push(n);
+  /* ---------- lobby ---------- */
+  function sidePills(team,size){
+    const box=el("div",undefined,"side");
+    for(let i=0;i<size;i++){
+      const s=team?.[i];
+      box.append(s?el("span",s.label,"pill-name"+(s.me?" me":"")):el("span",undefined,"pill-empty"));
     }
-    by("seats").replaceChildren(...nodes);
+    return box;
   }
-  function rosterSeat(seat){
-    if(!seat)return element("div","თავისუფალი ადგილი","rseat open");
-    const n=element("div",undefined,"rseat"+(seat.me?" me":""));
-    n.append(avatarNode(seat.label,seat.avatar));
-    const who=element("div",undefined,"rname"),name=element("strong",seat.label||"მოთამაშე");
-    if(seat.me)name.append(element("span","შენ","you"));
-    who.append(name);n.append(who);
-    n.append(element("span",seat.ready?"მზადაა":"ელოდება","rstate"+(seat.ready?" ready":"")));
+  function tableRow(t){
+    const row=el("div",undefined,"trow"+(t.mine?" mine":""));
+    const top=el("div",undefined,"trow-top");
+    top.append(el("div",t.kind==="spin"?"Spin "+state.formats[t.format].label:state.formats[t.format].label,"trow-fmt"));
+    const money_=el("div",undefined,"trow-money");
+    money_.append(el("div","შენატანი · "+(t.kind==="spin"?"ქოთანი ×10-მდე":"ქოთანი"),"trow-label"));
+    const v=el("div",undefined,"trow-values");
+    v.append(el("span",money(t.stake),"v-stake"),el("span","/","v-sep"),el("span",t.kind==="spin"?money(t.wheel[t.wheel.length-1]):money(t.pot),"v-pot"));
+    money_.append(v);top.append(money_);
+    const right=el("div",undefined,"trow-right");
+    right.append(el("span",(t.total-t.taken)+" / "+t.total+" თავისუფალი","trow-open"));
+    let btn;
+    if(!state.me){btn=el("a","შესვლა","btn primary sm");btn.href="/auth/steam";}
+    else{
+      btn=el("button",state.table?"დაკავებული ხარ":"შესვლა","btn primary sm");
+      btn.disabled=busy||Boolean(state.table)||t.taken>=t.total||state.me.balance<t.stake;
+      if(state.me.balance<t.stake&&!state.table)btn.textContent="ბალანსი არ კმარა";
+      btn.addEventListener("click",()=>act("join",{tableId:t.id}));
+    }
+    right.append(btn);top.append(right);row.append(top);
+    if(t.teams){
+      const sides=el("div",undefined,"trow-sides");
+      sides.append(sidePills(t.teams[0],t.size),el("span","vs","vs"),sidePills(t.teams[1],t.size));
+      row.append(sides);
+    }
+    return row;
+  }
+  function emptyList(text){
+    const n=el("div",undefined,"tempty");
+    n.append(el("p",text),el("p","შექმენი მარჯვენა პანელიდან.","muted small"));
     return n;
   }
-  function renderRosters(seats,limit){
-    const per=limit/2;
-    set("rosterTitleA",limit===2?"მხარე A":"ნახევარფინალი A");
-    set("rosterTitleB",limit===2?"მხარე B":"ნახევარფინალი B");
-    by("rosterA").replaceChildren(...Array.from({length:per},(_,i)=>rosterSeat(seats[i])));
-    by("rosterB").replaceChildren(...Array.from({length:per},(_,i)=>rosterSeat(seats[per+i])));
-  }
-  function validAddress(address){
-    return typeof address === "string" && /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?|\[[a-fA-F0-9:]+\]):\d{1,5}$/.test(address) &&
-      Number(address.slice(address.lastIndexOf(":")+1))>=1 && Number(address.slice(address.lastIndexOf(":")+1))<=65535;
-  }
-  function renderSimulation(){
-    const on=state?.mode==="mock"&&Boolean(state.canSimulate);
-    show("adminSim",on);
-    if(!on){by("simulationRows").replaceChildren();return;}
-    const matches=Array.isArray(state.simMatches)?state.simMatches:[];
-    by("simulationRows").replaceChildren(...matches.map(match=>{
-      const row=element("div",undefined,"sim-row");
-      row.append(element("strong",match.label,"sim-label"));
-      if(match.done){row.append(element("span","ჩაიწერა"));return row;}
-      for(const side of [1,2]){
-        const b=element("button","მხარე "+side+" იგებს","subtle");b.type="button";b.disabled=busy||!match.ready;
-        b.addEventListener("click",()=>act("mock-result",{label:match.label,side}));
-        row.append(b);
-      }
-      return row;
+  function renderLists(){
+    const all=state.tables||[];
+    const spin=all.filter(t=>t.kind==="spin"),classic=all.filter(t=>t.kind==="classic"&&(filter==="all"||t.format===filter));
+    by("spinList").replaceChildren(...(spin.length?spin.map(tableRow):[emptyList("Spin Counter მაგიდა ჯერ არავის გაუხსნია.")]));
+    by("classicList").replaceChildren(...(classic.length?classic.map(tableRow):[emptyList(filter==="all"?"ღია მაგიდა ჯერ არ არის.":"ამ ფორმატის ღია მაგიდა არ არის.")]));
+    by("filters").replaceChildren(...FILTERS.map(([key,label])=>{
+      const b=el("button",label,"chip"+(filter===key?" on":""));b.type="button";
+      b.addEventListener("click",()=>{filter=key;render();});return b;
     }));
   }
-  function render(){
-    if(!state){set("error",pollError);show("error",Boolean(pollError));return;}
-    const {me,phase,seats=[],prize,match}=state;
-    const currentSeats = Array.isArray(seats)?seats:[];
-    const limit=state.requiredSeats===2?2:4;
-    const occupied=currentSeats.filter(Boolean).length;
-    const joined=Boolean(me && (me.seat !== null && me.seat !== undefined && me.seat !== false));
-    const allReady=occupied===limit && currentSeats.every(s=>s?.ready);
-    set("balance",me ? (me.balance ?? "—") : "—");
-    show("meChip",Boolean(me));
-    if(me){set("meName",me.name||"მოთამაშე");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar,"sm"),{id:"meAvatar"}));}
-    set("count",occupied+" / "+limit);
-    const started=phase!=="open", readyCount=currentSeats.filter(s=>s?.ready).length;
-    show("matchSec",started&&Boolean(me));
-    const wasHidden=by("stage").hidden;show("stage",started&&Boolean(me));
-    if(started&&wasHidden)void wheelNode.getBoundingClientRect();
-    renderRosters(currentSeats,limit);
-    renderSeats(currentSeats,limit);
-    show("logout",Boolean(me));
-    show("reset",Boolean(me&&state.canReset));
-    show("cancel",Boolean(me&&state.canCancel));
-    show("leave",Boolean(me&&joined&&phase==="open"));
-    set("mode",state.mode==="mock"?"სიმულაცია":"სატესტო");
-    show("hero",!me);show("tableSec",Boolean(me)&&!started);
-    show("join",Boolean(me&&!joined&&phase==="open"&&occupied<limit));
-    show("ready",Boolean(me&&joined&&!me.ready&&phase==="open"));
-    for(const id of ["join","ready","leave","logout","reset","cancel"])by(id).disabled=busy;
-    set("lobbyStatus",!me||started?"":!joined?(occupied===limit?"მაგიდა სავსეა":""):me.ready?(allReady?"":"მზად ხარ. მზადაა "+readyCount+" / "+limit):"");
-    set("phase",phases[phase]||"მოლოდინი");
-    if(phase==="open" && prize==null){
-      if(wheel.prize!==null){
-        clearTimeout(wheel.timeout);wheel={generation:wheel.generation+1,rotated:0,prize:null,timeout:null};
-        resetWheel();
-      }
-      set("prize","");
-      set("wheelStatus","");
-    }else if(typeof prize==="number" && wheel.prize!==prize){
-      const pos=Math.max(0,prizes.indexOf(prize)), reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const instant=reduced||(firstState&&phase!=="provisioning");
-      const base=wheel.rotated, target=((360-pos*60)%360), jitter=Math.random()*36-18;
-      wheel.prize=prize;
-      wheel.rotated=base+(instant?0:360*7)+((target-(base%360))+360)%360+jitter;
-      if(instant){wheelNode.style.transition="none";}
-      wheelNode.classList.remove("landed");segNodes.forEach(g=>g.classList.remove("win"));
-      wheelNode.style.transform="rotate("+wheel.rotated+"deg)";
-      set("prize","?");
-      set("wheelStatus","ბორბალი ტრიალებს…");
-      const generation=wheel.generation;
-      show("connection",false);
-      if(!instant){lastSeg=null;cancelAnimationFrame(tickRaf);tickRaf=requestAnimationFrame(tickLoop);}
-      wheel.timeout=setTimeout(() => {
-        cancelAnimationFrame(tickRaf);
-        if(instant){void wheelNode.getBoundingClientRect();wheelNode.style.transition="";}
-        if(generation!==wheel.generation)return;
-        wheel.timeout=null;
-        wheelNode.classList.add("landed");segNodes[pos].classList.add("win");
-        set("prize",prize+"ლ");set("wheelStatus","სატესტო პრიზი დადასტურდა");render();
-      },instant?30:5700);
-    }else if(prize==null){
-      set("prize","");set("wheelStatus",phase==="provisioning"?"ბორბალი მზადდება…":"სატესტო შედეგის მოლოდინი.");
-    }
-    firstState=false;
-    set("matchLabel",match?.label||"მატჩი");
-    const addressOk=validAddress(match?.address);
-    const connectable=Boolean(me&&joined&&phase==="playing"&&addressOk&&!wheel.timeout);
+  function stakeValue(){
+    if(pick.stake==="custom"){const n=Number(pick.custom);return Number.isInteger(n)&&n>=state.stake.min&&n<=state.stake.max?n:null;}
+    return pick.stake;
+  }
+  function renderCreate(){
+    const kinds=state.kinds,formats=state.formats;
+    if(!kinds[pick.kind].formats.includes(pick.format))pick.format=kinds[pick.kind].formats[0];
+    by("kindPick").replaceChildren(...Object.keys(kinds).map(k=>{
+      const b=el("button",KIND_TEXT[k],"seg-btn"+(pick.kind===k?" on":""));b.type="button";
+      b.addEventListener("click",()=>{pick.kind=k;render();});return b;
+    }));
+    by("formatPick").replaceChildren(...kinds[pick.kind].formats.map(f=>{
+      const b=el("button",undefined,"fmt-btn"+(pick.format===f?" on":""));b.type="button";
+      b.append(el("span",formats[f].label,"fmt-name"),el("span",formats[f].size*2+" მოთამაშე","fmt-sub"));
+      b.addEventListener("click",()=>{pick.format=f;render();});return b;
+    }));
+    by("stakePick").replaceChildren(...STAKES.map(n=>{
+      const b=el("button",money(n),"stake"+(pick.stake===n?" on":""));b.type="button";
+      b.addEventListener("click",()=>{pick.stake=n;pick.custom="";by("stakeCustom").value="";render();});return b;
+    }));
+    by("stakeCustom").parentElement.classList.toggle("on",pick.stake==="custom");
+    const stake=stakeValue(),seats=formats[pick.format].size*2,pot=stake?stake*seats:null;
+    set("sumSeats",seats+" ("+formats[pick.format].size+" გუნდში)");
+    set("sumPot",pot?money(pot):"—");
+    set("winLabel",pick.kind==="spin"?"ბორბალი წყვეტს: ქოთანი ×1 … ×10":"გამარჯვებული გუნდი იღებს");
+    set("winValue",pot?(pick.kind==="spin"?money(pot)+" – "+money(pot*10):money(pot)):"—");
+    const me=state.me;
+    show("createBtn",Boolean(me));show("createLogin",!me);
+    by("createBtn").disabled=busy||!stake||Boolean(state.table)||(me&&me.balance<stake);
+    set("createBtn",state.table?"ჯერ დაასრულე მიმდინარე მაგიდა":me&&stake&&me.balance<stake?"ბალანსი არ კმარა":"მაგიდის გახსნა");
+  }
+
+  /* ---------- table view ---------- */
+  function rosterSeat(s){
+    if(!s)return el("div","თავისუფალი ადგილი","rseat open");
+    const n=el("div",undefined,"rseat"+(s.me?" me":""));
+    n.append(avatarNode(s.label,s.avatar));
+    const name=el("strong",s.label,"rname");if(s.me)name.append(el("span","შენ","you"));
+    n.append(name,el("span",s.ready?"მზადაა":"ელოდება","rstate"+(s.ready?" ready":"")));
+    return n;
+  }
+  function renderTable(t){
+    const fmt=state.formats[t.format].label;
+    set("tvLabel",(t.kind==="spin"?"Spin Counter ":"")+fmt);
+    set("tvMeta",money(t.stake)+" შენატანი · "+t.taken+" / "+t.total+" მოთამაშე");
+    let status=PHASE_TEXT[t.phase]||"";
+    if(t.phase==="waiting"&&t.queuePos)status="რიგში ხარ: "+t.queuePos+". სერვერი გათავისუფლდება წინა მატჩის შემდეგ.";
+    if(t.phase==="provisioning")status=state.servers?.warm||state.servers?.busy?"მატჩი იტვირთება სერვერზე…":"სერვერი ირთვება, ეს 1–2 წუთს გრძელდება…";
+    if(t.phase==="error")status=t.error||status;
+    set("tvStatus",status);by("tvStatus").classList.toggle("bad",t.phase==="error");
+    for(const side of [0,1])by(side?"rosterB":"rosterA").replaceChildren(...Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i])));
+    const spinning=Boolean(wheel.timeout);
+    if(t.kind==="spin"){
+      set("potLabel",t.prize!=null&&!spinning?"პრიზი":"ქოთანი ×1 … ×10");
+      set("potValue",t.prize!=null&&!spinning?money(t.prize):money(t.pot)+"+");
+      set("potNote",t.prize!=null?"ბორბალმა აირჩია":"ბორბალი დატრიალდება, როცა ყველა მზადაა");
+    }else{set("potLabel","ქოთანი");set("potValue",money(t.pot));set("potNote","გამარჯვებული გუნდი ინაწილებს");}
+    // wheel
+    const started=t.prizeIndex!=null;
+    show("stage",t.kind==="spin"&&started);
+    if(t.kind==="spin"&&t.wheel){buildWheel(t.wheel);if(started)spinTo(t,firstRender&&t.phase!=="waiting");else if(wheel.landedFor)resetWheel();}
+    const me=state.me,seat=t.teams.flat().find(s=>s.me);
+    show("ready",t.phase==="open"&&seat&&!seat.ready);
+    show("leave",t.phase==="open");
+    by("ready").disabled=by("leave").disabled=busy;
+    const active=["waiting","provisioning","playing","complete","error"].includes(t.phase);
+    show("matchBox",active);
+    const address=t.match?.address,connectable=t.phase==="playing"&&validAddress(address)&&!spinning;
     show("connection",connectable);
     if(connectable){
-      set("ip",match.address);
-      if(state.mode==="mock"){by("connect").href="#connection";set("connect","დაკავშირება (დემო)");}
-      else{by("connect").href="steam://connect/"+match.address;set("connect","Steam-ით დაკავშირება");}
-    }else{
-      by("connect").removeAttribute("href");
-      set("copyFeedback","");
+      set("ip",address);
+      if(state.mode==="mock"){by("connect").href="#";set("connect","დაკავშირება (დემო)");}
+      else{by("connect").href="steam://connect/"+address;set("connect","Steam-ით დაკავშირება");}
+    }else set("copyFeedback","");
+    show("resultBox",t.phase==="complete"&&Boolean(t.result));
+    if(t.phase==="complete"&&t.result){
+      const won=t.result.team===t.myTeam;
+      by("resultBox").className="result "+(won?"win":"loss");
+      set("resultBox",(won?"მოიგე! +"+money(t.result.each):"წააგე.")+(t.result.score?" ანგარიში "+t.result.score:""));
     }
-    set("matchStatus",
-      match?.done&&match.won===false&&phase!=="complete"?"შენი მატჩი დასრულდა. ტურნირი გრძელდება."
-      : match?.done&&match.won&&phase!=="complete"?"მოიგე! ფინალი დაიწყება, როცა მეორე მატჩიც დასრულდება."
-      : match?.queued&&["playing","provisioning"].includes(phase)?"შენი მატჩი რიგშია: დაიწყება წინა მატჩის დასრულების შემდეგ."
-      : phase==="playing"
-        ? (connectable?(state.mode==="mock"?"სიმულაცია: IP მხოლოდ მაგალითია და Steam-ს არ გახსნის.":"გახსენით Steam-ის კავშირი ან დააკოპირეთ მისამართი."):joined?"ელოდები სერვერის მისამართს.":"კავშირი მხოლოდ მაგიდის მოთამაშეებისთვისაა.")
-        : phase==="provisioning"?"სერვერი მზადდება. გვერდი ავტომატურად განახლდება."
-        : phase==="complete"?"მატჩი დასრულდა. შედეგი ქვემოთაა."
-        : "Connect ღილაკი ხელმისაწვდომი გახდება, როცა სერვერის მისამართი დადასტურდება.");
-    show("score",match?.score != null);
-    if (match?.score != null) set("score","ანგარიში: "+match.score);
-    renderSimulation();
-    const err=actionError||state.error||pollError;show("error",Boolean(err));if(err)set("error",err);
+    show("dismiss",["complete","error"].includes(t.phase));
+    show("cancel",Boolean(t.canCancel));
+    by("dismiss").disabled=by("cancel").disabled=busy;
+    show("sim",state.mode==="mock"&&t.phase==="playing"&&!spinning);
+    by("sim").querySelectorAll("button").forEach(b=>{b.disabled=busy;});
+  }
+  function validAddress(a){
+    return typeof a==="string"&&/^(?:[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?|\[[a-fA-F0-9:]+\]):\d{1,5}$/.test(a);
+  }
+
+  /* ---------- render ---------- */
+  let firstRender=true;
+  function render(){
+    if(!state){set("error",pollError);show("error",Boolean(pollError));return;}
+    const me=state.me;
+    set("mode",state.mode==="mock"?"სიმულაცია":"სატესტო");
+    show("balanceBox",Boolean(me));show("meChip",Boolean(me));show("logout",Boolean(me));show("loginTop",!me);
+    if(me){set("balance",money(me.balance));set("meName",me.name||"მოთამაშე");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
+    show("hero",!me);
+    const t=state.table;
+    show("lobby",!t);show("tableView",Boolean(t));
+    if(t)renderTable(t);else{if(wheel.landedFor)resetWheel();renderLists();renderCreate();}
+    firstRender=false;
+    const err=actionError||pollError;show("error",Boolean(err));if(err)set("error",err);
   }
   async function read(){
-    if(refreshing)return;
-    refreshing=true;
+    if(refreshing)return;refreshing=true;
     try{
-      const response=await fetch("/api/state",{credentials:"same-origin",cache:"no-store"});
-      if(!response.ok)throw new Error("მაგიდის მონაცემები ვერ მივიღე.");
-      const data=await response.json(); if(!data || !(data.phase in phases)) throw new Error("სერვერის პასუხი ვერ წავიკითხე.");
-      state=data; pollError="";
-    }catch(e){pollError=state?"კავშირი შეფერხდა. ხელახლა ვცდილობ…":"სერვერს ვერ დავუკავშირდი. ხელახლა ვცდილობ…";}
+      const r=await fetch("/api/state",{credentials:"same-origin",cache:"no-store"});
+      if(!r.ok)throw new Error();
+      const data=await r.json();if(!data||!Array.isArray(data.tables))throw new Error();
+      state=data;pollError="";
+    }catch{pollError=state?"კავშირი შეფერხდა. ხელახლა ვცდილობ…":"სერვერს ვერ დავუკავშირდი. ხელახლა ვცდილობ…";}
     finally{refreshing=false;render();}
   }
   async function act(route,payload){
-    if(busy)return;
-    busy=true;actionError="";render();
+    if(busy)return;busy=true;actionError="";render();
     try{
       const options={method:"POST",credentials:"same-origin",headers:{"X-Spin-Action":"1"}};
       if(payload!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
-      const response=await fetch("/api/"+route,options);
-      if(!response.ok){
-        const data=await response.json().catch(()=>null);
-        if(response.status===401)throw new Error("გთხოვ, თავიდან შეხვიდე Steam-ით.");
-        if(typeof data?.error==="string"&&data.error.length<160)throw new Error(data.error);
-        throw new Error("მოქმედება ვერ შესრულდა. სცადე თავიდან.");
+      const r=await fetch("/api/"+route,options);
+      if(!r.ok){
+        const data=await r.json().catch(()=>null);
+        if(r.status===401)throw new Error("გთხოვ, თავიდან შეხვიდე Steam-ით.");
+        throw new Error(typeof data?.error==="string"&&data.error.length<200?data.error:"მოქმედება ვერ შესრულდა. სცადე თავიდან.");
       }
-      if(route==="logout")state=null;
+      if(route==="tables"||route==="join")window.scrollTo({top:0,behavior:"smooth"});
     }catch(e){actionError=e.message;}
-    finally{busy=false;await read();render();}
+    finally{busy=false;await read();}
   }
-  by("join").addEventListener("click",()=>act("join"));
+
+  by("createBtn").addEventListener("click",()=>{const stake=stakeValue();if(stake)act("tables",{kind:pick.kind,format:pick.format,stake});});
+  by("stakeCustom").addEventListener("input",e=>{pick.custom=e.target.value;pick.stake="custom";renderCreate();});
+  by("stakeCustom").addEventListener("focus",()=>{pick.stake="custom";renderCreate();});
   by("ready").addEventListener("click",()=>act("ready"));
-  by("logout").addEventListener("click",()=>act("logout"));
-  by("reset").addEventListener("click",()=>act("reset"));
   by("leave").addEventListener("click",()=>act("leave"));
-  by("cancel").addEventListener("click",()=>{if(confirm("გავაუქმოთ მიმდინარე მატჩი? სერვერი გაჩერდება და შენატანები დაბრუნდება."))act("cancel");});
-  by("connect").addEventListener("click",event=>{
-    if(state?.mode!=="mock")return;
-    event.preventDefault();set("copyFeedback","სატესტო კავშირი: Steam არ გახსნილა.");
-  });
+  by("back").addEventListener("click",()=>{const t=state?.table;if(!t)return;if(t.phase==="open")act("leave");else if(["complete","error"].includes(t.phase))act("dismiss");else actionError="მატჩი მიმდინარეობს. მაგიდებზე დაბრუნდები, როცა დასრულდება.",render();});
+  by("dismiss").addEventListener("click",()=>act("dismiss"));
+  by("cancel").addEventListener("click",()=>{if(confirm("გავაუქმოთ მატჩი? სერვერი გაჩერდება და ყველას შენატანი დაუბრუნდება."))act("cancel");});
+  by("logout").addEventListener("click",()=>act("logout"));
+  by("sim").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>act("mock-result",{team:Number(b.dataset.team)})));
+  by("connect").addEventListener("click",e=>{if(state?.mode!=="mock")return;e.preventDefault();set("copyFeedback","სიმულაცია: Steam არ გაიხსნა.");});
   by("copy").addEventListener("click",async()=>{
-    const address=state?.match?.address;
-    if(!validAddress(address))return;
-    try{await navigator.clipboard.writeText(address);set("copyFeedback","IP დაკოპირდა.");}
-    catch{set("copyFeedback","IP ვერ დაკოპირდა. მონიშნე მისამართი და ხელით დააკოპირე.");}
+    const a=state?.table?.match?.address;if(!validAddress(a))return;
+    try{await navigator.clipboard.writeText(a);set("copyFeedback","IP დაკოპირდა.");}catch{set("copyFeedback","ვერ დაკოპირდა. მონიშნე და ხელით დააკოპირე.");}
   });
-  renderSeats([]);read();setInterval(read,1500);
+  read();setInterval(read,2000);
 })();

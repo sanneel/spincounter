@@ -3,32 +3,6 @@ import assert from 'node:assert/strict';
 import {build} from './server.mjs';
 const IDS=Array.from({length:4},(_,i)=>'7656119800000010'+(i+1));
 const start=async app=>{await new Promise(r=>app.server.listen(0,'127.0.0.1',r)); return 'http://127.0.0.1:'+app.server.address().port};
-test('four clients join and ready, both matches and final, payout is once',async t=>{
- const app=build({LOCAL_TEST_LOGIN:'yes'}),base=await start(app);
- t.after(()=>app.server.close());
- const action=(path,cookie,payload)=>fetch(base+path,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',cookie:cookie??'','Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
- const state=async cookie=>(await fetch(base+'/api/state',{headers:{cookie}})).json();
- assert.equal((await fetch(base+'/')).status,200);
- let cookies=[];
- for(const id of IDS){
-  const r=await action('/api/test-login',null,{id});assert.equal(r.status,200);
-  cookies.push(r.headers.getSetCookie()[0].split(';')[0]);
- }
- assert.equal((await state(cookies[0])).me.balance,100);
- assert.equal((await action('/api/ready',cookies[0])).status,409);
- for(const c of cookies)assert.equal((await action('/api/join',c)).status,200);
- for(const c of cookies.slice(0,3))assert.equal((await action('/api/ready',c)).status,200);
- assert.equal((await state(cookies[0])).prize,null);
- assert.equal((await action('/api/ready',cookies[3])).status,200);
- let a=await state(cookies[0]),b=await state(cookies[2]);assert.equal(a.phase,'playing');
- assert.notEqual(a.match.address,b.match.address);assert.equal(a.me.balance,90);
- assert.equal((await action('/api/mock-result',cookies[1],{label:a.match.label,side:1})).status,403);
- for(const l of [a.match.label,b.match.label,'ფინალი'])assert.equal((await action('/api/mock-result',cookies[0],{label:l,side:1})).status,200);
- assert.equal((await action('/api/mock-result',cookies[0],{label:'ფინალი',side:1})).status,409);
- const final=await state(cookies[0]);assert.equal(final.phase,'complete');assert.equal(final.me.balance,90+a.prize);
- assert.equal((await action('/api/reset',cookies[0])).status,200);assert.equal((await state(cookies[0])).phase,'open');
- assert.equal((await fetch(base+'/api/join',{method:'POST',headers:{origin:'https://other.invalid','x-spin-action':'1',cookie:cookies[0]}})).status,403);
-});
 test('real Steam route redirects only to Steam, validates signed approved ID, replay denied',async t=>{
  const app=build({APP_ORIGIN:'https://example.test',STEAM_ALLOWLIST:IDS.join(','),LOCAL_TEST_LOGIN:'yes'},{fetcher:async(url,opt)=>{
   if(url==='https://steamcommunity.com/profiles/'+IDS[0]+'/?xml=1')return new Response('<profile><steamID><![CDATA[Zura <b>]]></steamID><avatarMedium><![CDATA[https://avatars.akamai.steamstatic.com/abc_medium.jpg]]></avatarMedium></profile>');
@@ -67,16 +41,6 @@ test('MatchZy config and webhook routes authenticate before returning any match 
  const send=authorization=>fetch(base+'/api/matchzy/webhook',{method:'POST',headers:{authorization,'Content-Type':'application/json'},body:JSON.stringify({event:'series_start'})});
  assert.equal((await send('Bearer fixture-config')).status,401);assert.equal((await send('Bearer fixture-event')).status,200);
 });
-test('two-player smoke path requests only slot one and settles a single test match',async t=>{
- const app=build({LOCAL_TEST_LOGIN:'yes',MATCHZY_SMOKE_TWO_PLAYERS:'yes'}),base=await start(app);
- t.after(()=>app.server.close());const post=(path,cookie,payload)=>fetch(base+path,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',cookie:cookie??'','Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
- const [a,b]=await Promise.all(IDS.slice(0,2).map(async id=>(await post('/api/test-login',null,{id})).headers.getSetCookie()[0].split(';')[0]));
- for(const c of [a,b])assert.equal((await post('/api/join',c)).status,200);
- for(const c of [a,b])assert.equal((await post('/api/ready',c)).status,200);
- const state=await(await fetch(base+'/api/state',{headers:{cookie:a}})).json();
- assert.equal(state.requiredSeats,2);assert.equal(state.simMatches.length,1);assert.equal(state.match.address,'192.0.2.11:27015');
- const done=await (await post('/api/mock-result',a,{label:state.match.label,side:1})).json();assert.equal(done.phase,'complete');assert.equal(done.me.balance,90+state.prize);
-});
 test('without STEAM_ALLOWLIST any Steam account signs in and the first one becomes host',async t=>{
  const anyId='76561198123456789';
  const app=build({APP_ORIGIN:'https://example.test'},{fetcher:async url=>url.startsWith('https://steamcommunity.com/profiles/')?new Response('',{status:404}):new Response('ns:http://specs.openid.net/auth/2.0\nis_valid:true\n')}),base=await start(app);
@@ -92,40 +56,89 @@ test('without STEAM_ALLOWLIST any Steam account signs in and the first one becom
  assert.equal(st.me.id,anyId);assert.equal(st.canSimulate,true);
  assert.throws(()=>build({APP_ORIGIN:'https://example.test',STEAM_ALLOWLIST:'not-an-id'}));
 });
-test('one-server mode plays semifinal A, then B, then the final on slot 1; leave and host cancel work',async t=>{
- const app=build({LOCAL_TEST_LOGIN:'yes',MATCHZY_ONE_SERVER:'yes'}),base=await start(app);
- t.after(()=>app.server.close());const post=(path,cookie,payload)=>fetch(base+path,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',cookie:cookie??'','Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
- const st=async c=>(await fetch(base+'/api/state',{headers:{cookie:c}})).json();
- const cs=[];for(const id of IDS)cs.push((await post('/api/test-login',null,{id})).headers.getSetCookie()[0].split(';')[0]);
- assert.equal((await post('/api/join',cs[3])).status,200);
- assert.equal((await post('/api/leave',cs[3])).status,200);assert.equal((await st(cs[3])).seats.length,0);
- for(const c of cs)assert.equal((await post('/api/join',c)).status,200);
- for(const c of cs)assert.equal((await post('/api/ready',c)).status,200);
- assert.equal((await post('/api/leave',cs[0])).status,409);
- let a=await st(cs[0]),b=await st(cs[2]);
- assert.equal(a.oneServer,true);assert.equal(a.match.address,'192.0.2.11:27015');
- assert.equal(b.match.queued,true);assert.equal(b.match.address,null);
- assert.equal((await post('/api/mock-result',cs[0],{label:b.match.label,side:1})).status,409);
- assert.equal((await post('/api/mock-result',cs[0],{label:a.match.label,side:1})).status,200);
- b=await st(cs[2]);assert.equal(b.match.queued,false);assert.equal(b.match.address,'192.0.2.11:27015');
- assert.equal((await st(cs[0])).match.won,true);assert.equal((await st(cs[1])).match.won,false);
- assert.equal((await post('/api/mock-result',cs[0],{label:b.match.label,side:2})).status,200);
- const f=await st(cs[3]);assert.equal(f.match.label,'ფინალი');assert.equal(f.match.address,'192.0.2.11:27015');
- assert.equal((await post('/api/cancel',cs[1])).status,403);
- assert.equal((await post('/api/cancel',cs[0])).status,200);
- const e=await st(cs[0]);assert.equal(e.phase,'error');assert.equal(e.me.balance,100);assert.equal(e.canReset,true);
- assert.equal((await post('/api/reset',cs[0])).status,200);
+
+const IDS10=Array.from({length:10},(_,i)=>'765611980000001'+String(i+1).padStart(2,'0'));
+async function lobbyApp(t,env={},opts={}){
+ const app=build({LOCAL_TEST_LOGIN:'yes',...env},opts),base=await start(app);
+ t.after(()=>app.server.close());
+ const post=(path,cookie,payload)=>fetch(base+path,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',cookie:cookie??'','Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
+ const state=async cookie=>(await fetch(base+'/api/state',{headers:{cookie:cookie??''}})).json();
+ const users=[];for(const id of IDS10)users.push((await post('/api/test-login',null,{id})).headers.getSetCookie()[0].split(';')[0]);
+ return {app,base,post,state,users};
+}
+const tick=()=>new Promise(r=>setTimeout(r,40));
+
+test('classic 1v1: create a table with any stake, a second player joins, both ready, winner takes the pot once',async t=>{
+ const {post,state,users:[a,b,c]}=await lobbyApp(t);
+ assert.equal((await post('/api/tables',a,{kind:'classic',format:'1v1',stake:0})).status,400);
+ assert.equal((await post('/api/tables',a,{kind:'spin',format:'5v5',stake:10})).status,400);
+ assert.equal((await post('/api/tables',a,{kind:'classic',format:'1v1',stake:37})).status,200);
+ assert.equal((await post('/api/tables',a,{kind:'classic',format:'1v1',stake:5})).status,409);
+ let anon=await state();assert.equal(anon.tables.length,1);assert.equal(anon.tables[0].teams,null);assert.equal(anon.tables[0].taken,1);
+ const tableId=(await state(b)).tables[0].id;
+ assert.equal((await state(a)).me.balance,1000-37);
+ assert.equal((await post('/api/join',b,{tableId})).status,200);
+ assert.equal((await post('/api/join',c,{tableId})).status,409);
+ assert.equal((await post('/api/leave',b)).status,200);assert.equal((await state(b)).me.balance,1000);
+ await post('/api/join',b,{tableId});
+ for(const u of [a,b])assert.equal((await post('/api/ready',u)).status,200);
+ await tick();
+ const sa=await state(a);assert.equal(sa.table.phase,'playing');assert.equal(sa.table.match.address,'192.0.2.11:27015');assert.equal(sa.table.prize,74);
+ assert.equal(sa.tables.length,0);
+ assert.equal((await post('/api/mock-result',a,{team:1})).status,200);
+ assert.equal((await post('/api/mock-result',a,{team:0})).status,409);
+ const done=await state(b);assert.equal(done.table.phase,'complete');assert.equal(done.table.result.team,1);assert.equal(done.me.balance,1000-37+74);
+ assert.equal((await state(a)).me.balance,1000-37);
+ assert.equal((await post('/api/dismiss',a)).status,200);assert.equal((await state(a)).table,null);
+ assert.equal((await post('/api/dismiss',b)).status,200);
 });
-test('a failed server start tells the host why (wrong DatHost password, server already on)',async t=>{
- for(const [err,expect] of [[Object.assign(new Error('DatHost action failed (HTTP 401).'),{httpStatus:401}),/email ან პაროლი/],[new Error('MatchZy requires a verified CS2 server; a new slot must be stopped.'),/უკვე ჩართულია/]]){
-  const provider={start:async()=>{throw err},stop:async()=>({stopped:false}),poll:async()=>({})};
-  const app=build({LOCAL_TEST_LOGIN:'yes',MATCHZY_SMOKE_TWO_PLAYERS:'yes'},{provider}),base=await start(app);
-  const post=(path,cookie,payload)=>fetch(base+path,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',cookie:cookie??'','Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
-  const cs=[];for(const id of IDS.slice(0,2))cs.push((await post('/api/test-login',null,{id})).headers.getSetCookie()[0].split(';')[0]);
-  for(const c of cs)await post('/api/join',c);for(const c of cs)await post('/api/ready',c);
-  await new Promise(r=>setTimeout(r,30));
-  const st=await (await fetch(base+'/api/state',{headers:{cookie:cs[0]}})).json();
-  assert.equal(st.phase,'error');assert.match(st.error,expect);assert.equal(st.me.balance,100);
-  app.server.close();
- }
+
+test('spin 2v2: four seats, the wheel picks the prize from the stake, the winning side splits it',async t=>{
+ const {post,state,users}=await lobbyApp(t);const [a,b,c,d]=users;
+ await post('/api/tables',a,{kind:'spin',format:'2v2',stake:10});
+ const tb=(await state(b)).tables[0];assert.equal(tb.label,'Spin Counter 2v2');assert.deepEqual(tb.wheel,[40,60,80,120,200,400]);assert.equal(tb.total,4);
+ await post('/api/join',b,{tableId:tb.id,team:0});await post('/api/join',c,{tableId:tb.id});await post('/api/join',d,{tableId:tb.id});
+ const teams=(await state(a)).table.teams;assert.equal(teams[0].length,2);assert.equal(teams[1].length,2);
+ for(const u of [a,b,c])await post('/api/ready',u);
+ assert.equal((await state(a)).table.phase,'open');
+ await post('/api/ready',d);await tick();
+ const s=await state(a);assert.equal(s.table.phase,'playing');assert.ok(tb.wheel.includes(s.table.prize));assert.equal(s.table.wheel[s.table.prizeIndex],s.table.prize);
+ await post('/api/mock-result',c,{team:0});
+ for(const [u,won] of [[a,true],[b,true],[c,false],[d,false]])assert.equal((await state(u)).me.balance,won?990+s.table.prize/2:990);
+});
+
+test('one server: a second ready table waits in the queue and starts when the first match ends; a failed start explains why',async t=>{
+ const starts=[];let failNext=null;
+ const provider={slotCount:1,
+  async warm(){return {warm:true}},
+  async start({slot,teams,format}){if(failNext){const e=failNext;failNext=null;throw e;}starts.push({slot,teams,format});return {providerId:String(100000000000+starts.length),address:'192.0.2.50:27015',ready:true}},
+  async poll(){return {ready:true,address:'192.0.2.50:27015',status:'ready'}},
+  async stop(){return {stopped:true}}};
+ const {post,state,users}=await lobbyApp(t,{},{provider});const [a,b,c,d,e,f]=users;
+ await post('/api/tables',a,{kind:'classic',format:'1v1awp',stake:10});await post('/api/join',b,{tableId:(await state(b)).tables[0].id});
+ await post('/api/tables',c,{kind:'spin',format:'1v1',stake:20});await post('/api/join',d,{tableId:(await state(d)).tables[0].id});
+ for(const u of [a,b])await post('/api/ready',u);await tick();
+ for(const u of [c,d])await post('/api/ready',u);await tick();
+ assert.equal((await state(a)).table.phase,'playing');assert.equal(starts[0].format,'1v1awp');
+ let q=await state(c);assert.equal(q.table.phase,'waiting');assert.equal(q.table.queuePos,1);assert.equal(q.servers.busy,1);
+ assert.equal((await post('/api/cancel',b)).status,403);
+ await post('/api/mock-result',a,{team:0});await tick();await tick();
+ assert.equal((await state(c)).table.phase,'playing');assert.equal(starts.length,2);
+ failNext=Object.assign(new Error('DatHost action failed (HTTP 401).'),{httpStatus:401});
+ await post('/api/mock-result',c,{team:0});await tick();
+ await post('/api/tables',e,{kind:'classic',format:'1v1',stake:10});await post('/api/join',f,{tableId:(await state(f)).tables[0].id});
+ for(const u of [e,f])await post('/api/ready',u);await tick();await tick();
+ const err=await state(e);assert.equal(err.table.phase,'error');assert.match(err.table.error,/email ან პაროლი/);assert.equal(err.me.balance,1000);
+});
+
+test('5v5 classic table takes ten players and the creator can cancel a running match for a full refund',async t=>{
+ const {post,state,users}=await lobbyApp(t);
+ await post('/api/tables',users[0],{kind:'classic',format:'5v5',stake:5});
+ const id=(await state(users[1])).tables[0].id;
+ for(const u of users.slice(1))assert.equal((await post('/api/join',u,{tableId:id})).status,200);
+ const s=await state(users[0]);assert.equal(s.table.taken,10);assert.equal(s.table.teams[0].length,5);
+ for(const u of users)await post('/api/ready',u);await tick();
+ assert.equal((await state(users[3])).table.phase,'playing');
+ assert.equal((await post('/api/cancel',users[0])).status,200);
+ for(const u of users)assert.equal((await state(u)).me.balance,1000);
 });

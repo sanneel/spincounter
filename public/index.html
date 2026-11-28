@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0c0e">
-<meta name="description" content="SpinCounter — კერძო სატესტო მატჩი">
+<meta name="description" content="SpinCounter — CS2 მაგიდები სატესტო ქულებზე">
 <title>SpinCounter</title>
 <link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -17,11 +17,10 @@
  <a href="/" class="brand">Spin<span>Counter</span></a>
  <div class="bar-right">
   <span class="badge" id="mode">სატესტო</span>
-  <div class="me" id="meChip" hidden>
-   <span class="avatar sm" id="meAvatar"></span>
-   <span class="me-text"><strong id="meName">—</strong><small><b id="balance">—</b> ქულა</small></span>
-  </div>
+  <div class="balance" id="balanceBox" hidden><small>ბალანსი</small><b id="balance">—</b></div>
+  <div class="me" id="meChip" hidden><span class="avatar" id="meAvatar"></span><strong id="meName">—</strong></div>
   <button id="logout" class="link" hidden>გასვლა</button>
+  <a id="loginTop" href="/auth/steam" class="btn primary sm" hidden>Steam-ით შესვლა</a>
  </div>
 </div>
 </header>
@@ -31,72 +30,106 @@
  <img class="hero-awp" src="/awp.png" alt="" width="1024" height="559" decoding="async">
  <div class="wrap-wide hero-inner">
   <div class="hero-copy">
-   <h1>დაატრიალე.<br>ითამაშე 1v1.<br><span class="hero-win">მოიგე.</span></h1>
-   <p class="hero-lead">ოთხი მოთამაშე ერთ მაგიდასთან. ბორბალი ირჩევს პრიზს, შემდეგ CS2 სერვერზე ნახევარფინალი და ფინალი.</p>
-   <div class="hero-actions">
-    <a id="login" href="/auth/steam" class="btn primary lg">Steam-ით შესვლა</a>
-   </div>
+   <h1>დაატრიალე.<br>ითამაშე.<br><span class="hero-win">მოიგე.</span></h1>
+   <p class="hero-lead">CS2 მაგიდები 1v1-დან 5v5-მდე. Spin Counter-ში ბორბალი ამრავლებს ქოთანს, ჩვეულებრივ მაგიდაზე გამარჯვებული იღებს მთელ ქოთანს.</p>
+   <div class="hero-actions"><a href="/auth/steam" class="btn primary lg">Steam-ით შესვლა</a><a href="#lobby" class="btn lg">მაგიდების ნახვა</a></div>
    <p class="hero-note">მხოლოდ სატესტო ქულები. ნამდვილი ფული არ გამოიყენება.</p>
   </div>
  </div>
 </section>
 
-<main class="wrap">
- <section class="table" id="tableSec">
-  <div class="lobby-head">
-   <div class="fmt">1v1</div>
-   <p class="lobby-sub"><span id="count">0 / 4</span> მოთამაშე მაგიდასთან</p>
+<main class="wrap-wide">
+ <p id="error" class="error" role="alert" hidden></p>
+
+ <section id="lobby" class="lobby">
+  <div class="lobby-top">
+   <h1 class="page-title">მაგიდები</h1>
+   <p class="page-lead">აირჩიე მაგიდა ან შექმენი შენი. მატჩი იწყება, როცა ყველა ადგილი შეივსება და ყველა მზადაა.</p>
   </div>
-  <div class="rosters">
-   <div class="roster"><div class="roster-title" id="rosterTitleA">ნახევარფინალი A</div><div class="roster-seats" id="rosterA"></div></div>
-   <div class="pot">
-    <div class="pot-label">პრიზი</div>
-    <div class="pot-value">25–100ლ</div>
-    <div class="pot-vs">vs</div>
-    <div class="pot-note">ბორბალი ირჩევს, როცა ყველა მზადაა</div>
+  <div class="lobby-grid">
+   <div class="lists">
+    <section class="list-sec">
+     <div class="list-head"><h2>Spin Counter</h2><span class="muted small">ბორბალი ამრავლებს ქოთანს ×1-დან ×10-მდე</span></div>
+     <div class="tlist" id="spinList"></div>
+    </section>
+    <section class="list-sec">
+     <div class="list-head"><h2>მაგიდები</h2><div class="chips" id="filters"></div></div>
+     <div class="tlist" id="classicList"></div>
+    </section>
    </div>
-   <div class="roster"><div class="roster-title" id="rosterTitleB">ნახევარფინალი B</div><div class="roster-seats" id="rosterB"></div></div>
+
+   <aside class="create" id="createBox">
+    <h2>მაგიდის შექმნა</h2>
+    <div class="field"><div class="field-label">ტიპი</div><div class="seg" id="kindPick"></div></div>
+    <div class="field"><div class="field-label">ფორმატი</div><div class="fmt-pick" id="formatPick"></div></div>
+    <div class="field"><div class="field-label">შენატანი ერთ მოთამაშეზე</div>
+     <div class="stakes" id="stakePick"></div>
+     <label class="custom"><span>ლ</span><input id="stakeCustom" type="number" min="1" max="1000" step="1" placeholder="სხვა თანხა" inputmode="numeric"></label>
+    </div>
+    <dl class="sum">
+     <div><dt>მოთამაშეები</dt><dd id="sumSeats">—</dd></div>
+     <div><dt>ქოთანი</dt><dd id="sumPot">—</dd></div>
+    </dl>
+    <div class="win-box"><div class="win-label" id="winLabel">გამარჯვებული იღებს</div><div class="win-value" id="winValue">—</div></div>
+    <button id="createBtn" class="btn primary big">მაგიდის გახსნა</button>
+    <a id="createLogin" href="/auth/steam" class="btn primary big" hidden>შედი Steam-ით, რომ შექმნა</a>
+    <p class="fine">შენატანი გეჭრება მაგიდასთან დაჯდომისას. თუ მატჩის დაწყებამდე ადგები, თანხა გიბრუნდება.</p>
+   </aside>
   </div>
-  <div class="actions">
-   <button id="join" class="btn primary big" hidden>შესვლა მაგიდაზე</button>
+ </section>
+
+ <section id="tableView" class="table-view" hidden>
+  <button id="back" class="link back">← მაგიდები</button>
+  <div class="tv-head">
+   <div class="fmt" id="tvLabel">1v1</div>
+   <p class="tv-meta" id="tvMeta"></p>
+   <p class="tv-status" id="tvStatus" role="status"></p>
+  </div>
+
+  <div class="stage" id="stage" hidden>
+   <div class="wheel-stage">
+    <svg class="pointer" viewBox="0 0 40 46" aria-hidden="true"><path d="M20 44 L4 8 Q20 -4 36 8 Z" /></svg>
+    <div class="wheel" id="wheel" aria-hidden="true"></div>
+    <output id="prize" class="hub-value" aria-live="polite"></output>
+   </div>
+  </div>
+
+  <div class="rosters">
+   <div class="roster"><div class="roster-title">გუნდი A</div><div class="roster-seats" id="rosterA"></div></div>
+   <div class="pot">
+    <div class="pot-label" id="potLabel">ქოთანი</div>
+    <div class="pot-value" id="potValue">—</div>
+    <div class="pot-vs">vs</div>
+    <div class="pot-note" id="potNote"></div>
+   </div>
+   <div class="roster"><div class="roster-title">გუნდი B</div><div class="roster-seats" id="rosterB"></div></div>
+  </div>
+
+  <div class="tv-actions">
    <button id="ready" class="btn primary big" hidden>მზად ვარ</button>
    <button id="leave" class="btn ghost-danger" hidden>მაგიდიდან ადგომა</button>
   </div>
-  <p id="lobbyStatus" class="status" role="status"></p>
- </section>
 
- <section class="stage" id="stage" hidden>
-  <div class="wheel-stage">
-   <svg class="pointer" viewBox="0 0 40 46" aria-hidden="true"><path d="M20 44 L4 8 Q20 -4 36 8 Z" /></svg>
-   <div class="wheel" id="wheel" aria-hidden="true"></div>
-   <output id="prize" class="hub-value" aria-live="polite"></output>
-  </div>
-  <p id="wheelStatus" class="muted center small"></p>
-  <ol id="seats" class="seats"></ol>
- </section>
-
- <section class="match" id="matchSec" hidden>
-  <div class="line-head">
-   <h2 id="matchLabel">მატჩი</h2>
-   <div class="row"><span id="phase" class="muted small" role="status">მოლოდინი</span><button id="cancel" class="btn" hidden>გაუქმება</button><button id="reset" class="btn" hidden>თავიდან</button></div>
-  </div>
-  <p id="matchStatus" class="muted small">სერვერის მისამართი გამოჩნდება, როცა ის მზად იქნება.</p>
-  <div id="connection" class="connect" hidden>
-   <code id="ip"></code>
-   <button id="copy" class="btn">კოპირება</button>
-   <a id="connect" class="btn primary">Connect</a>
-  </div>
-  <p id="copyFeedback" class="muted small" role="status"></p>
-  <p id="score" class="score" hidden></p>
-  <div id="adminSim" class="sim" hidden aria-label="სიმულაციის კონტროლი">
-   <h3>სატესტო შედეგი <span class="muted small">(ხედავს მხოლოდ მასპინძელი)</span></h3>
-   <div id="simulationRows"></div>
+  <div class="match" id="matchBox" hidden>
+   <div id="connection" class="connect" hidden>
+    <code id="ip"></code>
+    <button id="copy" class="btn">კოპირება</button>
+    <a id="connect" class="btn primary">Steam-ით დაკავშირება</a>
+   </div>
+   <p id="copyFeedback" class="muted small" role="status"></p>
+   <div id="resultBox" class="result" hidden></div>
+   <div class="tv-actions">
+    <button id="dismiss" class="btn primary big" hidden>მაგიდებზე დაბრუნება</button>
+    <button id="cancel" class="btn ghost-danger" hidden>მატჩის გაუქმება</button>
+   </div>
+   <div id="sim" class="sim" hidden>
+    <h3>სატესტო შედეგი <span class="muted small">(მხოლოდ სიმულაციაში)</span></h3>
+    <div class="sim-row"><button type="button" data-team="0">გუნდი A იგებს</button><button type="button" data-team="1">გუნდი B იგებს</button></div>
+   </div>
   </div>
  </section>
-
- <p id="error" class="error" role="alert" hidden></p>
 </main>
 
-<footer class="wrap">სატესტო ქულებს ფულადი ღირებულება არ აქვთ. გადახდები არ მუშავდება.</footer>
+<footer class="wrap-wide">სატესტო ქულებს ფულადი ღირებულება არ აქვთ. გადახდები არ მუშავდება.</footer>
 </body>
 </html>

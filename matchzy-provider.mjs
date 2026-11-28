@@ -6,7 +6,8 @@ export const MATCHZY_WEBHOOK_PATH = '/api/matchzy/webhook';
 export const MATCHZY_CONFIG_PREFIX = '/api/matchzy/config/';
 const safeId = /^[A-Za-z0-9_-]{1,128}$/;
 const tokenRE = /^[A-Za-z0-9_-]{24,256}$/;
-const numericID = /^[0-9]{12}$/;
+// MatchZy needs a 32-bit match ID (0..2147483647); use 10 digits from 1000000000 up.
+const numericID = /^[1-9][0-9]{9}$/;
 const validSteam = id => typeof id === 'string' && /^[0-9]{17}$/.test(id) &&
   BigInt(id) >= 76561197960265729n && BigInt(id) <= 76561202255233023n;
 const safeToken = t => typeof t === 'string' && tokenRE.test(t);
@@ -62,10 +63,20 @@ export function parseMatchZyCvars(raw) {
   return out;
 }
 
+// Per-format extras. AWP: everyone spawns with an AWP and buying is off.
+export const FORMAT_CVARS = Object.freeze({
+  '5v5': { mp_maxrounds: '24' },
+  '1v1awp': { mp_ct_default_primary: 'weapon_awp', mp_t_default_primary: 'weapon_awp', mp_buytime: '0', mp_free_armor: '2', mp_startmoney: '0' },
+});
+
 export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin } = {}) {
   if (env.MATCHZY_ACK_DEDICATED_TEST !== 'yes') throw new Error('MatchZy needs explicit dedicated-server test configuration.');
-  const { DATHOST_EMAIL: email, DATHOST_PASSWORD: password, DATHOST_SERVER_1_ID: s1, DATHOST_SERVER_2_ID: s2 } = env;
-  const oneSlot = env.MATCHZY_SMOKE_TWO_PLAYERS === 'yes' || env.MATCHZY_ONE_SERVER === 'yes';
+  const { DATHOST_EMAIL: email, DATHOST_PASSWORD: password, DATHOST_SERVER_1_ID: s1 } = env;
+  // One server unless a second ID is given; MATCHZY_SMOKE_TWO_PLAYERS / MATCHZY_ONE_SERVER force one.
+  const oneSlot = env.MATCHZY_SMOKE_TWO_PLAYERS === 'yes' || env.MATCHZY_ONE_SERVER === 'yes' || !env.DATHOST_SERVER_2_ID;
+  const s2 = oneSlot ? undefined : env.DATHOST_SERVER_2_ID;
+  // A dedicated test server that is already running (left on, or booted by hand) is taken over unless this is "no".
+  const adopt = env.MATCHZY_ADOPT_RUNNING !== 'no';
   const needServers = oneSlot ? [s1] : [s1,s2];
   const checkSlot = v => {
     const slot = slotNum(v);
@@ -84,7 +95,10 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
     publicOrigin = parsed.origin;
   } catch { throw new Error('A public HTTPS origin is required for MatchZy.'); }
   const map = parseMatchZyMap(env);
+  const awpMap = env.MATCHZY_AWP_MAP || env.MATCHZY_AWP_WORKSHOP_MAP_ID
+    ? parseMatchZyMap({ MATCHZY_MAP: env.MATCHZY_AWP_MAP, MATCHZY_WORKSHOP_MAP_ID: env.MATCHZY_AWP_WORKSHOP_MAP_ID }) : map;
   const matchCvars = parseMatchZyCvars(env.MATCHZY_CVARS);
+  const mapFor = format => format === '1v1awp' ? awpMap : map;
   const auth = 'Basic ' + Buffer.from(email + ':' + password).toString('base64');
   const claims = new Map();
   const idToClaim = id => [...claims.values()].find(c => c.providerId === id);
@@ -110,15 +124,17 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   }
 
   function config(c) {
+    const roster = (side, n) => Object.fromEntries(c.rosters[side].map((id, i) => [id, 'Player ' + (n + i)]));
     return {
       matchid: Number(c.providerId),
-      num_maps: 1, maplist: [map], map_sides: ['team1_ct'], skip_veto: true,
-      players_per_team: 1, min_players_to_ready: 1, clinch_series: true,
-      team1: { id:c.teams[0], name:c.teams[0], players:{ [c.players[0]]:'Player 1' } },
-      team2: { id:c.teams[1], name:c.teams[1], players:{ [c.players[1]]:'Player 2' } },
+      num_maps: 1, maplist: [mapFor(c.format)], map_sides: ['team1_ct'], skip_veto: true,
+      players_per_team: c.size, min_players_to_ready: c.size, clinch_series: true,
+      team1: { id:c.teams[0], name:c.teams[0], players:roster(0, 1) },
+      team2: { id:c.teams[1], name:c.teams[1], players:roster(1, c.size + 1) },
       spectators: { players:{} },
       cvars: {
         ...matchCvars,
+        ...(FORMAT_CVARS[c.format] || {}),
         matchzy_remote_log_url: publicOrigin + MATCHZY_WEBHOOK_PATH,
         matchzy_remote_log_header_key: 'Authorization',
         matchzy_remote_log_header_value: 'Bearer ' + c.eventToken,
@@ -129,42 +145,63 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
     const active = !c.terminal && !c.error && c.setup && !!c.address;
     return { providerId:c.providerId, address:active ? c.address : null, ready:active,
       status:c.error ? 'review' : c.canceled ? 'canceled' : c.terminal ? 'finished' : c.live && active ? 'running' : active ? 'ready' : 'starting',
-      winner:c.winner ?? null, scores:c.scores ?? null, cancelReason:c.canceled ? 'MATCHZY_NO_WINNER' : null };
+      winner:c.winner ?? null, winnerTeam:c.winnerTeam ?? null, scores:c.scores ?? null, cancelReason:c.canceled ? 'MATCHZY_NO_WINNER' : null };
   }
   function finalize(c) {
     if (!c.seriesEnd || !c.mapResult || !c.live || c.terminal || c.error) return;
     if (c.seriesEnd.side !== c.mapResult.side) { c.error = true; return; }
-    c.winner = c.players[c.seriesEnd.side];
+    c.winnerTeam = c.seriesEnd.side;
+    c.winner = c.rosters[c.seriesEnd.side][0];
     c.scores = c.mapResult.scores;
     c.terminal = true;
   }
   const side = b => b?.winner?.team === 'team1' ? 0 : b?.winner?.team === 'team2' ? 1 : null;
+  const sameRoster = (list, roster) => Array.isArray(list) && list.length === roster.length &&
+    new Set(list.map(p => p?.steamid)).size === roster.length && list.every(p => roster.includes(p?.steamid));
   const exactTeam = (body, c, i) => {
     const t = body['team' + (i+1)];
     return t?.id === c.teams[i] && t?.name === c.teams[i];
   };
 
   return {
-    async start({ slot, matchId, players, webhookToken }) {
+    slotCount: oneSlot ? 1 : 2,
+    // Boot the server ahead of time so a match can load the moment its table is ready.
+    async warm({ slot }) {
       slot = checkSlot(slot);
-      if (typeof matchId !== 'string' || !safeId.test(matchId) || !Array.isArray(players) || players.length !== 2 ||
-          !players.every(validSteam) || players[0] === players[1] || !safeToken(webhookToken)) throw new Error('Invalid MatchZy match parameters.');
+      const prev = claims.get(slot);
+      if (prev && !prev.warm && !(prev.terminal && prev.winner)) return { warm:false };
+      const server = await api(path(slot));
+      if (server.id !== serverId(slot) || server.game !== 'cs2') throw new Error('MatchZy requires a verified CS2 server.');
+      if (server.on && !adopt && !prev?.owned) throw new Error('MatchZy server is on but unmanaged.');
+      if (!server.on) await api(path(slot)+'/start',{ method:'POST', fields:{allow_host_reassignment:'false'}, json:false });
+      claims.set(slot, { warm:true, owned:true, terminal:true, winner:'warm', providerId:null });
+      return { warm:true };
+    },
+    async start({ slot, matchId, players, teams, format = '1v1', webhookToken }) {
+      slot = checkSlot(slot);
+      const rosters = Array.isArray(teams) ? teams.map(x => Array.isArray(x) ? [...x] : []) : Array.isArray(players) ? [[players[0]],[players[1]]] : null;
+      const all = rosters?.flat() ?? [];
+      if (typeof matchId !== 'string' || !safeId.test(matchId) || !rosters || rosters.length !== 2 || !rosters[0].length ||
+          rosters[0].length !== rosters[1].length || rosters[0].length > 5 || !all.every(validSteam) || new Set(all).size !== all.length ||
+          !safeToken(webhookToken) || typeof format !== 'string') throw new Error('Invalid MatchZy match parameters.');
       const prev = claims.get(slot);
       if (prev && (!prev.terminal || !prev.winner || prev.stopping)) throw new Error('MatchZy slot is busy or needs manual reconciliation.');
       let providerId;
-      do { providerId = String(randomInt(100_000_000_000,999_999_999_999)); } while (idToClaim(providerId));
-      const c = { providerId, matchId, players:[...players], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
+      do { providerId = String(randomInt(1_000_000_000,2_147_483_647)); } while (idToClaim(providerId));
+      const c = { providerId, matchId, rosters, size:rosters[0].length, format, players:[rosters[0][0], rosters[1][0]], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
         eventToken:webhookToken, configToken:randomBytes(32).toString('base64url'), startedAt:Date.now(),
         owned:false, posted:false, submitting:false, submitted:false, setup:false, live:false, terminal:false, error:false, address:null };
       claims.set(slot,c);
       try {
         const server = await api(path(slot));
-        if (server.id !== serverId(slot) || server.game !== 'cs2' || server.booting !== false ||
-            (prev?.owned ? typeof server.on !== 'boolean' : server.on !== false)) {
+        const mine = prev?.owned || adopt;
+        if (server.id !== serverId(slot) || server.game !== 'cs2' || typeof server.on !== 'boolean' ||
+            (!mine && (server.on || server.booting !== false))) {
           throw new Error('MatchZy requires a verified CS2 server; a new slot must be stopped.');
         }
         c.posted = true;
-        await api(path(slot)+'/start',{ method:'POST', fields:{allow_host_reassignment:'false'}, json:false });
+        // Already running or booting (warm-up): no second start call; the config loads as soon as it is up.
+        if (!server.on) await api(path(slot)+'/start',{ method:'POST', fields:{allow_host_reassignment:'false'}, json:false });
         c.owned = true;
         return { providerId, address:null, ready:false };
       } catch (e) {
@@ -230,8 +267,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
         case 'map_result': {
           const winning = side(body), scores = [body.team1?.score,body.team2?.score];
           if (body.map_number !== 0 || !c.setup || !c.live || winning===null ||
-              ![0,1].every(i => exactTeam(body,c,i) && Array.isArray(body['team'+(i+1)].players) &&
-                body['team'+(i+1)].players.length===1 && body['team'+(i+1)].players[0]?.steamid===c.players[i]) ||
+              ![0,1].every(i => exactTeam(body,c,i) && sameRoster(body['team'+(i+1)].players, c.rosters[i])) ||
               !scores.every(score) || scores[winning] <= scores[opposite(winning)]) return {accepted:false};
           if (c.mapResult && (c.mapResult.side!==winning || c.mapResult.scores.some((n,i)=>n!==scores[i]))) c.error=true;
           else c.mapResult={side:winning,scores};

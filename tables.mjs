@@ -1,0 +1,216 @@
+// Many tables at once. Each table has a kind (spin = wheel multiplies the pot,
+// classic = winners split the pot), a format (1v1, 2v2, 5v5, 1v1 AWP) and a
+// stake in test points. Stakes are held when a player sits down and returned
+// on leave, cancel or a failed start. Game servers are a small pool of slots:
+// a full, ready table waits until a slot is free, then its match starts there.
+import {randomBytes,randomInt} from 'node:crypto';
+
+const random=()=>randomBytes(18).toString('base64url');
+export const FORMATS=Object.freeze({
+ '1v1':{size:1,label:'1v1'},
+ '2v2':{size:2,label:'2v2'},
+ '5v5':{size:5,label:'5v5'},
+ '1v1awp':{size:1,label:'1v1 AWP'},
+});
+export const KINDS=Object.freeze({
+ spin:{label:'Spin Counter',formats:['1v1','2v2','1v1awp']},
+ classic:{label:'მაგიდა',formats:['1v1','2v2','5v5','1v1awp']},
+});
+export const MULTIPLIERS=Object.freeze([1,1.5,2,3,5,10]);
+export const STAKE_MIN=1, STAKE_MAX=1000, START_BALANCE=1000;
+const ACTIVE=['waiting','provisioning','playing'];
+const fail=(code,message)=>Object.assign(new Error(message),{code});
+
+// Tell the players why the server did not start. Provider messages hold no secrets (HTTP status, state checks only).
+export function startFailure(e){
+ const msg=String(e?.message||''),code=e?.httpStatus,tail=' შენატანები დაბრუნდა.';
+ if(code===401||code===403)return 'DatHost-მა email ან პაროლი არ მიიღო (HTTP '+code+'). შეამოწმე DATHOST_EMAIL და DATHOST_PASSWORD Render-ზე.'+tail;
+ if(code===404)return 'DatHost-ზე სერვერი ამ ID-ით ვერ მოიძებნა (HTTP 404). შეამოწმე DATHOST_SERVER_1_ID.'+tail;
+ if(/must be stopped|unmanaged/.test(msg))return 'DatHost სერვერი უკვე ჩართულია სხვა რამისთვის. გააჩერე ის DatHost-ის პანელში და სცადე თავიდან.'+tail;
+ if(e?.uncertain)return 'არ ვიცით, ჩაირთო თუ არა DatHost სერვერი. შეამოწმე პანელში და საჭიროებისას გააჩერე.'+tail;
+ if(code)return 'DatHost-მა მოთხოვნა უარყო (HTTP '+code+').'+tail;
+ return 'სერვერი ვერ ჩაირთო: '+msg.slice(0,140)+tail;
+}
+
+export function makeLobby({provider,slotCount=1,balances,profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now()}){
+ const tables=new Map(), byUser=new Map();
+ const slots=Array.from({length:slotCount},(_,i)=>({n:i+1,busy:null,warm:false,blocked:false,idleSince:now()}));
+ const name=id=>profiles.get(id)?.name||null;
+ const seats=t=>t.teams.flat();
+ const isFull=t=>t.teams.every(x=>x.length===t.size);
+ const pot=t=>t.stake*t.size*2;
+ const balance=id=>balances.get(id)??START_BALANCE;
+ const pay=(id,n)=>balances.set(id,balance(id)+n);
+
+ function check(kind,format,stake){
+  if(!KINDS[kind])throw fail(400,'უცნობი მაგიდის ტიპი');
+  if(!KINDS[kind].formats.includes(format))throw fail(400,'ეს ფორმატი ამ მაგიდისთვის არ არის');
+  if(!Number.isInteger(stake)||stake<STAKE_MIN||stake>STAKE_MAX)throw fail(400,`შენატანი უნდა იყოს ${STAKE_MIN}-დან ${STAKE_MAX}-მდე`);
+ }
+ function sit(t,uid,team){
+  if(byUser.has(uid))throw fail(409,'უკვე სხვა მაგიდასთან ზიხარ');
+  if(balance(uid)<t.stake)throw fail(409,'სატესტო ბალანსი არ კმარა');
+  const free=[0,1].filter(i=>t.teams[i].length<t.size);
+  if(!free.length)throw fail(409,'მაგიდა სავსეა');
+  const side=free.includes(team)?team:free.sort((a,b)=>t.teams[a].length-t.teams[b].length)[0];
+  t.teams[side].push({id:uid,ready:false});
+  pay(uid,-t.stake);byUser.set(uid,t.id);
+ }
+ function create(uid,{kind,format,stake}){
+  stake=Number(stake);check(kind,format,stake);
+  if(byUser.has(uid))throw fail(409,'უკვე სხვა მაგიდასთან ზიხარ');
+  if([...tables.values()].filter(t=>t.phase==='open').length>=40)throw fail(429,'ძალიან ბევრი ღია მაგიდაა');
+  const {size}=FORMATS[format];
+  const t={id:random(),kind,format,size,stake,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
+   wheel:kind==='spin'?MULTIPLIERS.map(m=>Math.round(stake*size*2*m)):null,prizeIndex:null,prize:null,
+   match:null,error:null,result:null,readyAt:0,finishedAt:0};
+  sit(t,uid,0);tables.set(t.id,t);warmUp();return t;
+ }
+ function join(uid,tableId,team){
+  const t=tables.get(tableId);
+  if(!t)throw fail(404,'მაგიდა აღარ არსებობს');
+  if(t.phase!=='open')throw fail(409,'მატჩი ამ მაგიდასთან უკვე დაიწყო');
+  sit(t,uid,team);warmUp();return t;
+ }
+ function leave(uid){
+  const t=tables.get(byUser.get(uid));
+  if(!t)throw fail(409,'მაგიდასთან არ ზიხარ');
+  if(t.phase!=='open')throw fail(409,'მატჩი უკვე დაიწყო');
+  t.teams=t.teams.map(x=>x.filter(s=>s.id!==uid));byUser.delete(uid);pay(uid,t.stake);
+  for(const s of seats(t))s.ready=false;
+  if(!seats(t).length)tables.delete(t.id);
+ }
+ function ready(uid){
+  const t=tables.get(byUser.get(uid));
+  if(!t||t.phase!=='open')throw fail(409,'ჯერ მაგიდას შეუერთდი');
+  seats(t).find(s=>s.id===uid).ready=true;
+  if(isFull(t)&&seats(t).every(s=>s.ready)){
+   t.phase='waiting';t.readyAt=now();
+   if(t.wheel){t.prizeIndex=randomInt(t.wheel.length);t.prize=t.wheel[t.prizeIndex];}else t.prize=pot(t);
+   schedule();
+  }
+ }
+ // Players leave a finished table by going back to the list; the table goes away with its last viewer.
+ function dismiss(uid){
+  const t=tables.get(byUser.get(uid));
+  if(!t||!['complete','error'].includes(t.phase))throw fail(409,'მატჩი ჯერ არ დასრულებულა');
+  byUser.delete(uid);
+  if(!seats(t).some(s=>byUser.get(s.id)===t.id))tables.delete(t.id);
+ }
+ function cancel(uid){
+  const t=tables.get(byUser.get(uid));
+  if(!t||!ACTIVE.includes(t.phase))throw fail(409,'გასაუქმებელი მატჩი არ არის');
+  if(uid!==t.creator&&uid!==admin())throw fail(403,'მატჩის გაუქმება შეუძლია მაგიდის შემქმნელს');
+  abort(t,'მატჩი გაუქმდა. შენატანები დაბრუნდა.');
+ }
+
+ function schedule(){
+  for(const t of [...tables.values()].filter(x=>x.phase==='waiting').sort((a,b)=>a.readyAt-b.readyAt)){
+   const slot=slots.find(s=>!s.busy&&!s.blocked);
+   if(!slot)return;
+   launch(t,slot);
+  }
+ }
+ function launch(t,slot){
+  slot.busy=t.id;t.phase='provisioning';
+  const m=t.match={id:random(),token:random(),slot:slot.n,providerId:null,address:null,ready:false,done:false,launchedAt:now(),uncertain:false,score:null};
+  m.work=Promise.resolve().then(()=>provider.start({slot:slot.n,matchId:m.id,teams:t.teams.map(x=>x.map(s=>s.id)),format:t.format,webhookToken:m.token}))
+   .then(out=>{
+    if(t.match!==m||t.phase!=='provisioning')return;
+    m.providerId=String(out.providerId);m.address=out.address??null;m.ready=Boolean(out.ready&&m.address);slot.warm=true;
+    if(m.ready)t.phase='playing';
+   })
+   .catch(e=>{if(e?.uncertain)m.uncertain=true;log.error('[match] start failed:',String(e?.message||e).slice(0,200));abort(t,startFailure(e));});
+ }
+ function abort(t,why){
+  if(!ACTIVE.includes(t.phase))return;
+  t.phase='error';t.error=why;t.finishedAt=now();
+  for(const s of seats(t))pay(s.id,t.stake);
+  release(t);
+ }
+ function finish(t,team,score){
+  if(!['provisioning','playing'].includes(t.phase)||![0,1].includes(team))return false;
+  t.match.done=true;t.phase='complete';t.finishedAt=now();
+  const each=Math.floor(t.prize/t.size);
+  for(const s of t.teams[team])pay(s.id,each);
+  t.result={team,each,score:typeof score==='string'&&/^\d{1,3}\s*:\s*\d{1,3}$/.test(score)?score:null};
+  release(t);return true;
+ }
+ // Free the slot. Keep the server running when other tables still want it, so the next match starts at once.
+ // The slot stays busy until a start call still in flight has settled, so two starts never overlap on one server.
+ function release(t){
+  const slot=slots.find(s=>s.busy===t.id);if(!slot)return;
+  const m=t.match;
+  Promise.resolve(m?.work).catch(()=>{}).then(()=>{
+   if(slot.busy!==t.id)return;
+   slot.busy=null;slot.idleSince=now();
+   if(m?.uncertain){slot.blocked=true;log.error('[match] slot',slot.n,'blocked: boot outcome unknown, check the DatHost panel');}
+   else if(!(prewarm&&demand()))stopSlot(slot);
+   schedule();
+  });
+ }
+ function stopSlot(slot){
+  if(!provider.stop)return;
+  Promise.resolve().then(()=>provider.stop({slot:slot.n})).then(()=>{slot.warm=false;},e=>{slot.blocked=true;log.error('[match] stop failed on slot',slot.n+':',String(e?.message||e).slice(0,200));});
+ }
+ const demand=()=>[...tables.values()].some(t=>t.phase==='open'||t.phase==='waiting');
+ // Boot an idle server as soon as someone opens or joins a table: the ~2 minute CS2 boot then overlaps with players getting ready.
+ function warmUp(){
+  if(!prewarm||typeof provider.warm!=='function')return;
+  const slot=slots.find(s=>!s.busy&&!s.blocked&&!s.warm&&!s.warming);if(!slot)return;
+  slot.warming=true;
+  Promise.resolve().then(()=>provider.warm({slot:slot.n})).then(()=>{slot.warm=true;slot.idleSince=now();},e=>log.error('[match] warm-up failed on slot',slot.n+':',String(e?.message||e).slice(0,200))).finally(()=>{slot.warming=false;});
+ }
+
+ async function keep(t){
+  const m=t.match;
+  if(!m||m.done||!m.providerId||!['provisioning','playing'].includes(t.phase)||typeof provider.poll!=='function')return;
+  const d=await provider.poll({slot:m.slot,providerId:m.providerId});
+  if(t.match!==m||m.done||!['provisioning','playing'].includes(t.phase))return;
+  if(d.ready&&d.address){m.ready=true;m.address=d.address;t.phase='playing';}
+  if(d.status==='review'){log.error('[match] needs review: server not ready in time or result did not match');abort(t,m.ready?'MatchZy-ს შედეგი არ დაემთხვა მაგიდას. შენატანები დაბრუნდა.':'სერვერი დროზე არ გამზადდა ან MatchZy-მ მატჩი ვერ ჩატვირთა. შენატანები დაბრუნდა.');return;}
+  if(d.status==='canceled'){abort(t,'მატჩი გაუქმდა გამარჯვებულის გარეშე. შენატანები დაბრუნდა.');return;}
+  if(d.status==='finished'&&[0,1].includes(d.winnerTeam))finish(t,d.winnerTeam,Array.isArray(d.scores)?d.scores.join(' : '):null);
+ }
+ async function tick(){
+  const at=now();
+  for(const t of tables.values()){
+   if(t.match&&!t.match.done&&ACTIVE.includes(t.phase)&&at-t.match.launchedAt>timeoutMin*60e3)abort(t,'მატჩმა დროის ლიმიტს გადააჭარბა. შენატანები დაბრუნდა.');
+   if(['complete','error'].includes(t.phase)&&at-t.finishedAt>30*60e3){for(const s of seats(t))if(byUser.get(s.id)===t.id)byUser.delete(s.id);tables.delete(t.id);}
+  }
+  for(const slot of slots)if(slot.warm&&!slot.busy&&!demand()&&at-slot.idleSince>idleStopMin*60e3){slot.idleSince=at;stopSlot(slot);}
+  const rows=await Promise.allSettled([...tables.values()].map(keep));
+  for(const r of rows)if(r.status==='rejected')log.error('[match] poll failed:',String(r.reason?.message||r.reason).slice(0,200));
+ }
+ async function event(providerId){
+  const t=[...tables.values()].find(x=>x.match?.providerId===String(providerId));
+  if(t)await keep(t);
+ }
+ function mockResult(uid,team){
+  const t=tables.get(byUser.get(uid));
+  if(!t?.match?.ready||!finish(t,team,team===0?'13 : 7':'7 : 13'))throw fail(409,'ეს შედეგი ვერ ჩაითვლება');
+ }
+
+ const seatView=(s,viewer)=>({label:name(s.id)||'მოთამაშე',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
+ function summary(t,viewer){
+  const taken=seats(t).length;
+  return {id:t.id,kind:t.kind,format:t.format,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),
+   wheel:t.wheel,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
+   teams:viewer?t.teams.map(x=>x.map(s=>seatView(s,viewer))):null};
+ }
+ function view(viewer){
+  const mine=tables.get(byUser.get(viewer));
+  const queue=[...tables.values()].filter(x=>x.phase==='waiting').sort((a,b)=>a.readyAt-b.readyAt);
+  return {
+   tables:[...tables.values()].filter(t=>t.phase==='open').sort((a,b)=>b.createdAt-a.createdAt).map(t=>summary(t,viewer)),
+   table:mine?{...summary(mine,viewer),creator:mine.creator===viewer,prizeIndex:mine.prizeIndex,prize:mine.prize,error:mine.error,
+    queuePos:mine.phase==='waiting'?queue.indexOf(mine)+1:null,
+    canCancel:ACTIVE.includes(mine.phase)&&(mine.creator===viewer||admin()===viewer),
+    myTeam:mine.teams.findIndex(x=>x.some(s=>s.id===viewer)),
+    result:mine.result,
+    match:mine.match?{address:mine.match.ready&&!mine.match.done?mine.match.address:null,ready:mine.match.ready}:null}:null,
+   servers:{total:slots.length,busy:slots.filter(s=>s.busy).length,warm:slots.filter(s=>s.warm&&!s.busy).length},
+  };
+ }
+ return {create,join,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
+}
