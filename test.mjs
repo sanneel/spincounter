@@ -116,3 +116,16 @@ test('one-server mode plays semifinal A, then B, then the final on slot 1; leave
  const e=await st(cs[0]);assert.equal(e.phase,'error');assert.equal(e.me.balance,100);assert.equal(e.canReset,true);
  assert.equal((await post('/api/reset',cs[0])).status,200);
 });
+test('a failed server start tells the host why (wrong DatHost password, server already on)',async t=>{
+ for(const [err,expect] of [[Object.assign(new Error('DatHost action failed (HTTP 401).'),{httpStatus:401}),/email ან პაროლი/],[new Error('MatchZy requires a verified CS2 server; a new slot must be stopped.'),/უკვე ჩართულია/]]){
+  const provider={start:async()=>{throw err},stop:async()=>({stopped:false}),poll:async()=>({})};
+  const app=build({LOCAL_TEST_LOGIN:'yes',MATCHZY_SMOKE_TWO_PLAYERS:'yes'},{provider}),base=await start(app);
+  const post=(path,cookie,payload)=>fetch(base+path,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',cookie:cookie??'','Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
+  const cs=[];for(const id of IDS.slice(0,2))cs.push((await post('/api/test-login',null,{id})).headers.getSetCookie()[0].split(';')[0]);
+  for(const c of cs)await post('/api/join',c);for(const c of cs)await post('/api/ready',c);
+  await new Promise(r=>setTimeout(r,30));
+  const st=await (await fetch(base+'/api/state',{headers:{cookie:cs[0]}})).json();
+  assert.equal(st.phase,'error');assert.match(st.error,expect);assert.equal(st.me.balance,100);
+  app.server.close();
+ }
+});

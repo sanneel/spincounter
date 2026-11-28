@@ -76,14 +76,25 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
   if(m.ready)t.phase='playing';
  }
  function clean(t){if(!provider.stop)return Promise.resolve(true);t.cleanup=Promise.allSettled(t.pending).then(()=>Promise.allSettled([...t.startSlots].map(slot=>provider.stop({slot})))).then(rows=>!t.uncertain&&rows.every(x=>x.status==='fulfilled'));return t.cleanup}
- function launch(t,m){m.launchedAt=Date.now();const work=start(t,m).catch(e=>{if(e.uncertain)t.uncertain=true;throw e;});t.pending.push(work);void work.catch(()=>abort(t));}
+ function launch(t,m){m.launchedAt=Date.now();const work=start(t,m).catch(e=>{if(e.uncertain)t.uncertain=true;throw e;});t.pending.push(work);void work.catch(e=>{console.error('[match] start failed:',String(e?.message||e).slice(0,200));abort(t,startFailure(e));});}
+ // Tell the host why the server did not start. Provider messages hold no secrets (HTTP status, state checks only).
+ function startFailure(e){
+  const msg=String(e?.message||''),code=e?.httpStatus,tail=' სატესტო შენატანები დაბრუნდა.';
+  if(code===401||code===403)return 'DatHost-მა email ან პაროლი არ მიიღო (HTTP '+code+'). შეამოწმე DATHOST_EMAIL და DATHOST_PASSWORD Render-ზე.'+tail;
+  if(code===404)return 'DatHost-ზე სერვერი ამ ID-ით ვერ მოიძებნა (HTTP 404). შეამოწმე DATHOST_SERVER_1_ID.'+tail;
+  if(/must be stopped/.test(msg))return 'DatHost სერვერი უკვე ჩართულია ან ჯერ ირთვება. გააჩერე ის DatHost-ის პანელში და სცადე თავიდან.'+tail;
+  if(e?.uncertain)return 'არ ვიცით, ჩაირთო თუ არა DatHost სერვერი. შეამოწმე პანელში და საჭიროებისას გააჩერე.'+tail;
+  if(code)return 'DatHost-მა მოთხოვნა უარყო (HTTP '+code+').'+tail;
+  return 'სერვერი ვერ ჩაირთო: '+msg.slice(0,140)+tail;
+ }
  function abort(t,why='მატჩი ვერ დასრულდა. სატესტო შენატანები დაბრუნდა.'){if(t!==table||!['playing','provisioning'].includes(t.phase))return;t.phase='error';t.error=why;for(const s of t.seats)balances.set(s.id,balances.get(s.id)+10);void clean(t)}
  async function keep(t,m,knownReady=false){
   if(t!==table||m.done||!m.providerId||typeof provider.poll!=='function'||!['playing','provisioning'].includes(t.phase))return;
   const d=await provider.poll({slot:m.slot,providerId:m.providerId,ready:knownReady||m.ready});
   if(t!==table||m.done||!['playing','provisioning'].includes(t.phase))return;
   if(d.ready&&d.address){m.ready=true;m.address=d.address;t.phase='playing'}
-  if(d.status==='canceled'||d.status==='review'||d.cancelled||d.canceled){abort(t);return}
+  if(d.status==='review'){console.error('[match] needs review: server did not report ready or MatchZy rejected the config');abort(t,m.ready?'MatchZy-ს შედეგი არ დაემთხვა ან შეწყდა. სატესტო შენატანები დაბრუნდა.':'სერვერი 3 წუთში არ გამზადდა ან MatchZy-მ მატჩი ვერ ჩატვირთა. შეამოწმე DatHost-ის კონსოლი (MatchZy დაყენებულია?).'+' სატესტო შენატანები დაბრუნდა.');return}
+  if(d.status==='canceled'||d.cancelled||d.canceled){abort(t,'მატჩი გაუქმდა გამარჯვებულის გარეშე. სატესტო შენატანები დაბრუნდა.');return}
   const side=m.players.indexOf(d.winner)+1;
   if(d.status==='finished'&&side>0)finish(t,m,side,Array.isArray(d.scores)?d.scores.join(' : '):null);
  }
@@ -119,7 +130,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  const timer=setInterval(async()=>{
   if(polling)return;const t=table;if(!t.startedAt||!['provisioning','playing'].includes(t.phase))return;
   if(t.matches.some(m=>m.launchedAt&&!m.done&&Date.now()-m.launchedAt>matchTimeoutMin*60e3)){abort(t,'მატჩმა დროის ლიმიტს გადააჭარბა. სატესტო შენატანები დაბრუნდა.');return;}
-  polling=true;try{await Promise.allSettled(t.matches.map(m=>keep(t,m)))}finally{polling=false}
+  polling=true;try{for(const r of await Promise.allSettled(t.matches.map(m=>keep(t,m))))if(r.status==='rejected')console.error('[match] poll failed:',String(r.reason?.message||r.reason).slice(0,200))}finally{polling=false}
  },4500).unref();
  const server=createServer({requestTimeout:12000,headersTimeout:10000,maxHeaderSize:16384},async(req,res)=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.fastly.steamstatic.com https://avatars.cloudflare.steamstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
