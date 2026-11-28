@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-28T17:32:26.075Z",
+        "reason": "User asked to match the 1v1wager repo, which uses Inter"
+      }
+    ]
+  }
+}
