@@ -9,10 +9,10 @@
   const labels = ["მოთამაშე 1","მოთამაშე 2","მოთამაშე 3","მოთამაშე 4"];
   const loginState = new URLSearchParams(location.search).get("login");
   let state = null, busy = false, wheel = {generation:0, rotated:0, prize:null, timeout:null},
-    actionError = loginState==="denied" ? "Steam შესვლა გაუქმდა." : loginState==="failed" ? "Steam-ით ვერ შეხვედი. სცადე ისევ." : "", pollError = "", refreshing = false;
+    actionError = loginState==="denied" ? "ამ ანგარიშს მაგიდასთან დაშვება არ აქვს." : loginState==="failed" ? "შესვლა ვერ მოხერხდა. სცადე ისევ." : "", pollError = "", refreshing = false;
   const wheelNode = by("wheel");
-  const SEG_COLORS = ["#d62a3a","#ffffff","#d62a3a","#ffffff","#d62a3a","#ffffff"];
-  const SEG_TEXT = ["#ffffff","#d62a3a","#ffffff","#d62a3a","#ffffff","#d62a3a"];
+  const SEG_COLORS = ["#d23b3b","#edeef0","#d23b3b","#edeef0","#d23b3b","#edeef0"];
+  const SEG_TEXT = ["#ffffff","#b02828","#ffffff","#b02828","#ffffff","#b02828"];
   const NS = "http://www.w3.org/2000/svg";
   const segNodes = [];
   function svg(tag,attrs,parent){const n=document.createElementNS(NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(parent)parent.append(n);return n;}
@@ -22,19 +22,19 @@
     const defs=svg("defs",{},root);
     const shade=svg("radialGradient",{id:"shade",cx:"0",cy:"0",r:"102",gradientUnits:"userSpaceOnUse"},defs);
     svg("stop",{offset:".55","stop-color":"#000","stop-opacity":"0"},shade);svg("stop",{offset:"1","stop-color":"#000","stop-opacity":".18"},shade);
-    svg("circle",{r:"117",fill:"#232c3d",stroke:"#4a5878","stroke-width":"1"},root);
-    svg("circle",{r:"104",fill:"#232c3d"},root);
+    svg("circle",{r:"117",fill:"#17181c",stroke:"#26292f","stroke-width":"1"},root);
+    svg("circle",{r:"104",fill:"#17181c"},root);
     prizes.forEach((n,i)=>{
       const a0=i*60-30,a1=i*60+30,[x0,y0]=pt(102,a0),[x1,y1]=pt(102,a1);
       const g=svg("g",{class:"seg"},root);
-      svg("path",{d:`M0 0 L${x0} ${y0} A102 102 0 0 1 ${x1} ${y1} Z`,fill:SEG_COLORS[i],stroke:"#232c3d","stroke-width":"1.5"},g);
+      svg("path",{d:`M0 0 L${x0} ${y0} A102 102 0 0 1 ${x1} ${y1} Z`,fill:SEG_COLORS[i],stroke:"#17181c","stroke-width":"1.5"},g);
       const t=svg("text",{class:"num",x:"0",y:"-70","text-anchor":"middle","dominant-baseline":"middle",fill:SEG_TEXT[i],transform:`rotate(${i*60})`},g);
       t.textContent=n+"ლ";
       segNodes.push(g);
     });
     svg("circle",{r:"102",fill:"url(#shade)","pointer-events":"none"},root);
-    for(let k=0;k<24;k++){const [x,y]=pt(110.5,k*15);svg("circle",{cx:x,cy:y,r:"2.4",fill:"#e0a43a"},root);}
-    svg("circle",{r:"33",fill:"#1a2130",stroke:"#e0a43a","stroke-width":"2.5"},root);
+    for(let k=0;k<24;k++){const [x,y]=pt(110.5,k*15);svg("circle",{cx:x,cy:y,r:"2.4",fill:"#e8450a"},root);}
+    svg("circle",{r:"33",fill:"#0b0c0e",stroke:"#e8450a","stroke-width":"2.5"},root);
     wheelNode.append(root);
   })();
   const pointerNode = document.querySelector(".pointer");
@@ -81,11 +81,29 @@
       n.append(avatarNode(seat?name:"",seat?.avatar));
       const who=element("div",undefined,"who"), strong=element("strong",name);
       if(seat?.me)strong.append(element("span","შენ","you"));
-      who.append(strong);n.append(who);
+      who.append(strong);
+      n.append(who);
       n.append(element("span",seat?(seat.ready?"მზადაა":"ელოდება"):"ცარიელი","pill"+(seat?.ready?" ready":"")));
       nodes.push(n);
     }
     by("seats").replaceChildren(...nodes);
+  }
+  function rosterSeat(seat){
+    if(!seat)return element("div","თავისუფალი ადგილი","rseat open");
+    const n=element("div",undefined,"rseat"+(seat.me?" me":""));
+    n.append(avatarNode(seat.label,seat.avatar));
+    const who=element("div",undefined,"rname"),name=element("strong",seat.label||"მოთამაშე");
+    if(seat.me)name.append(element("span","შენ","you"));
+    who.append(name);n.append(who);
+    n.append(element("span",seat.ready?"მზადაა":"ელოდება","rstate"+(seat.ready?" ready":"")));
+    return n;
+  }
+  function renderRosters(seats,limit){
+    const per=limit/2;
+    set("rosterTitleA",limit===2?"მხარე A":"ნახევარფინალი A");
+    set("rosterTitleB",limit===2?"მხარე B":"ნახევარფინალი B");
+    by("rosterA").replaceChildren(...Array.from({length:per},(_,i)=>rosterSeat(seats[i])));
+    by("rosterB").replaceChildren(...Array.from({length:per},(_,i)=>rosterSeat(seats[per+i])));
   }
   function validAddress(address){
     return typeof address === "string" && /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?|\[[a-fA-F0-9:]+\]):\d{1,5}$/.test(address) &&
@@ -118,20 +136,20 @@
     const allReady=occupied===limit && currentSeats.every(s=>s?.ready);
     set("balance",me ? (me.balance ?? "—") : "—");
     show("meChip",Boolean(me));
-    if(me){set("meName",me.name||"Steam მოთამაშე");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar,"sm"),{id:"meAvatar"}));}
+    if(me){set("meName",me.name||"მოთამაშე");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar,"sm"),{id:"meAvatar"}));}
     set("count",occupied+" / "+limit);
     const started=phase!=="open", readyCount=currentSeats.filter(s=>s?.ready).length;
-    show("tableSec",!started);show("matchSec",started);
-    const wasHidden=by("stage").hidden;show("stage",started);
+    show("matchSec",started&&Boolean(me));
+    const wasHidden=by("stage").hidden;show("stage",started&&Boolean(me));
     if(started&&wasHidden)void wheelNode.getBoundingClientRect();
-    by("dots").replaceChildren(...Array.from({length:limit},(_,i)=>element("span",undefined,"dot"+(i<occupied?" taken":"")+(i<readyCount?" ready":""))));
+    renderRosters(currentSeats,limit);
     renderSeats(currentSeats,limit);
     show("logout",Boolean(me));
     show("reset",Boolean(me&&state.canReset));
     show("cancel",Boolean(me&&state.canCancel));
     show("leave",Boolean(me&&joined&&phase==="open"));
     set("mode",state.mode==="mock"?"სიმულაცია":"სატესტო");
-    show("login",!me);
+    show("hero",!me);show("tableSec",Boolean(me)&&!started);
     show("join",Boolean(me&&!joined&&phase==="open"&&occupied<limit));
     show("ready",Boolean(me&&joined&&!me.ready&&phase==="open"));
     for(const id of ["join","ready","leave","logout","reset","cancel"])by(id).disabled=busy;

@@ -28,4 +28,4 @@ Node 22+; `npm ci`, `npm test`. სატესტო Steam პასუხი �
 - DatHost 1v1 მხარდაჭერის შეზღუდვა: https://dathost.com/reference/post_api-0-1-cs2-matches
 
 ## ფონტები
-ALK Tall Mtavruli (ALK) და BPG Glaho (Besarion Gugushvili), თვითჰოსტინგით `public/fonts`-ში. წყარო: npm `georgian-fonts`; ლიცენზია ეკუთვნის ავტორებს (GPL / OFL / freeware). საჯარო გაშვებამდე გადაამოწმე თითოეული ფონტის პირობები.
+Barlow Condensed და Inter (OFL, ლათინური), ქართულისთვის ALK Tall Mtavruli (ALK) და BPG Glaho (Besarion Gugushvili), თვითჰოსტინგით `public/fonts`-ში. წყარო: npm `georgian-fonts`; ლიცენზია ეკუთვნის ავტორებს (GPL / OFL / freeware). საჯარო გაშვებამდე გადაამოწმე თითოეული ფონტის პირობები.

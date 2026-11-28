@@ -3,17 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#1a2130">
+<meta name="theme-color" content="#0b0c0e">
 <meta name="description" content="SpinCounter — კერძო სატესტო მატჩი">
 <title>SpinCounter</title>
-<link rel="preload" href="/fonts/alk-tall-mtavruli.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/bpg-glaho-web.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script defer src="/app.js"></script>
 </head>
 <body>
-<header class="wrap bar">
- <a href="/" class="brand">SpinCounter</a>
+<header class="bar-outer">
+<div class="wrap-wide bar">
+ <a href="/" class="brand">Spin<span>Counter</span></a>
  <div class="bar-right">
   <span class="badge" id="mode">სატესტო</span>
   <div class="me" id="meChip" hidden>
@@ -22,18 +23,44 @@
   </div>
   <button id="logout" class="link" hidden>გასვლა</button>
  </div>
+</div>
 </header>
+
+<section class="hero" id="hero" hidden>
+ <div class="hero-glow" aria-hidden="true"></div>
+ <img class="hero-awp" src="/awp.png" alt="" width="1024" height="559" decoding="async">
+ <div class="wrap-wide hero-inner">
+  <div class="hero-copy">
+   <h1>დაატრიალე.<br>ითამაშე 1v1.<br><span class="hero-win">მოიგე.</span></h1>
+   <p class="hero-lead">ოთხი მოთამაშე ერთ მაგიდასთან. ბორბალი ირჩევს პრიზს, შემდეგ CS2 სერვერზე ნახევარფინალი და ფინალი.</p>
+   <div class="hero-actions">
+    <a id="login" href="/auth/steam" class="btn primary lg">Steam-ით შესვლა</a>
+   </div>
+   <p class="hero-note">მხოლოდ სატესტო ქულები. ნამდვილი ფული არ გამოიყენება.</p>
+  </div>
+ </div>
+</section>
 
 <main class="wrap">
  <section class="table" id="tableSec">
-  <div class="counter"><span id="count">0 / 4</span></div>
-  <p class="counter-caption">მოთამაშე მაგიდასთან</p>
-  <div class="dots" id="dots" aria-hidden="true"></div>
+  <div class="lobby-head">
+   <div class="fmt">1v1</div>
+   <p class="lobby-sub"><span id="count">0 / 4</span> მოთამაშე მაგიდასთან</p>
+  </div>
+  <div class="rosters">
+   <div class="roster"><div class="roster-title" id="rosterTitleA">ნახევარფინალი A</div><div class="roster-seats" id="rosterA"></div></div>
+   <div class="pot">
+    <div class="pot-label">პრიზი</div>
+    <div class="pot-value">25–100ლ</div>
+    <div class="pot-vs">vs</div>
+    <div class="pot-note">ბორბალი ირჩევს, როცა ყველა მზადაა</div>
+   </div>
+   <div class="roster"><div class="roster-title" id="rosterTitleB">ნახევარფინალი B</div><div class="roster-seats" id="rosterB"></div></div>
+  </div>
   <div class="actions">
-   <a id="login" href="/auth/steam" class="btn primary big" hidden>Steam-ით შესვლა</a>
    <button id="join" class="btn primary big" hidden>შესვლა მაგიდაზე</button>
    <button id="ready" class="btn primary big" hidden>მზად ვარ</button>
-   <button id="leave" class="link" hidden>მაგიდიდან ადგომა</button>
+   <button id="leave" class="btn ghost-danger" hidden>მაგიდიდან ადგომა</button>
   </div>
   <p id="lobbyStatus" class="status" role="status"></p>
  </section>
@@ -70,6 +97,6 @@
  <p id="error" class="error" role="alert" hidden></p>
 </main>
 
-<footer class="wrap muted small">სატესტო ქულებს ფულადი ღირებულება არ აქვთ. გადახდები არ მუშავდება.</footer>
+<footer class="wrap">სატესტო ქულებს ფულადი ღირებულება არ აქვთ. გადახდები არ მუშავდება.</footer>
 </body>
 </html>
