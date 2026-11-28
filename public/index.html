@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0e0f12">
+<meta name="theme-color" content="#1a2130">
 <meta name="description" content="SpinCounter — კერძო სატესტო მატჩი">
 <title>SpinCounter</title>
+<link rel="preload" href="/fonts/alk-tall-mtavruli.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/bpg-glaho-web.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script defer src="/app.js"></script>
 </head>
@@ -13,7 +15,7 @@
 <header class="wrap bar">
  <a href="/" class="brand">SpinCounter</a>
  <div class="bar-right">
-  <span class="badge" id="mode">TEST</span>
+  <span class="badge" id="mode">სატესტო</span>
   <div class="me" id="meChip" hidden>
    <span class="avatar sm" id="meAvatar"></span>
    <span class="me-text"><strong id="meName">—</strong><small><b id="balance">—</b> ქულა</small></span>
@@ -24,8 +26,8 @@
 
 <main class="wrap">
  <section class="table" id="tableSec">
-  <h2 class="table-title">მაგიდა</h2>
   <div class="counter"><span id="count">0 / 4</span></div>
+  <p class="counter-caption">მოთამაშე მაგიდასთან</p>
   <div class="dots" id="dots" aria-hidden="true"></div>
   <div class="actions">
    <a id="login" href="/auth/steam" class="btn primary big" hidden>Steam-ით შესვლა</a>
@@ -60,7 +62,7 @@
   <p id="copyFeedback" class="muted small" role="status"></p>
   <p id="score" class="score" hidden></p>
   <div id="adminSim" class="sim" hidden aria-label="სიმულაციის კონტროლი">
-   <h3>სატესტო შედეგი <span class="muted small">· მხოლოდ მასპინძლისთვის</span></h3>
+   <h3>სატესტო შედეგი <span class="muted small">(ხედავს მხოლოდ მასპინძელი)</span></h3>
    <div id="simulationRows"></div>
   </div>
  </section>

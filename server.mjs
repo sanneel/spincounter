@@ -13,7 +13,7 @@ const isSteamID=id=>typeof id==='string'&&ID.test(id)&&BigInt(id)>=7656119796026
 const random=()=>randomBytes(24).toString('base64url');
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length===y.length&&timingSafeEqual(x,y)};
-const assets={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8']};
+const assets={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
 
 export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={}){
  const origin = new URL(env.APP_ORIGIN||env.RENDER_EXTERNAL_URL||'http://127.0.0.1:3000').origin;
@@ -125,7 +125,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.fastly.steamstatic.com https://avatars.cloudflare.steamstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
   try{
    const u=new URL(req.url,origin),p=u.pathname,method=req.method,params=u.searchParams,id=session(req);
-   if(method==='GET'&&assets[p]){const [file,type]=assets[p];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+file,import.meta.url)))}
+   if(method==='GET'&&assets[p]){const [file,type]=assets[p];if(type==='font/woff2')res.setHeader('Cache-Control','public, max-age=604800');res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+file,import.meta.url)))}
    if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
    if(method==='GET'&&p==='/api/state')return reply(res,200,snapshot(id));
    if(method==='GET'&&p==='/auth/steam'){

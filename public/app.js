@@ -11,8 +11,8 @@
   let state = null, busy = false, wheel = {generation:0, rotated:0, prize:null, timeout:null},
     actionError = loginState==="denied" ? "Steam შესვლა გაუქმდა." : loginState==="failed" ? "Steam-ით ვერ შეხვედი. სცადე ისევ." : "", pollError = "", refreshing = false;
   const wheelNode = by("wheel");
-  const SEG_COLORS = ["#cf2233","#f4f1ea","#cf2233","#f4f1ea","#cf2233","#f4f1ea"];
-  const SEG_TEXT = ["#ffffff","#cf2233","#ffffff","#cf2233","#ffffff","#cf2233"];
+  const SEG_COLORS = ["#d62a3a","#ffffff","#d62a3a","#ffffff","#d62a3a","#ffffff"];
+  const SEG_TEXT = ["#ffffff","#d62a3a","#ffffff","#d62a3a","#ffffff","#d62a3a"];
   const NS = "http://www.w3.org/2000/svg";
   const segNodes = [];
   function svg(tag,attrs,parent){const n=document.createElementNS(NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(parent)parent.append(n);return n;}
@@ -22,19 +22,19 @@
     const defs=svg("defs",{},root);
     const shade=svg("radialGradient",{id:"shade",cx:"0",cy:"0",r:"102",gradientUnits:"userSpaceOnUse"},defs);
     svg("stop",{offset:".55","stop-color":"#000","stop-opacity":"0"},shade);svg("stop",{offset:"1","stop-color":"#000","stop-opacity":".18"},shade);
-    svg("circle",{r:"117",fill:"#17181c",stroke:"#2b2d33","stroke-width":"1"},root);
-    svg("circle",{r:"104",fill:"#17181c"},root);
+    svg("circle",{r:"117",fill:"#232c3d",stroke:"#4a5878","stroke-width":"1"},root);
+    svg("circle",{r:"104",fill:"#232c3d"},root);
     prizes.forEach((n,i)=>{
       const a0=i*60-30,a1=i*60+30,[x0,y0]=pt(102,a0),[x1,y1]=pt(102,a1);
       const g=svg("g",{class:"seg"},root);
-      svg("path",{d:`M0 0 L${x0} ${y0} A102 102 0 0 1 ${x1} ${y1} Z`,fill:SEG_COLORS[i],stroke:"#17181c","stroke-width":"1.5"},g);
+      svg("path",{d:`M0 0 L${x0} ${y0} A102 102 0 0 1 ${x1} ${y1} Z`,fill:SEG_COLORS[i],stroke:"#232c3d","stroke-width":"1.5"},g);
       const t=svg("text",{class:"num",x:"0",y:"-70","text-anchor":"middle","dominant-baseline":"middle",fill:SEG_TEXT[i],transform:`rotate(${i*60})`},g);
       t.textContent=n+"ლ";
       segNodes.push(g);
     });
     svg("circle",{r:"102",fill:"url(#shade)","pointer-events":"none"},root);
-    for(let k=0;k<24;k++){const [x,y]=pt(110.5,k*15);svg("circle",{cx:x,cy:y,r:"2.4",fill:"#f4f1ea"},root);}
-    svg("circle",{r:"31",fill:"#17181c",stroke:"#f4f1ea","stroke-width":"2.5"},root);
+    for(let k=0;k<24;k++){const [x,y]=pt(110.5,k*15);svg("circle",{cx:x,cy:y,r:"2.4",fill:"#e0a43a"},root);}
+    svg("circle",{r:"33",fill:"#1a2130",stroke:"#e0a43a","stroke-width":"2.5"},root);
     wheelNode.append(root);
   })();
   const pointerNode = document.querySelector(".pointer");
@@ -130,12 +130,12 @@
     show("reset",Boolean(me&&state.canReset));
     show("cancel",Boolean(me&&state.canCancel));
     show("leave",Boolean(me&&joined&&phase==="open"));
-    set("mode",state.mode==="mock"?"SIMULATION":"TEST ENVIRONMENT");
+    set("mode",state.mode==="mock"?"სიმულაცია":"სატესტო");
     show("login",!me);
     show("join",Boolean(me&&!joined&&phase==="open"&&occupied<limit));
     show("ready",Boolean(me&&joined&&!me.ready&&phase==="open"));
     for(const id of ["join","ready","leave","logout","reset","cancel"])by(id).disabled=busy;
-    set("lobbyStatus",!me||started?"":!joined?(occupied===limit?"მაგიდა სავსეა":""):me.ready?(allReady?"":"მზად ხარ · მზადაა "+readyCount+" / "+limit):"");
+    set("lobbyStatus",!me||started?"":!joined?(occupied===limit?"მაგიდა სავსეა":""):me.ready?(allReady?"":"მზად ხარ. მზადაა "+readyCount+" / "+limit):"");
     set("phase",phases[phase]||"მოლოდინი");
     if(phase==="open" && prize==null){
       if(wheel.prize!==null){
@@ -176,8 +176,8 @@
     show("connection",connectable);
     if(connectable){
       set("ip",match.address);
-      if(state.mode==="mock"){by("connect").href="#connection";set("connect","Connect to IP · DEMO");}
-      else{by("connect").href="steam://connect/"+match.address;set("connect","Connect to IP ↗");}
+      if(state.mode==="mock"){by("connect").href="#connection";set("connect","დაკავშირება (დემო)");}
+      else{by("connect").href="steam://connect/"+match.address;set("connect","Steam-ით დაკავშირება");}
     }else{
       by("connect").removeAttribute("href");
       set("copyFeedback","");

@@ -26,3 +26,6 @@ Node 22+; `npm ci`, `npm test`. სატესტო Steam პასუხი �
 - Steam Login: https://partner.steamgames.com/doc/features/auth
 - DatHost: https://dathost.com/docs/cs2-platform-onboarding
 - DatHost 1v1 მხარდაჭერის შეზღუდვა: https://dathost.com/reference/post_api-0-1-cs2-matches
+
+## ფონტები
+ALK Tall Mtavruli (ALK) და BPG Glaho (Besarion Gugushvili), თვითჰოსტინგით `public/fonts`-ში. წყარო: npm `georgian-fonts`; ლიცენზია ეკუთვნის ავტორებს (GPL / OFL / freeware). საჯარო გაშვებამდე გადაამოწმე თითოეული ფონტის პირობები.
