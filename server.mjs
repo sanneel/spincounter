@@ -125,7 +125,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
     if(mode!=='matchzy')throw fail(404,'not found');
     const result=await provider.acceptEvent({authorization:req.headers.authorization,body:await body(req)});
     if(!result?.accepted)throw fail(401,'invalid event');
-    await lobby.event(result.providerId);
+    await lobby.event(result.providerId,result.bracketEvent);
     return reply(res,200,{ok:true});
    }
    if(method==='POST'&&p.startsWith('/api/')){

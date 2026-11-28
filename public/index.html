@@ -43,23 +43,27 @@
 
  <section id="lobby" class="lobby">
   <div class="lobby-top">
-   <h1 class="page-title">მაგიდები</h1>
-   <p class="page-lead">აირჩიე მაგიდა ან შექმენი შენი. მატჩი იწყება, როცა ყველა ადგილი შეივსება და ყველა მზადაა.</p>
+   <div>
+    <h1 class="page-title">მაგიდები</h1>
+    <p class="page-lead">აირჩიე მაგიდა ან შექმენი შენი. მატჩი იწყება, როცა ყველა ადგილი შეივსება და ყველა მზადაა.</p>
+   </div>
+   <button id="openCreate" class="btn primary lg">+ მაგიდის შექმნა</button>
   </div>
-  <div class="lobby-grid">
-   <div class="lists">
+  <div class="lists">
     <section class="list-sec">
-     <div class="list-head"><h2>Spin Counter</h2><span class="muted small">ბორბალი ამრავლებს ქოთანს ×10-მდე. მატჩი 3 მოგებულ რაუნდამდე.</span></div>
+     <div class="list-head"><h2>Spin Counter</h2><span class="muted small">ბორბალი ამრავლებს ქოთანს ×10-მდე. 1v1: 4 მოთამაშე, ორი ნახევარფინალი და ფინალი, ყველა 3 მოგებულ რაუნდამდე.</span></div>
      <div class="tlist" id="spinList"></div>
     </section>
     <section class="list-sec">
      <div class="list-head"><h2>მაგიდები</h2><div class="chips" id="filters"></div></div>
      <div class="tlist" id="classicList"></div>
     </section>
-   </div>
+  </div>
+ </section>
 
-   <aside class="create" id="createBox">
-    <h2>მაგიდის შექმნა</h2>
+ <dialog id="createDialog" class="create-dialog" aria-labelledby="createTitle">
+   <form method="dialog" class="create" id="createBox">
+    <div class="create-head"><h2 id="createTitle">მაგიდის შექმნა</h2><button class="icon-close" value="close" aria-label="დახურვა">×</button></div>
     <div class="field"><div class="field-label">ტიპი</div><div class="seg" id="kindPick"></div></div>
     <div class="field"><div class="field-label">ფორმატი</div><div class="fmt-pick" id="formatPick"></div></div>
     <div class="field"><div class="field-label">რუკა</div>
@@ -75,12 +79,12 @@
      <div><dt>ქოთანი</dt><dd id="sumPot">—</dd></div>
     </dl>
     <div class="win-box"><div class="win-label" id="winLabel">გამარჯვებული იღებს</div><div class="win-value" id="winValue">—</div></div>
-    <button id="createBtn" class="btn primary big">მაგიდის გახსნა</button>
+    <p id="createError" class="error" role="alert" hidden></p>
+    <button id="createBtn" type="button" class="btn primary big">მაგიდის გახსნა</button>
     <a id="createLogin" href="/auth/steam" class="btn primary big" hidden>შედი Steam-ით, რომ შექმნა</a>
     <p class="fine">შენატანი გეჭრება მაგიდასთან დაჯდომისას. თუ მატჩის დაწყებამდე ადგები, თანხა გიბრუნდება.</p>
-   </aside>
-  </div>
- </section>
+   </form>
+ </dialog>
 
  <section id="tableView" class="table-view" hidden>
   <button id="back" class="link back">← მაგიდები</button>
@@ -99,15 +103,17 @@
   </div>
 
   <div class="rosters">
-   <div class="roster"><div class="roster-title">გუნდი A</div><div class="roster-seats" id="rosterA"></div></div>
+   <div class="roster"><div class="roster-title" id="rosterTitleA">გუნდი A</div><div class="roster-seats" id="rosterA"></div></div>
    <div class="pot">
     <div class="pot-label" id="potLabel">ქოთანი</div>
     <div class="pot-value" id="potValue">—</div>
     <div class="pot-vs">vs</div>
     <div class="pot-note" id="potNote"></div>
    </div>
-   <div class="roster"><div class="roster-title">გუნდი B</div><div class="roster-seats" id="rosterB"></div></div>
+   <div class="roster"><div class="roster-title" id="rosterTitleB">გუნდი B</div><div class="roster-seats" id="rosterB"></div></div>
   </div>
+
+  <ol class="bracket" id="bracket" hidden></ol>
 
   <div class="tv-actions">
    <button id="ready" class="btn primary big" hidden>მზად ვარ</button>

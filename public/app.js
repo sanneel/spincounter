@@ -153,7 +153,8 @@
     }));
     by("formatPick").replaceChildren(...kinds[pick.kind].formats.map(f=>{
       const b=el("button",undefined,"fmt-btn"+(pick.format===f?" on":""));b.type="button";
-      b.append(el("span",formats[f].label,"fmt-name"),el("span",formats[f].size*2+" მოთამაშე","fmt-sub"));
+      const br=(kinds[pick.kind].bracket||[]).includes(f);
+      b.append(el("span",formats[f].label,"fmt-name"),el("span",br?"4 მოთამაშე, ფინალით":formats[f].size*2+" მოთამაშე","fmt-sub"));
       b.addEventListener("click",()=>{pick.format=f;render();});return b;
     }));
     const maps=state.maps?.[pick.format]||[];
@@ -170,10 +171,11 @@
       b.addEventListener("click",()=>{pick.stake=n;pick.custom="";by("stakeCustom").value="";render();});return b;
     }));
     by("stakeCustom").parentElement.classList.toggle("on",pick.stake==="custom");
-    const stake=stakeValue(),seats=formats[pick.format].size*2,pot=stake?stake*seats:null;
-    set("sumSeats",seats+" ("+formats[pick.format].size+" გუნდში)");
+    const bracket=(kinds[pick.kind].bracket||[]).includes(pick.format);
+    const stake=stakeValue(),seats=bracket?4:formats[pick.format].size*2,pot=stake?stake*seats:null;
+    set("sumSeats",bracket?"4 (2 ნახევარფინალი + ფინალი)":seats+" ("+formats[pick.format].size+" გუნდში)");
     set("sumPot",pot?money(pot):"—");
-    set("winLabel",pick.kind==="spin"?"ბორბალი წყვეტს: ქოთანი ×1 … ×10":"გამარჯვებული გუნდი იღებს");
+    set("winLabel",pick.kind==="spin"?(bracket?"ფინალის გამარჯვებული იღებს: ქოთანი ×1 … ×10":"ბორბალი წყვეტს: ქოთანი ×1 … ×10"):"გამარჯვებული გუნდი იღებს");
     set("winValue",pot?(pick.kind==="spin"?money(pot)+" – "+money(pot*10):money(pot)):"—");
     const me=state.me;
     show("createBtn",Boolean(me));show("createLogin",!me);
@@ -194,10 +196,22 @@
     const fmt=state.formats[t.format].label;
     set("tvLabel",(t.kind==="spin"?"Spin Counter ":"")+fmt);
     set("tvMeta",money(t.stake)+" შენატანი · "+t.taken+" / "+t.total+" მოთამაშე"+(t.map?" · რუკა: "+t.map:""));
+    const cur=t.current;
     let status=PHASE_TEXT[t.phase]||"";
-    if(t.phase==="waiting"&&t.queuePos)status="რიგში ხარ: "+t.queuePos+". სერვერი გათავისუფლდება წინა მატჩის შემდეგ.";
-    if(t.phase==="provisioning")status=state.servers?.warm||state.servers?.busy?"მატჩი იტვირთება სერვერზე…":"სერვერი ირთვება, ეს 1–2 წუთს გრძელდება…";
+    if(["waiting","playing"].includes(t.phase)){
+      if(t.out)status="გამოეთიშე. შეგიძლია ფინალს უყურო აქ.";
+      else if(cur?.state==="queued")status=cur.label+": რიგშია ("+cur.queuePos+"). დაიწყება, როცა სერვერი გათავისუფლდება.";
+      else if(cur?.state==="starting")status=cur.label+": "+(state.servers?.warm||state.servers?.busy?"მატჩი იტვირთება სერვერზე…":"სერვერი ირთვება, 1–2 წუთი…");
+      else if(cur?.state==="live")status=cur.label+": დაუკავშირდი სერვერს.";
+      else if(cur?.state==="waiting"&&t.server){
+        const sv=t.server;
+        status=sv.state==="queued"?"სერვერს ელოდება (რიგში "+sv.queuePos+").":sv.state==="starting"?"სერვერი ირთვება, 1–2 წუთი…":"შედი სერვერზე და დაელოდე: "+cur.label+" დაიწყება, როცა ორივე მოთამაშე შემოვა.";
+      }
+      else if(t.bracket)status="ელოდება მეორე ნახევარფინალს.";
+    }
     if(t.phase==="error")status=t.error||status;
+    set("rosterTitleA",t.bracket?"ნახევარფინალი A":"გუნდი A");set("rosterTitleB",t.bracket?"ნახევარფინალი B":"გუნდი B");
+    renderBracket(t);
     set("tvStatus",status);by("tvStatus").classList.toggle("bad",t.phase==="error");
     for(const side of [0,1])by(side?"rosterB":"rosterA").replaceChildren(...Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i])));
     const spinning=Boolean(wheel.timeout);
@@ -216,9 +230,10 @@
     show("ready",t.phase==="open"&&seat&&!seat.ready);
     show("leave",t.phase==="open");
     by("ready").disabled=by("leave").disabled=busy;
-    const active=["waiting","provisioning","playing","complete","error"].includes(t.phase);
+    const active=["waiting","playing","complete","error"].includes(t.phase);
     show("matchBox",active);
-    const address=t.match?.address,connectable=t.phase==="playing"&&validAddress(address)&&!spinning;
+    // in a one-server bracket everyone joins the same server right away (spectators watch until their match)
+    const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&validAddress(address)&&!spinning;
     show("connection",connectable);
     if(connectable){
       set("ip","connect "+address);
@@ -227,15 +242,40 @@
     }else set("copyFeedback","");
     show("resultBox",t.phase==="complete"&&Boolean(t.result));
     if(t.phase==="complete"&&t.result){
-      const won=t.result.team===t.myTeam;
+      const won=t.result.won;
       by("resultBox").className="result "+(won?"win":"loss");
-      set("resultBox",(won?"მოიგე! +"+money(t.result.each):"წააგე.")+(t.result.score?" ანგარიში "+t.result.score:""));
+      set("resultBox",(won?"მოიგე! +"+money(t.result.each):"მოიგო "+t.result.winners.join(", ")+".")+(t.result.score?" ანგარიში "+t.result.score:""));
     }
     show("dismiss",["complete","error"].includes(t.phase));
     show("cancel",Boolean(t.canCancel));
     by("dismiss").disabled=by("cancel").disabled=busy;
-    show("sim",state.mode==="mock"&&t.phase==="playing"&&!spinning);
-    by("sim").querySelectorAll("button").forEach(b=>{b.disabled=busy;});
+    show("sim",state.mode==="mock"&&cur?.state==="live"&&!spinning);
+    by("sim").querySelectorAll("button").forEach(b=>{
+      b.disabled=busy;
+      const side=cur?.teams?.[Number(b.dataset.team)];
+      b.textContent=(side?side.map(p=>p.label).join(" + "):"მხარე")+" იგებს";
+    });
+  }
+  const MATCH_STATE={queued:"რიგშია",waiting:"ელოდება",starting:"იწყება",live:"მიმდინარეობს",done:"დასრულდა"};
+  function renderBracket(t){
+    const list=t.matches||[];
+    show("bracket",t.bracket&&list.length>0);
+    if(!t.bracket)return;
+    const rows=list.map(m=>{
+      const li=el("li",undefined,"bm"+(m.mine?" mine":"")+" "+m.state);
+      li.append(el("span",m.label,"bm-label"));
+      const vs=el("span",undefined,"bm-vs");
+      m.teams.forEach((side,i)=>{
+        if(i)vs.append(el("span","vs","bm-x"));
+        vs.append(el("span",side.map(p=>p.label).join(" + "),"bm-side"+(m.winnerTeam===i?" won":"")+(side.some(p=>p.me)?" me":"")));
+      });
+      li.append(vs,el("span",(m.state==="queued"&&m.queuePos?"რიგში "+m.queuePos:MATCH_STATE[m.state])+(m.score?" · "+m.score:""),"bm-state"));
+      return li;
+    });
+    if(!list.some(m=>m.label==="ფინალი")){
+      const li=el("li",undefined,"bm pending");li.append(el("span","ფინალი","bm-label"),el("span","ნახევარფინალების გამარჯვებულები","bm-vs muted"),el("span","ელოდება","bm-state"));rows.push(li);
+    }
+    by("bracket").replaceChildren(...rows);
   }
   function validAddress(a){
     return typeof a==="string"&&/^(?:[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?|\[[a-fA-F0-9:]+\]):\d{1,5}$/.test(a);
@@ -282,7 +322,15 @@
     finally{busy=false;await read();}
   }
 
-  by("createBtn").addEventListener("click",()=>{const stake=stakeValue();if(stake)act("tables",pick.mapCustom?{kind:pick.kind,format:pick.format,stake,customMap:pick.mapCustom}:{kind:pick.kind,format:pick.format,stake,map:pick.map||undefined});});
+  const dialog=by("createDialog");
+  by("openCreate").addEventListener("click",()=>{set("createError","");show("createError",false);renderCreate();dialog.showModal();});
+  dialog.addEventListener("click",e=>{if(e.target===dialog)dialog.close();});
+  by("createBtn").addEventListener("click",async()=>{
+    const stake=stakeValue();if(!stake)return;
+    await act("tables",pick.mapCustom?{kind:pick.kind,format:pick.format,stake,customMap:pick.mapCustom}:{kind:pick.kind,format:pick.format,stake,map:pick.map||undefined});
+    if(state?.table)dialog.close();
+    else if(actionError){set("createError",actionError);show("createError",true);}
+  });
   by("mapCustom").addEventListener("input",e=>{pick.mapCustom=e.target.value.trim();renderCreate();});
   by("stakeCustom").addEventListener("input",e=>{pick.custom=e.target.value;pick.stake="custom";renderCreate();});
   by("stakeCustom").addEventListener("focus",()=>{pick.stake="custom";renderCreate();});
@@ -295,7 +343,7 @@
   by("sim").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>act("mock-result",{team:Number(b.dataset.team)})));
   by("connect").addEventListener("click",e=>{if(state?.mode!=="mock")return;e.preventDefault();set("copyFeedback","სიმულაცია: Steam არ გაიხსნა.");});
   by("copy").addEventListener("click",async()=>{
-    const a=state?.table?.match?.address;if(!validAddress(a))return;
+    const a=state?.table?.current?.address||state?.table?.server?.address;if(!validAddress(a))return;
     try{await navigator.clipboard.writeText("connect "+a);set("copyFeedback","დაკოპირდა: connect "+a+". CS2-ში გახსენი კონსოლი (~) და ჩასვი.");}catch{set("copyFeedback","ვერ დაკოპირდა. მონიშნე და ხელით დააკოპირე.");}
   });
   read();setInterval(read,2000);

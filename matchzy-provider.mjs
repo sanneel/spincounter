@@ -156,6 +156,14 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       },
     };
   }
+  function bracketConfig(c) {
+    return {
+      bracketid: Number(c.providerId), map: c.map, first_to: 3, loser_action: 'spectate',
+      players: [...c.bracketPlayers],
+      events_url: publicOrigin + MATCHZY_WEBHOOK_PATH, events_auth: 'Bearer ' + c.eventToken,
+      cvars: { ...(FORMAT_CVARS[c.format] || {}), ...envCvars },
+    };
+  }
   function status(c) {
     const active = !c.terminal && !c.error && c.setup && !!c.address;
     return { providerId:c.providerId, address:active ? c.address : null, ready:active,
@@ -170,6 +178,48 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
     c.scores = c.mapResult.scores;
     c.terminal = true;
   }
+  // SpinBracket plugin events. Each match is checked against the bracket order and the players that must be in it.
+  const STAGES = ['semi_a', 'semi_b', 'final'];
+  function pairFor(c, name) {
+    const p = c.bracketPlayers;
+    return name === 'semi_a' ? [p[0], p[1]] : name === 'semi_b' ? [p[2], p[3]] : c.finalPair;
+  }
+  function bracketEvent(c, body, yes) {
+    const no = { accepted: false };
+    switch (body.event) {
+      case 'spin_bracket_loaded':
+        c.setup = true;
+        return yes;
+      case 'spin_match_start': {
+        const pair = pairFor(c, body.match);
+        if (!c.setup || !STAGES.includes(body.match) || !pair || !Array.isArray(body.players) ||
+            body.players.length !== 2 || body.players[0] !== pair[0] || body.players[1] !== pair[1]) return no;
+        c.stage = body.match; c.live = true;
+        return { ...yes, bracketEvent: { type: 'match_start', match: body.match } };
+      }
+      case 'spin_match_end': {
+        const pair = pairFor(c, body.match);
+        const sc = body.score;
+        if (!pair || c.stage !== body.match || !pair.includes(body.winner) || body.loser !== pair.find(x => x !== body.winner) ||
+            !Array.isArray(sc) || sc.length !== 2 || !sc.every(score)) return no;
+        const wi = pair.indexOf(body.winner);
+        if (body.forfeit !== true && (sc[wi] !== 3 || sc[1 - wi] >= 3)) return no;
+        if (body.match === 'semi_a') c.semiA = body.winner;
+        if (body.match === 'semi_b') c.semiB = body.winner;
+        if (c.semiA && c.semiB && !c.finalPair) c.finalPair = [c.semiA, c.semiB];
+        c.stage = null;
+        if (body.match === 'final') { c.winner = body.winner; c.scores = sc; c.terminal = true; }
+        return { ...yes, bracketEvent: { type: 'match_end', match: body.match, winner: body.winner, score: sc.join(' : '), forfeit: body.forfeit === true } };
+      }
+      case 'spin_bracket_end':
+        return yes;
+      case 'spin_bracket_error':
+        c.error = true;
+        return { ...yes, bracketEvent: { type: 'error' } };
+      default:
+        return yes;
+    }
+  }
   const side = b => b?.winner?.team === 'team1' ? 0 : b?.winner?.team === 'team2' ? 1 : null;
   const sameRoster = (list, roster) => Array.isArray(list) && list.length === roster.length &&
     new Set(list.map(p => p?.steamid)).size === roster.length && list.every(p => roster.includes(p?.steamid));
@@ -180,6 +230,8 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
 
   return {
     slotCount: oneSlot ? 1 : 2,
+    // SPIN_BRACKET_ONE_SERVER=yes: a Spin Counter 1v1 bracket runs on one server through the SpinBracket plugin.
+    bracketOnOneServer: env.SPIN_BRACKET_ONE_SERVER === 'yes',
     // What the site shows players, so a wrong map setting is visible before a match.
     mapLabel: format => { const m = mapFor(format); return /^\d+$/.test(m) ? 'Workshop ' + m : m; },
     // Boot the server ahead of time so a match can load the moment its table is ready.
@@ -194,8 +246,11 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       claims.set(slot, { warm:true, owned:true, terminal:true, winner:'warm', providerId:null });
       return { warm:true };
     },
-    async start({ slot, matchId, players, teams, format = '1v1', kind = 'classic', map: tableMap, webhookToken }) {
+    async start({ slot, matchId, players, teams, format = '1v1', kind = 'classic', map: tableMap, webhookToken, bracket = false }) {
       slot = checkSlot(slot);
+      // A bracket run: 4 players [semi A p1, semi A p2, semi B p1, semi B p2]; the plugin plays both semis and the final.
+      if (bracket && (!Array.isArray(players) || players.length !== 4)) throw new Error('Invalid MatchZy match parameters.');
+      if (bracket) teams = [[players[0], players[2]], [players[1], players[3]]];
       const rosters = Array.isArray(teams) ? teams.map(x => Array.isArray(x) ? [...x] : []) : Array.isArray(players) ? [[players[0]],[players[1]]] : null;
       const all = rosters?.flat() ?? [];
       if (typeof matchId !== 'string' || !safeId.test(matchId) || !rosters || rosters.length !== 2 || !rosters[0].length ||
@@ -208,7 +263,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       if (prev && (!prev.terminal || !prev.winner || prev.stopping)) throw new Error('MatchZy slot is busy or needs manual reconciliation.');
       let providerId;
       do { providerId = String(randomInt(1_000_000_000,2_147_483_647)); } while (idToClaim(providerId));
-      const c = { providerId, matchId, map: matchMap, kind, rosters, size:rosters[0].length, format, players:[rosters[0][0], rosters[1][0]], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
+      const c = { providerId, matchId, map: matchMap, kind, rosters, bracket, bracketPlayers: bracket ? [...players] : null, stage: null, finalPair: null, size:rosters[0].length, format, players:[rosters[0][0], rosters[1][0]], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
         eventToken:webhookToken, configToken:randomBytes(32).toString('base64url'), startedAt:Date.now(),
         owned:false, posted:false, submitting:false, submitted:false, setup:false, live:false, terminal:false, error:false, address:null };
       claims.set(slot,c);
@@ -250,7 +305,8 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       if (!c.submitted) {
         c.submitting = true;
         // Only fixed syntax + vetted HTTPS origin + numeric path + random base64url text is interpolated.
-        const line = 'matchzy_loadmatch_url "' + publicOrigin + MATCHZY_CONFIG_PREFIX + providerId + '.json" "Authorization" "Bearer ' + c.configToken + '"';
+        const command = c.bracket ? 'spin_bracket_load_url' : 'matchzy_loadmatch_url';
+        const line = command + ' "' + publicOrigin + MATCHZY_CONFIG_PREFIX + providerId + '.json" "Authorization" "Bearer ' + c.configToken + '"';
         try {
           await api(path(slot)+'/console',{method:'POST',fields:{line},json:false});
           c.submitted = true;
@@ -267,7 +323,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       if (!c || !c.owned || !(c.submitting || c.submitted) || c.terminal || c.error || c.stopping ||
           !bearer(authorization,c.configToken)) return null;
       c.configFetched = true;
-      return config(c);
+      return c.bracket ? bracketConfig(c) : config(c);
     },
     acceptEvent({authorization,body}) {
       if (!Number.isSafeInteger(body?.matchid) || !numericID.test(String(body.matchid))) return {accepted:false};
@@ -275,6 +331,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       if (!c || !c.owned || !c.configFetched || c.stopping || !bearer(authorization,c.eventToken)) return {accepted:false};
       const yes = {accepted:true,providerId};
       if (c.terminal || c.error) return yes; // authenticated repeat cannot change a terminal outcome
+      if (c.bracket) return bracketEvent(c, body, yes);
       switch (body.event) {
         case 'series_start':
           if (body.num_maps !== 1 || !exactTeam(body,c,0) || !exactTeam(body,c,1)) return {accepted:false};

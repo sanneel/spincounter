@@ -256,3 +256,32 @@ footer{padding:20px 0 32px;font-size:12px;color:var(--steel-500)}
 .map-btn.on{border-color:var(--accent);background:rgba(232,69,10,.1)}
 .map-tag{font-size:12px;font-weight:400;color:var(--steel-400)}
 .trow-map{font-size:12px;color:var(--steel-400);border:1px solid var(--line);border-radius:4px;padding:4px 10px;white-space:nowrap}
+
+/* full-width list; create form lives in a popup */
+.lobby-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:20px}
+.lists{margin-top:32px}
+.create-dialog{width:min(100% - 32px,440px);max-height:calc(100dvh - 32px);padding:0;border:0;border-radius:12px;background:transparent;color:inherit;overflow:auto}
+.create-dialog::backdrop{background:rgba(5,6,8,.72);backdrop-filter:blur(3px)}
+.create-dialog .create{position:static;margin:0}
+.create-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.create-head h2{margin:0}
+.icon-close{appearance:none;width:36px;height:36px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--steel-400);font-size:22px;line-height:1;cursor:pointer}
+.icon-close:hover{color:var(--white);border-color:var(--steel-500)}
+.create .error{margin:0 0 12px}
+
+/* bracket inside a Spin Counter 1v1 table */
+.bracket{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:8px}
+.bm{display:grid;grid-template-columns:150px 1fr auto;align-items:center;gap:12px;padding:12px 16px;border:1px solid var(--line);border-radius:8px;background:var(--g900)}
+.bm.mine{border-color:rgba(232,69,10,.5)}
+.bm.live{border-color:var(--accent)}
+.bm.live .bm-state{color:var(--accent-text)}
+.bm-label{font-family:var(--display);font-weight:700;font-style:italic;font-size:18px;color:var(--white)}
+.bm-vs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;font-size:14px}
+.bm-x{font-family:var(--display);font-weight:700;font-size:12px;color:var(--steel-500)}
+.bm-side{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bm-side.me{color:var(--accent-text)}
+.bm-side.won{color:#7fd8a4}
+.bm-side.won::after{content:" ✓"}
+.bm-state{font-size:12px;color:var(--steel-400);white-space:nowrap}
+.bm.pending{border-style:dashed;background:transparent}
+@media (max-width:640px){.bm{grid-template-columns:1fr}.bm-state{justify-self:start}}

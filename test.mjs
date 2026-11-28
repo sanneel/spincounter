@@ -83,11 +83,11 @@ test('classic 1v1: create a table with any stake, a second player joins, both re
  await post('/api/join',b,{tableId});
  for(const u of [a,b])assert.equal((await post('/api/ready',u)).status,200);
  await tick();
- const sa=await state(a);assert.equal(sa.table.phase,'playing');assert.equal(sa.table.match.address,'192.0.2.11:27015');assert.equal(sa.table.prize,74);
+ const sa=await state(a);assert.equal(sa.table.phase,'playing');assert.equal(sa.table.current.address,'192.0.2.11:27015');assert.equal(sa.table.prize,74);
  assert.equal(sa.tables.length,0);
  assert.equal((await post('/api/mock-result',a,{team:1})).status,200);
  assert.equal((await post('/api/mock-result',a,{team:0})).status,409);
- const done=await state(b);assert.equal(done.table.phase,'complete');assert.equal(done.table.result.team,1);assert.equal(done.me.balance,1000-37+74);
+ const done=await state(b);assert.equal(done.table.phase,'complete');assert.equal(done.table.result.won,true);assert.equal(done.me.balance,1000-37+74);
  assert.equal((await state(a)).me.balance,1000-37);
  assert.equal((await post('/api/dismiss',a)).status,200);assert.equal((await state(a)).table,null);
  assert.equal((await post('/api/dismiss',b)).status,200);
@@ -116,11 +116,11 @@ test('one server: a second ready table waits in the queue and starts when the fi
   async stop(){return {stopped:true}}};
  const {post,state,users}=await lobbyApp(t,{},{provider});const [a,b,c,d,e,f]=users;
  await post('/api/tables',a,{kind:'classic',format:'1v1awp',stake:10});await post('/api/join',b,{tableId:(await state(b)).tables[0].id});
- await post('/api/tables',c,{kind:'spin',format:'1v1',stake:20});await post('/api/join',d,{tableId:(await state(d)).tables[0].id});
+ await post('/api/tables',c,{kind:'classic',format:'1v1',stake:20});await post('/api/join',d,{tableId:(await state(d)).tables[0].id});
  for(const u of [a,b])await post('/api/ready',u);await tick();
  for(const u of [c,d])await post('/api/ready',u);await tick();
  assert.equal((await state(a)).table.phase,'playing');assert.equal(starts[0].format,'1v1awp');
- let q=await state(c);assert.equal(q.table.phase,'waiting');assert.equal(q.table.queuePos,1);assert.equal(q.servers.busy,1);
+ let q=await state(c);assert.equal(q.table.phase,'waiting');assert.equal(q.table.current.queuePos,1);assert.equal(q.servers.busy,1);
  assert.equal((await post('/api/cancel',b)).status,403);
  await post('/api/mock-result',a,{team:0});await tick();await tick();
  assert.equal((await state(c)).table.phase,'playing');assert.equal(starts.length,2);
@@ -160,4 +160,76 @@ test('each table picks its own map: from the list for its format, or a pasted wo
  assert.equal((await off.post('/api/tables',off.users[0],{kind:'classic',format:'1v1',stake:5,customMap:'3070284539'})).status,400);
  assert.equal((await off.post('/api/tables',off.users[0],{kind:'classic',format:'1v1',stake:5})).status,200);
  assert.equal((await off.state(off.users[0])).table.map,'aim_map');
+});
+
+test('Spin Counter 1v1 is a 4-player bracket: two semifinals queue for servers, winners meet in the final, the winner takes the prize',async t=>{
+ const starts=[];
+ const provider={slotCount:1,async warm(){return {warm:true}},
+  async start(x){starts.push(x);return {providerId:String(1000000000+starts.length),address:'192.0.2.70:27015',ready:true}},
+  async poll(){return {ready:true,address:'192.0.2.70:27015',status:'ready'}},async stop(){return {stopped:true}}};
+ const {post,state,users}=await lobbyApp(t,{},{provider});const [a,b,c,d]=users;
+ await post('/api/tables',a,{kind:'spin',format:'1v1',stake:10});
+ const tb=(await state(b)).tables[0];assert.equal(tb.bracket,true);assert.equal(tb.total,4);assert.deepEqual(tb.wheel,[40,60,80,120,200,400]);
+ for(const u of [b,c,d])assert.equal((await post('/api/join',u,{tableId:tb.id})).status,200);
+ for(const u of [a,b,c,d])await post('/api/ready',u);await tick();
+ let s=await state(a);assert.equal(s.table.phase,'playing');assert.deepEqual(s.table.matches.map(m=>m.state),['live','queued']);
+ assert.equal(starts.length,1);assert.equal(starts[0].kind,'spin');assert.equal(starts[0].teams.length,2);assert.equal(starts[0].teams[0].length,1);
+ // the player in semifinal B sees it queued behind semifinal A
+ const others=[a,b,c,d];
+ const sv=await Promise.all(others.map(state));
+ const waiting=sv.find(x=>x.table.current.label==='ნახევარფინალი B');assert.equal(waiting.table.current.queuePos,1);assert.equal(waiting.table.current.address,null);
+ const playingA=sv.find(x=>x.table.current.label==='ნახევარფინალი A');assert.equal(playingA.table.current.address,'192.0.2.70:27015');
+ // semifinal A: the first listed player wins
+ const cookieA=others[sv.indexOf(playingA)];
+ assert.equal((await post('/api/mock-result',cookieA,{team:0})).status,200);await tick();await tick();
+ s=await state(a);assert.deepEqual(s.table.matches.map(m=>m.state),['done','live']);assert.equal(starts.length,2);
+ const sB=await Promise.all(others.map(state));
+ const iB=sB.findIndex(x=>x.table.current?.label==='ნახევარფინალი B'&&x.table.current.state==='live');assert.ok(iB>=0);
+ assert.equal((await post('/api/mock-result',others[iB],{team:1})).status,200);await tick();await tick();
+ s=await state(a);assert.equal(s.table.matches.length,3);assert.equal(s.table.matches[2].label,'ფინალი');assert.equal(s.table.matches[2].state,'live');
+ assert.equal(starts.length,3);assert.equal(starts[2].teams[0].length,1);
+ const all=await Promise.all(others.map(state));const finalist=all.find(x=>x.table.current?.label==='ფინალი');
+ const loser=all.find(x=>x.table.out);assert.ok(loser);
+ assert.equal((await post('/api/mock-result',others[all.indexOf(finalist)],{team:0})).status,200);await tick();
+ const after=await Promise.all(others.map(state));
+ const champ=after.find(x=>x.table.result.won);assert.equal(champ.me.balance,990+champ.table.prize);
+ assert.equal(after.filter(x=>x.table.result.won).length,1);assert.equal(after.filter(x=>x.me.balance===990).length,3);
+ assert.equal(after[0].table.phase,'complete');
+});
+
+test('one-server bracket: one server for the whole bracket, plugin reports drive semifinals, final and payout',async t=>{
+ const starts=[];
+ const provider={slotCount:1,bracketOnOneServer:true,async warm(){return {warm:true}},
+  async start(x){starts.push(x);return {providerId:String(1500000000+starts.length),address:'192.0.2.80:27015',ready:true}},
+  async poll(){return {ready:true,address:'192.0.2.80:27015',status:'ready'}},async stop(){return {stopped:true}},
+  acceptEvent({authorization,body}){return authorization==='Bearer ok'?{accepted:true,providerId:String(body.matchid),bracketEvent:body.ev}:{accepted:false}},getConfig(){return null}};
+ const {base,post,state,users}=await lobbyApp(t,{PROVIDER_MODE:'matchzy'},{provider});const [a,b,c,d,e,f]=users;
+ await post('/api/tables',e,{kind:'classic',format:'1v1',stake:5});await post('/api/join',f,{tableId:(await state(f)).tables[0].id});
+ await post('/api/tables',a,{kind:'spin',format:'1v1',stake:10});
+ const id=(await state(b)).tables.find(x=>x.kind==='spin').id;
+ for(const u of [b,c,d])await post('/api/join',u,{tableId:id});
+ for(const u of [a,b,c,d])await post('/api/ready',u);await tick();
+ assert.equal(starts.length,1);assert.equal(starts[0].bracket,true);assert.equal(starts[0].players.length,4);
+ const P=starts[0].players;
+ for(const u of [e,f])await post('/api/ready',u);await tick();
+ assert.equal(starts.length,1,'the plain table waits: the only server runs the bracket');
+ let s=await state(a);assert.equal(s.table.server.state,'live');assert.equal(s.table.server.address,'192.0.2.80:27015');
+ assert.deepEqual(s.table.matches.map(m=>m.state),['waiting','waiting']);
+ const hook=(ev,auth='Bearer ok')=>fetch(base+'/api/matchzy/webhook',{method:'POST',headers:{'Content-Type':'application/json',authorization:auth},body:JSON.stringify({matchid:1500000001,ev})});
+ assert.equal((await hook({type:'match_start',match:'semi_a'},'Bearer bad')).status,401);
+ assert.equal((await hook({type:'match_start',match:'semi_a'})).status,200);
+ s=await state(a);assert.equal(s.table.matches[0].state,'live');
+ await hook({type:'match_end',match:'semi_a',winner:P[1],score:'1 : 3'});
+ await hook({type:'match_start',match:'semi_b'});
+ await hook({type:'match_end',match:'semi_b',winner:P[2],score:'3 : 2'});
+ s=await state(a);assert.equal(s.table.matches.length,3);assert.equal(s.table.matches[2].state,'waiting');
+ assert.deepEqual(s.table.matches[2].teams.map(x=>x.length),[1,1]);
+ assert.equal(starts.length,1,'the final does not ask for another server');
+ await hook({type:'match_start',match:'final'});
+ await hook({type:'match_end',match:'final',winner:P[2],score:'3 : 1'});await tick();await tick();
+ const all=await Promise.all([a,b,c,d].map(state));
+ assert.ok(all.every(x=>x.table.phase==='complete'));
+ const champ=all.find(x=>x.table.result.won);assert.ok(champ);assert.equal(champ.me.balance,990+champ.table.prize);
+ assert.equal(all.filter(x=>x.me.balance===990).length,3);
+ assert.equal(starts.length,2,'the server is free again and the waiting plain table starts');
 });

@@ -29,7 +29,7 @@ function fixture(extraEnv={}) {
     }
     if(op==='stop'){server.on=server.booting=false;return new Response(null,{status:200});}
     const line=opt.body.get('line');
-    const m=line.match(/^matchzy_loadmatch_url "https:\/\/example\.onrender\.com\/api\/matchzy\/config\/(\d{10})\.json" "Authorization" "Bearer ([a-zA-Z0-9_-]+)"$/);
+    const m=line.match(/^(?:matchzy_loadmatch_url|spin_bracket_load_url) "https:\/\/example\.onrender\.com\/api\/matchzy\/config\/(\d{10})\.json" "Authorization" "Bearer ([a-zA-Z0-9_-]+)"$/);
     assert(m);
     if(failure==='console')return new Response(null,{status:503});
     configLoader?.(m[1],m[2]);
@@ -193,4 +193,30 @@ test('Spin Counter plays first to 3 with short freeze times; MATCHZY_CVARS still
     for(const [k,v] of Object.entries(expect))assert.equal(c.cvars[k],v,kind+' '+format+' '+k);
     if(format==='5v5')assert.equal(c.cvars.mp_freezetime,undefined);
   }
+});
+
+test('bracket run: the plugin gets a load command and a bracket config; reports must follow the bracket',async()=>{
+  const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes',SPIN_BRACKET_ONE_SERVER:'yes'}),p=f.provider;let conf,lines=[];
+  assert.equal(p.bracketOnOneServer,true);
+  const four=['76561198000000101','76561198000000102','76561198000000103','76561198000000104'];
+  f.loader((id,key)=>{conf=p.getConfig({providerId:id,authorization:'Bearer '+key});});
+  const a=await p.start({slot:1,matchId:'b-1',players:four,bracket:true,format:'1v1',kind:'spin',map:'3084291314',webhookToken:eventsToken});
+  f.servers.get('a').booting=false;await p.poll({slot:1,providerId:a.providerId});
+  assert.deepEqual(conf.players,four);assert.equal(conf.first_to,3);assert.equal(conf.map,'3084291314');
+  assert.equal(conf.events_auth,'Bearer '+eventsToken);assert.equal(conf.bracketid,Number(a.providerId));
+  const ev=(event,x={},tok=eventsToken)=>p.acceptEvent({authorization:'Bearer '+tok,body:{matchid:Number(a.providerId),event,...x}});
+  assert.equal(ev('spin_match_start',{match:'semi_a',players:[four[0],four[1]]}).accepted,false,'not loaded yet');
+  assert.equal(ev('spin_bracket_loaded').accepted,true);
+  assert.equal((await p.poll({slot:1,providerId:a.providerId})).ready,true);
+  assert.equal(ev('spin_match_start',{match:'semi_a',players:[four[0],four[2]]}).accepted,false,'wrong pair');
+  assert.equal(ev('spin_match_start',{match:'semi_a',players:[four[0],four[1]]}).bracketEvent.type,'match_start');
+  assert.equal(ev('spin_match_end',{match:'semi_a',winner:four[0],loser:four[1],score:[2,1]}).accepted,false,'not first to 3');
+  assert.equal(ev('spin_match_end',{match:'semi_a',winner:four[2],loser:four[1],score:[3,1]}).accepted,false,'winner not in the match');
+  const r=ev('spin_match_end',{match:'semi_a',winner:four[0],loser:four[1],score:[3,1]});assert.equal(r.bracketEvent.winner,four[0]);
+  ev('spin_match_start',{match:'semi_b',players:[four[2],four[3]]});
+  ev('spin_match_end',{match:'semi_b',winner:four[3],loser:four[2],score:[0,3]});
+  assert.equal(ev('spin_match_start',{match:'final',players:[four[0],four[2]]}).accepted,false,'final pair must be the winners');
+  assert.equal(ev('spin_match_start',{match:'final',players:[four[0],four[3]]}).accepted,true);
+  assert.equal(ev('spin_match_end',{match:'final',winner:four[3],loser:four[0],score:[1,3]},otherToken).accepted,false);
+  assert.equal(ev('spin_match_end',{match:'final',winner:four[3],loser:four[0],score:[1,3]}).bracketEvent.match,'final');
 });
