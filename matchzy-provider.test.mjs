@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {makeMatchZyProvider, MATCHZY_WEBHOOK_PATH} from './matchzy-provider.mjs';
+import {makeMatchZyProvider, MATCHZY_WEBHOOK_PATH, parseMatchZyCvars, parseMatchZyMap} from './matchzy-provider.mjs';
 
 const origin='https://example.onrender.com';
 const env={MATCHZY_ACK_DEDICATED_TEST:'yes',DATHOST_EMAIL:'test@example.com',DATHOST_PASSWORD:'fixture',DATHOST_SERVER_1_ID:'a',DATHOST_SERVER_2_ID:'b'};
@@ -8,7 +8,7 @@ const players=['76561198000000101','76561200000000104'];
 const other=['76561198000000102','76561198000000103'];
 const eventsToken='my-test-event-token-1234567890234';
 const otherToken='other-test-event-token-2345678901234';
-function fixture() {
+function fixture(extraEnv={}) {
   const servers=new Map(['a','b'].map((id,i)=>[id,{id,game:'cs2',on:false,booting:false,raw_ip:'192.0.2.'+(10+i),ports:{game:27015}}]));
   const calls=[];
   let failure=null, configLoader;
@@ -35,7 +35,7 @@ function fixture() {
     configLoader?.(m[1],m[2]);
     return new Response(null,{status:200});
   };
-  const provider=makeMatchZyProvider({env,origin,fetcher});
+  const provider=makeMatchZyProvider({env:{...env,...extraEnv},origin,fetcher});
   return {provider,servers,calls,fail(v){failure=v;},loader(fn){configLoader=fn;}};
 }
 const start=(p,slot,team=players,webhookToken=eventsToken)=>p.start({slot,matchId:'local-'+slot,players:team,webhookToken});
@@ -123,4 +123,19 @@ test('explicit two-player smoke mode needs only slot 1 and rejects slot 2 before
   await assert.rejects(p.stop({slot:2}),/only server slot 1/);
   assert.equal(calls,0);
   assert.equal((await start(p,1)).ready,false);
+});
+
+test('match config carries 1v1 rules, custom cvars and a workshop map; unsafe settings are refused', async()=>{
+  const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes',MATCHZY_WORKSHOP_MAP_ID:'3070284539',MATCHZY_CVARS:'mp_maxrounds 24; mp_startmoney 16000\nmp_buy_anywhere 1'}),p=f.provider;let c;
+  f.loader((id,key)=>{c=p.getConfig({providerId:id,authorization:'Bearer '+key});});
+  const a=await start(p,1);f.servers.get('a').booting=false;
+  await p.poll({slot:1,providerId:a.providerId});
+  assert.deepEqual(c.maplist,['3070284539']);assert.deepEqual(c.map_sides,['team1_ct']);
+  assert.equal(c.cvars.mp_maxrounds,'24');assert.equal(c.cvars.mp_startmoney,'16000');assert.equal(c.cvars.mp_buy_anywhere,'1');
+  assert.equal(c.cvars.bot_quota,'0');assert.equal(c.cvars.matchzy_remote_log_url,origin+MATCHZY_WEBHOOK_PATH);
+  assert.equal(parseMatchZyMap({}),'de_dust2');assert.equal(parseMatchZyMap({MATCHZY_MAP:'aim_map'}),'aim_map');
+  for(const bad of [{MATCHZY_WORKSHOP_MAP_ID:'12ab'},{MATCHZY_MAP:'../x'}])assert.throws(()=>parseMatchZyMap(bad));
+  for(const bad of ['rcon_password x','sv_password 1','matchzy_remote_log_url https://evil.test','get5_x 1','mp_x a"b','mp_x a;exec x','justaname'])
+    assert.throws(()=>parseMatchZyCvars(bad),undefined,bad);
+  assert.throws(()=>makeMatchZyProvider({env:{...env,MATCHZY_CVARS:'rcon_password x'},origin,fetcher:async()=>{throw Error('no network')}}));
 });

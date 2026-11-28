@@ -6,7 +6,9 @@ No real payments. Requires explicit operator control of one or two dedicated Dat
 - `MATCHZY_ACK_DEDICATED_TEST=yes`
 - `MATCHZY_SMOKE_TWO_PLAYERS=yes`: one 1v1, requires only slot 1; unset for four seats, two parallel semis, and final.
 - `DATHOST_EMAIL`, `DATHOST_PASSWORD`, `DATHOST_SERVER_1_ID`, plus `DATHOST_SERVER_2_ID` in four-player mode.
-- `MATCHZY_MAP` optional, default de_dust2. Steam access list and canonical public HTTPS Render origin follow README.
+- `MATCHZY_MAP` optional, default de_dust2. Official names (`de_`, `cs_`) and aim-style names (`aim_`, `awp_`, `fy_`) that are installed on the server.
+- `MATCHZY_WORKSHOP_MAP_ID` optional: numeric Steam Workshop ID of a 1v1 map (e.g. an aim map). Wins over `MATCHZY_MAP`; MatchZy loads it with `host_workshop_map`. Try it once on the server console (`host_workshop_map <id>`) before relying on it.
+- `MATCHZY_CVARS` optional: match rules sent inside each match config, `name value` pairs separated by `;` or new lines, e.g. `mp_maxrounds 24; mp_startmoney 16000; mp_buy_anywhere 1; mp_roundtime 1.5`. MatchZy re-applies them right after `live.cfg`, so they win over the server's config files. Built-in 1v1 defaults: `mp_maxrounds 16`, `mp_overtime_enable 1`, `mp_halftime 1`, `bot_quota 0`, `mp_autoteambalance 0`, `mp_limitteams 0`. Passwords, rcon, `get5_*`, remote-log and map-changing settings are refused at startup. The knife round is already skipped: player 1 always starts CT. Steam access list and canonical public HTTPS Render origin follow README.
 - Turn on MetaMod, CounterStrikeSharp, and MatchZy on those specific servers; keep native DatHost Match API and Retakes disabled. Confirm the installed MatchZy release against this protocol before starting both servers. Follow the host's terms and configure the dedicated game servers appropriately, including restricting access.
 
 ## Server flow

@@ -31,6 +31,37 @@ function addr(server) {
 const score = n => Number.isSafeInteger(n) && n >= 0 && n <= 999;
 const opposite = i => (i === 0 ? 1 : 0);
 
+// Map: a Steam Workshop map ID (MatchZy loads numeric entries with host_workshop_map) wins over an official map name.
+export function parseMatchZyMap(env = {}) {
+  const ws = String(env.MATCHZY_WORKSHOP_MAP_ID ?? '').trim();
+  if (ws) {
+    if (!/^\d{6,20}$/.test(ws)) throw new Error('MATCHZY_WORKSHOP_MAP_ID must be the numeric Steam Workshop ID.');
+    return ws;
+  }
+  const map = env.MATCHZY_MAP || 'de_dust2';
+  if (!/^(?:de|cs|aim|awp|fy)_[a-z0-9_]{1,24}$/.test(map)) throw new Error('Invalid MatchZy map.');
+  return map;
+}
+
+// 1v1 defaults; MATCHZY_CVARS overrides or extends them, e.g. "mp_maxrounds 24; mp_startmoney 16000; mp_buy_anywhere 1".
+export const DEFAULT_1V1_CVARS = Object.freeze({
+  mp_maxrounds: '16', mp_overtime_enable: '1', mp_halftime: '1',
+  bot_quota: '0', mp_autoteambalance: '0', mp_limitteams: '0',
+});
+const BLOCKED_CVAR = /^(?:rcon_|sv_password$|.*password.*|matchzy_remote_log_|matchzy_loadmatch|matchzy_everyone_is_admin$|get5_|exec$|quit$|changelevel$|map$|host_workshop_map$)/i;
+export function parseMatchZyCvars(raw) {
+  const out = { ...DEFAULT_1V1_CVARS };
+  for (const part of String(raw ?? '').split(/[;\n]+/).map(x => x.trim()).filter(Boolean)) {
+    const m = part.match(/^([a-z][a-z0-9_]{1,63})(?:\s+|=)(.*)$/i);
+    if (!m) throw new Error('MATCHZY_CVARS entry is not "name value": ' + part.slice(0, 40));
+    const [, name, value] = m, v = value.trim().replace(/^"(.*)"$/, '$1');
+    if (BLOCKED_CVAR.test(name)) throw new Error('MATCHZY_CVARS may not set ' + name);
+    if (!/^[\w.\- :]{0,64}$/.test(v)) throw new Error('MATCHZY_CVARS value for ' + name + ' has unsupported characters');
+    out[name.toLowerCase()] = v;
+  }
+  return out;
+}
+
 export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin } = {}) {
   if (env.MATCHZY_ACK_DEDICATED_TEST !== 'yes') throw new Error('MatchZy needs explicit dedicated-server test configuration.');
   const { DATHOST_EMAIL: email, DATHOST_PASSWORD: password, DATHOST_SERVER_1_ID: s1, DATHOST_SERVER_2_ID: s2 } = env;
@@ -52,8 +83,8 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
         !/^[a-z0-9][a-z0-9.-]*\.[a-z][a-z0-9-]*$/i.test(parsed.hostname) || parsed.hostname.endsWith('.local')) throw Error();
     publicOrigin = parsed.origin;
   } catch { throw new Error('A public HTTPS origin is required for MatchZy.'); }
-  const map = env.MATCHZY_MAP || 'de_dust2';
-  if (!/^(?:de|cs)_[a-z0-9_]{1,24}$/.test(map)) throw new Error('Invalid MatchZy map.');
+  const map = parseMatchZyMap(env);
+  const matchCvars = parseMatchZyCvars(env.MATCHZY_CVARS);
   const auth = 'Basic ' + Buffer.from(email + ':' + password).toString('base64');
   const claims = new Map();
   const idToClaim = id => [...claims.values()].find(c => c.providerId === id);
@@ -87,6 +118,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       team2: { id:c.teams[1], name:c.teams[1], players:{ [c.players[1]]:'Player 2' } },
       spectators: { players:{} },
       cvars: {
+        ...matchCvars,
         matchzy_remote_log_url: publicOrigin + MATCHZY_WEBHOOK_PATH,
         matchzy_remote_log_header_key: 'Authorization',
         matchzy_remote_log_header_value: 'Bearer ' + c.eventToken,
