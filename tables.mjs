@@ -140,7 +140,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
  function launch(t,slot){
   slot.busy=t.id;t.phase='provisioning';
   const m=t.match={id:random(),token:random(),slot:slot.n,providerId:null,address:null,ready:false,done:false,launchedAt:now(),uncertain:false,score:null};
-  m.work=Promise.resolve().then(()=>provider.start({slot:slot.n,matchId:m.id,teams:t.teams.map(x=>x.map(s=>s.id)),format:t.format,map:t.map?.map,webhookToken:m.token}))
+  m.work=Promise.resolve().then(()=>provider.start({slot:slot.n,matchId:m.id,teams:t.teams.map(x=>x.map(s=>s.id)),format:t.format,kind:t.kind,map:t.map?.map,webhookToken:m.token}))
    .then(out=>{
     if(t.match!==m||t.phase!=='provisioning')return;
     m.providerId=String(out.providerId);m.address=out.address??null;m.ready=Boolean(out.ready&&m.address);slot.warm=true;

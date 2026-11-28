@@ -53,8 +53,8 @@ export const DEFAULT_1V1_CVARS = Object.freeze({
   bot_quota: '0', mp_autoteambalance: '0', mp_limitteams: '0',
 });
 const BLOCKED_CVAR = /^(?:rcon_|sv_password$|.*password.*|matchzy_remote_log_|matchzy_loadmatch|matchzy_everyone_is_admin$|get5_|exec$|quit$|changelevel$|map$|host_workshop_map$)/i;
-export function parseMatchZyCvars(raw) {
-  const out = { ...DEFAULT_1V1_CVARS };
+export function parseMatchZyCvars(raw, base = DEFAULT_1V1_CVARS) {
+  const out = { ...base };
   for (const part of String(raw ?? '').split(/[;\n]+/).map(x => x.trim()).filter(Boolean)) {
     const m = part.match(/^([a-z][a-z0-9_]{1,63})(?:\s+|=)(.*)$/i);
     if (!m) throw new Error('MATCHZY_CVARS entry is not "name value": ' + part.slice(0, 40));
@@ -66,10 +66,18 @@ export function parseMatchZyCvars(raw) {
   return out;
 }
 
+// Duels skip the long waits: 2 s freeze time, 2 s between rounds, no team intro.
+const QUICK_ROUNDS = { mp_freezetime: '2', mp_round_restart_delay: '2', mp_team_intro_time: '0' };
 // Per-format extras. AWP: everyone spawns with an AWP and buying is off.
 export const FORMAT_CVARS = Object.freeze({
+  '1v1': { ...QUICK_ROUNDS },
+  '2v2': { ...QUICK_ROUNDS },
   '5v5': { mp_maxrounds: '24' },
-  '1v1awp': { mp_ct_default_primary: 'weapon_awp', mp_t_default_primary: 'weapon_awp', mp_buytime: '0', mp_free_armor: '2', mp_startmoney: '0' },
+  '1v1awp': { ...QUICK_ROUNDS, mp_ct_default_primary: 'weapon_awp', mp_t_default_primary: 'weapon_awp', mp_buytime: '0', mp_free_armor: '2', mp_startmoney: '0' },
+});
+// Spin Counter tables are short: first to 3 round wins, no halftime or overtime.
+export const KIND_CVARS = Object.freeze({
+  spin: { mp_maxrounds: '5', mp_match_can_clinch: '1', mp_halftime: '0', mp_overtime_enable: '0' },
 });
 
 export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin } = {}) {
@@ -100,7 +108,9 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   const map = parseMatchZyMap(env);
   const awpMap = env.MATCHZY_AWP_MAP || env.MATCHZY_AWP_WORKSHOP_MAP_ID
     ? parseMatchZyMap({ MATCHZY_MAP: env.MATCHZY_AWP_MAP, MATCHZY_WORKSHOP_MAP_ID: env.MATCHZY_AWP_WORKSHOP_MAP_ID }) : map;
-  const matchCvars = parseMatchZyCvars(env.MATCHZY_CVARS);
+  parseMatchZyCvars(env.MATCHZY_CVARS); // validates at startup
+  // Settings typed into MATCHZY_CVARS win over the built-in format and Spin Counter rules.
+  const envCvars = parseMatchZyCvars(env.MATCHZY_CVARS, {});
   const mapFor = format => format === '1v1awp' ? awpMap : map;
   const auth = 'Basic ' + Buffer.from(email + ':' + password).toString('base64');
   const claims = new Map();
@@ -136,8 +146,10 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       team2: { id:c.teams[1], name:c.teams[1], players:roster(1, c.size + 1) },
       spectators: { players:{} },
       cvars: {
-        ...matchCvars,
+        ...DEFAULT_1V1_CVARS,
         ...(FORMAT_CVARS[c.format] || {}),
+        ...(KIND_CVARS[c.kind] || {}),
+        ...envCvars,
         matchzy_remote_log_url: publicOrigin + MATCHZY_WEBHOOK_PATH,
         matchzy_remote_log_header_key: 'Authorization',
         matchzy_remote_log_header_value: 'Bearer ' + c.eventToken,
@@ -182,7 +194,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       claims.set(slot, { warm:true, owned:true, terminal:true, winner:'warm', providerId:null });
       return { warm:true };
     },
-    async start({ slot, matchId, players, teams, format = '1v1', map: tableMap, webhookToken }) {
+    async start({ slot, matchId, players, teams, format = '1v1', kind = 'classic', map: tableMap, webhookToken }) {
       slot = checkSlot(slot);
       const rosters = Array.isArray(teams) ? teams.map(x => Array.isArray(x) ? [...x] : []) : Array.isArray(players) ? [[players[0]],[players[1]]] : null;
       const all = rosters?.flat() ?? [];
@@ -196,7 +208,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       if (prev && (!prev.terminal || !prev.winner || prev.stopping)) throw new Error('MatchZy slot is busy or needs manual reconciliation.');
       let providerId;
       do { providerId = String(randomInt(1_000_000_000,2_147_483_647)); } while (idToClaim(providerId));
-      const c = { providerId, matchId, map: matchMap, rosters, size:rosters[0].length, format, players:[rosters[0][0], rosters[1][0]], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
+      const c = { providerId, matchId, map: matchMap, kind, rosters, size:rosters[0].length, format, players:[rosters[0][0], rosters[1][0]], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
         eventToken:webhookToken, configToken:randomBytes(32).toString('base64url'), startedAt:Date.now(),
         owned:false, posted:false, submitting:false, submitted:false, setup:false, live:false, terminal:false, error:false, address:null };
       claims.set(slot,c);

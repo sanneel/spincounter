@@ -21,6 +21,7 @@ No real payments. Requires explicit operator control of one or two dedicated Dat
 - MATCHZY_ADOPT_RUNNING (default on): a server that is already running is taken over instead of refusing to start. Set no to require a stopped server.
 - Maps are per table: maps.json lists the maps for each format (official names or workshop IDs); the creator picks one, or pastes any workshop link (turn that off with MAPS_ALLOW_CUSTOM=no). MATCHZY_MAP / MATCHZY_WORKSHOP_MAP_ID are only the fallback when a format has no map in the list.
 - 1v1 AWP: everyone spawns with an AWP, buying is off. Optional MATCHZY_AWP_MAP or MATCHZY_AWP_WORKSHOP_MAP_ID picks a separate map for it.
+- Round rules: 1v1, 2v2 and 1v1 AWP use a 2 s freeze time and 2 s between rounds (no team intro). Spin Counter tables are first to 3 round wins (mp_maxrounds 5, no halftime or overtime). Anything set in MATCHZY_CVARS overrides these.
 - MatchZy match IDs are 10-digit numbers below 2147483647 (MatchZy rejects larger ones).
 
 ## Server flow

@@ -182,3 +182,15 @@ test('the table map goes into the MatchZy config instead of the env default',asy
   assert.deepEqual(c.maplist,[a?'de_mirage':'3084291314']);
   await assert.rejects(p.start({slot:1,matchId:'m-2',teams:[[players[0]],[players[1]]],map:'../evil',webhookToken:eventsToken}));
 });
+
+test('Spin Counter plays first to 3 with short freeze times; MATCHZY_CVARS still wins',async()=>{
+  for(const [extra,kind,format,expect] of [[{},'spin','1v1',{mp_maxrounds:'5',mp_halftime:'0',mp_freezetime:'2',mp_round_restart_delay:'2'}],
+    [{},'classic','5v5',{mp_maxrounds:'24'}],[{MATCHZY_CVARS:'mp_freezetime 5'},'spin','1v1awp',{mp_maxrounds:'5',mp_freezetime:'5',mp_ct_default_primary:'weapon_awp'}]]){
+    const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes',...extra}),p=f.provider;let c;
+    f.loader((id,key)=>{c=p.getConfig({providerId:id,authorization:'Bearer '+key});});
+    const a=await p.start({slot:1,matchId:'k-1',teams:[[players[0]],[players[1]]],format,kind,webhookToken:eventsToken});
+    f.servers.get('a').booting=false;await p.poll({slot:1,providerId:a.providerId});
+    for(const [k,v] of Object.entries(expect))assert.equal(c.cvars[k],v,kind+' '+format+' '+k);
+    if(format==='5v5')assert.equal(c.cvars.mp_freezetime,undefined);
+  }
+});
