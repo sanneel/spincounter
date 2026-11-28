@@ -172,3 +172,13 @@ test('a pasted workshop link is read as its ID and shown as the map',()=>{
   const p=makeMatchZyProvider({origin,env:{...env,MATCHZY_WORKSHOP_MAP_ID:'3084291314'},fetcher:async()=>{throw Error('no network')}});
   assert.equal(p.mapLabel('1v1'),'Workshop 3084291314');assert.equal(p.mapLabel('1v1awp'),'Workshop 3084291314');
 });
+
+test('the table map goes into the MatchZy config instead of the env default',async()=>{
+  const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes'}),p=f.provider;let c;
+  f.loader((id,key)=>{c=p.getConfig({providerId:id,authorization:'Bearer '+key});});
+  const a=await p.start({slot:1,matchId:'m-1',teams:[[players[0]],[players[1]]],format:'5v5x',map:'de_mirage',webhookToken:eventsToken}).catch(()=>null);
+  const b=a||await p.start({slot:1,matchId:'m-1',teams:[[players[0]],[players[1]]],format:'1v1',map:'3084291314',webhookToken:eventsToken});
+  f.servers.get('a').booting=false;await p.poll({slot:1,providerId:b.providerId});
+  assert.deepEqual(c.maplist,[a?'de_mirage':'3084291314']);
+  await assert.rejects(p.start({slot:1,matchId:'m-2',teams:[[players[0]],[players[1]]],map:'../evil',webhookToken:eventsToken}));
+});

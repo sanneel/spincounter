@@ -1,9 +1,10 @@
 import {createServer} from 'node:http';
 import {randomBytes,randomInt,timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {makeLobby,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE} from './tables.mjs';
+import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE} from './tables.mjs';
 import {makeMatchZyProvider} from './matchzy-provider.mjs';
 
 const STEAM='https://steamcommunity.com/openid/login';
@@ -46,7 +47,9 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  if(!Number.isFinite(matchTimeoutMin)||matchTimeoutMin<10||matchTimeoutMin>240)throw new Error('MATCH_TIMEOUT_MINUTES must be 10-240');
  const provider=givenProvider||(mode==='matchzy'?makeMatchZyProvider({env,origin,fetcher}):mockProvider());
  const sessions=new Map(), balances=new Map(), profiles=new Map(), authFlows=new Map(), nonces=new Map();
- const lobby=makeLobby({provider,slotCount:provider.slotCount||1,balances,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
+ const mapPool=parseMapPool(JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8')));
+ const allowCustomMap=env.MAPS_ALLOW_CUSTOM!=='no';
+ const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,balances,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
   prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
@@ -70,7 +73,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  function snapshot(id){
   return {mode,me:id?{id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:balances.get(id)??START_BALANCE,host:id===admin}:null,
    canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,stake:{min:STAKE_MIN,max:STAKE_MAX},
-   maps:Object.fromEntries(Object.keys(FORMATS).map(f=>[f,provider.mapLabel?.(f)||(mode==='mock'?'de_dust2 (სიმულაცია)':null)])),...lobby.view(id)};
+   maps:Object.fromEntries(Object.keys(FORMATS).map(f=>[f,mapPool.filter(m=>m.formats.includes(f)).map(m=>({name:m.name,workshop:/^\d+$/.test(m.map)}))])),allowCustomMap,...lobby.view(id)};
  }
  async function body(req){
   const chunks=[];let bytes=0;
@@ -131,7 +134,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
     if(!id)throw fail(401,'ჯერ Steam-ით შედი');
     if(p==='/api/logout'){sessions.delete(cookie(req,'sc_session'));res.setHeader('Set-Cookie',setCookie('sc_session','',0));return reply(res,200,snapshot(null))}
     const b=['/api/tables','/api/join','/api/mock-result'].includes(p)?await body(req):{};
-    if(p==='/api/tables')lobby.create(id,{kind:b.kind,format:b.format,stake:b.stake});
+    if(p==='/api/tables')lobby.create(id,{kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined});
     else if(p==='/api/join')lobby.join(id,String(b.tableId||''),b.team===0||b.team===1?b.team:undefined);
     else if(p==='/api/leave')lobby.leave(id);
     else if(p==='/api/ready')lobby.ready(id);

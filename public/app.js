@@ -8,7 +8,7 @@
   const PHASE_TEXT = {open:"ელოდება მოთამაშეებს",waiting:"რიგშია, სერვერს ელოდება",provisioning:"სერვერი მზადდება…",playing:"მატჩი მიმდინარეობს",complete:"მატჩი დასრულდა",error:"მატჩი შეწყდა"};
   let state = null, busy = false, pollError = "", refreshing = false, filter = "all";
   let actionError = loginState==="denied" ? "ამ ანგარიშს დაშვება არ აქვს." : loginState==="failed" ? "შესვლა ვერ მოხერხდა. სცადე ისევ." : "";
-  const pick = {kind:"spin", format:"1v1", stake:10, custom:""};
+  const pick = {kind:"spin", format:"1v1", stake:10, custom:"", map:null, mapCustom:""};
 
   const set = (id,text) => { by(id).textContent = text; };
   const show = (id,visible) => { by(id).hidden = !visible; };
@@ -106,6 +106,7 @@
     const v=el("div",undefined,"trow-values");
     v.append(el("span",money(t.stake),"v-stake"),el("span","/","v-sep"),el("span",t.kind==="spin"?money(t.wheel[t.wheel.length-1]):money(t.pot),"v-pot"));
     money_.append(v);top.append(money_);
+    if(t.map)top.append(el("div",t.map,"trow-map"));
     const right=el("div",undefined,"trow-right");
     right.append(el("span",(t.total-t.taken)+" / "+t.total+" თავისუფალი","trow-open"));
     let btn;
@@ -155,6 +156,15 @@
       b.append(el("span",formats[f].label,"fmt-name"),el("span",formats[f].size*2+" მოთამაშე","fmt-sub"));
       b.addEventListener("click",()=>{pick.format=f;render();});return b;
     }));
+    const maps=state.maps?.[pick.format]||[];
+    if(!pick.mapCustom&&!maps.some(m=>m.name===pick.map))pick.map=maps[0]?.name||null;
+    by("mapPick").replaceChildren(...maps.map(m=>{
+      const b=el("button",undefined,"map-btn"+(!pick.mapCustom&&pick.map===m.name?" on":""));b.type="button";
+      b.append(el("span",m.name,"map-name"));if(m.workshop)b.append(el("span","Workshop","map-tag"));
+      b.addEventListener("click",()=>{pick.map=m.name;pick.mapCustom="";by("mapCustom").value="";render();});return b;
+    }));
+    show("mapCustomBox",Boolean(state.allowCustomMap));
+    by("mapCustomBox").classList.toggle("on",Boolean(pick.mapCustom));
     by("stakePick").replaceChildren(...STAKES.map(n=>{
       const b=el("button",money(n),"stake"+(pick.stake===n?" on":""));b.type="button";
       b.addEventListener("click",()=>{pick.stake=n;pick.custom="";by("stakeCustom").value="";render();});return b;
@@ -163,7 +173,6 @@
     const stake=stakeValue(),seats=formats[pick.format].size*2,pot=stake?stake*seats:null;
     set("sumSeats",seats+" ("+formats[pick.format].size+" გუნდში)");
     set("sumPot",pot?money(pot):"—");
-    set("sumMap",state.maps?.[pick.format]||"—");
     set("winLabel",pick.kind==="spin"?"ბორბალი წყვეტს: ქოთანი ×1 … ×10":"გამარჯვებული გუნდი იღებს");
     set("winValue",pot?(pick.kind==="spin"?money(pot)+" – "+money(pot*10):money(pot)):"—");
     const me=state.me;
@@ -184,7 +193,7 @@
   function renderTable(t){
     const fmt=state.formats[t.format].label;
     set("tvLabel",(t.kind==="spin"?"Spin Counter ":"")+fmt);
-    set("tvMeta",money(t.stake)+" შენატანი · "+t.taken+" / "+t.total+" მოთამაშე"+(state.maps?.[t.format]?" · რუკა: "+state.maps[t.format]:""));
+    set("tvMeta",money(t.stake)+" შენატანი · "+t.taken+" / "+t.total+" მოთამაშე"+(t.map?" · რუკა: "+t.map:""));
     let status=PHASE_TEXT[t.phase]||"";
     if(t.phase==="waiting"&&t.queuePos)status="რიგში ხარ: "+t.queuePos+". სერვერი გათავისუფლდება წინა მატჩის შემდეგ.";
     if(t.phase==="provisioning")status=state.servers?.warm||state.servers?.busy?"მატჩი იტვირთება სერვერზე…":"სერვერი ირთვება, ეს 1–2 წუთს გრძელდება…";
@@ -273,7 +282,8 @@
     finally{busy=false;await read();}
   }
 
-  by("createBtn").addEventListener("click",()=>{const stake=stakeValue();if(stake)act("tables",{kind:pick.kind,format:pick.format,stake});});
+  by("createBtn").addEventListener("click",()=>{const stake=stakeValue();if(stake)act("tables",pick.mapCustom?{kind:pick.kind,format:pick.format,stake,customMap:pick.mapCustom}:{kind:pick.kind,format:pick.format,stake,map:pick.map||undefined});});
+  by("mapCustom").addEventListener("input",e=>{pick.mapCustom=e.target.value.trim();renderCreate();});
   by("stakeCustom").addEventListener("input",e=>{pick.custom=e.target.value;pick.stake="custom";renderCreate();});
   by("stakeCustom").addEventListener("focus",()=>{pick.stake="custom";renderCreate();});
   by("ready").addEventListener("click",()=>act("ready"));

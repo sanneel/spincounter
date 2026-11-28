@@ -43,7 +43,7 @@ export function parseMatchZyMap(env = {}) {
     return ws;
   }
   const map = env.MATCHZY_MAP || 'de_dust2';
-  if (!/^(?:de|cs|aim|awp|fy)_[a-z0-9_]{1,24}$/.test(map)) throw new Error('Invalid MatchZy map.');
+  if (!/^(?:de|cs|aim|awp|fy|ar|dz|gd)_[a-z0-9_]{1,24}$/.test(map)) throw new Error('Invalid MatchZy map.');
   return map;
 }
 
@@ -130,7 +130,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
     const roster = (side, n) => Object.fromEntries(c.rosters[side].map((id, i) => [id, 'Player ' + (n + i)]));
     return {
       matchid: Number(c.providerId),
-      num_maps: 1, maplist: [mapFor(c.format)], map_sides: ['team1_ct'], skip_veto: true,
+      num_maps: 1, maplist: [c.map], map_sides: ['team1_ct'], skip_veto: true,
       players_per_team: c.size, min_players_to_ready: c.size, clinch_series: true,
       team1: { id:c.teams[0], name:c.teams[0], players:roster(0, 1) },
       team2: { id:c.teams[1], name:c.teams[1], players:roster(1, c.size + 1) },
@@ -182,18 +182,21 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       claims.set(slot, { warm:true, owned:true, terminal:true, winner:'warm', providerId:null });
       return { warm:true };
     },
-    async start({ slot, matchId, players, teams, format = '1v1', webhookToken }) {
+    async start({ slot, matchId, players, teams, format = '1v1', map: tableMap, webhookToken }) {
       slot = checkSlot(slot);
       const rosters = Array.isArray(teams) ? teams.map(x => Array.isArray(x) ? [...x] : []) : Array.isArray(players) ? [[players[0]],[players[1]]] : null;
       const all = rosters?.flat() ?? [];
       if (typeof matchId !== 'string' || !safeId.test(matchId) || !rosters || rosters.length !== 2 || !rosters[0].length ||
           rosters[0].length !== rosters[1].length || rosters[0].length > 5 || !all.every(validSteam) || new Set(all).size !== all.length ||
           !safeToken(webhookToken) || typeof format !== 'string') throw new Error('Invalid MatchZy match parameters.');
+      // The table's own map (picked when it was opened); falls back to the env default for the format.
+      const matchMap = tableMap === undefined || tableMap === null || tableMap === '' ? mapFor(format)
+        : /^\d{6,20}$/.test(tableMap) ? tableMap : parseMatchZyMap({ MATCHZY_MAP: tableMap });
       const prev = claims.get(slot);
       if (prev && (!prev.terminal || !prev.winner || prev.stopping)) throw new Error('MatchZy slot is busy or needs manual reconciliation.');
       let providerId;
       do { providerId = String(randomInt(1_000_000_000,2_147_483_647)); } while (idToClaim(providerId));
-      const c = { providerId, matchId, rosters, size:rosters[0].length, format, players:[rosters[0][0], rosters[1][0]], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
+      const c = { providerId, matchId, map: matchMap, rosters, size:rosters[0].length, format, players:[rosters[0][0], rosters[1][0]], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
         eventToken:webhookToken, configToken:randomBytes(32).toString('base64url'), startedAt:Date.now(),
         owned:false, posted:false, submitting:false, submitted:false, setup:false, live:false, terminal:false, error:false, address:null };
       claims.set(slot,c);

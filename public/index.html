@@ -62,6 +62,10 @@
     <h2>მაგიდის შექმნა</h2>
     <div class="field"><div class="field-label">ტიპი</div><div class="seg" id="kindPick"></div></div>
     <div class="field"><div class="field-label">ფორმატი</div><div class="fmt-pick" id="formatPick"></div></div>
+    <div class="field"><div class="field-label">რუკა</div>
+     <div class="maps" id="mapPick"></div>
+     <label class="custom" id="mapCustomBox"><span>Workshop</span><input id="mapCustom" type="text" placeholder="ჩასვი workshop ლინკი" autocomplete="off" spellcheck="false"></label>
+    </div>
     <div class="field"><div class="field-label">შენატანი ერთ მოთამაშეზე</div>
      <div class="stakes" id="stakePick"></div>
      <label class="custom"><span>ლ</span><input id="stakeCustom" type="number" min="1" max="1000" step="1" placeholder="სხვა თანხა" inputmode="numeric"></label>
@@ -69,7 +73,6 @@
     <dl class="sum">
      <div><dt>მოთამაშეები</dt><dd id="sumSeats">—</dd></div>
      <div><dt>ქოთანი</dt><dd id="sumPot">—</dd></div>
-     <div><dt>რუკა</dt><dd id="sumMap">—</dd></div>
     </dl>
     <div class="win-box"><div class="win-label" id="winLabel">გამარჯვებული იღებს</div><div class="win-value" id="winValue">—</div></div>
     <button id="createBtn" class="btn primary big">მაგიდის გახსნა</button>

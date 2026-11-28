@@ -18,6 +18,21 @@ export const KINDS=Object.freeze({
 });
 export const MULTIPLIERS=Object.freeze([1,1.5,2,3,5,10]);
 export const STAKE_MIN=1, STAKE_MAX=1000, START_BALANCE=1000;
+const OFFICIAL_MAP=/^(?:de|cs|aim|awp|fy|ar|dz|gd)_[a-z0-9_]{1,24}$/, WORKSHOP_ID=/^\d{6,20}$/;
+// Map list from maps.json: [{name, map, formats}]. map is an official map name or a workshop ID.
+export function parseMapPool(raw){
+ const list=Array.isArray(raw?.maps)?raw.maps:[];
+ return list.map(m=>{
+  const name=String(m?.name||'').trim().slice(0,40),map=String(m?.map||'').trim(),formats=Array.isArray(m?.formats)?m.formats.filter(f=>FORMATS[f]):[];
+  if(!name||!(OFFICIAL_MAP.test(map)||WORKSHOP_ID.test(map))||!formats.length)throw new Error('maps.json: bad entry '+JSON.stringify(m).slice(0,80));
+  return {name,map,formats};
+ });
+}
+// A pasted workshop link or bare ID -> the numeric ID, else null.
+export function workshopId(text){
+ const s=String(text||'').trim(),m=s.match(/[?&]id=(\d{6,20})/);
+ return m?m[1]:WORKSHOP_ID.test(s)?s:null;
+}
 const ACTIVE=['waiting','provisioning','playing'];
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 
@@ -32,7 +47,7 @@ export function startFailure(e){
  return 'სერვერი ვერ ჩაირთო: '+msg.slice(0,140)+tail;
 }
 
-export function makeLobby({provider,slotCount=1,balances,profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now()}){
+export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,balances,profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now()}){
  const tables=new Map(), byUser=new Map();
  const slots=Array.from({length:slotCount},(_,i)=>({n:i+1,busy:null,warm:false,blocked:false,idleSince:now()}));
  const name=id=>profiles.get(id)?.name||null;
@@ -56,12 +71,23 @@ export function makeLobby({provider,slotCount=1,balances,profiles,admin=()=>null
   t.teams[side].push({id:uid,ready:false});
   pay(uid,-t.stake);byUser.set(uid,t.id);
  }
- function create(uid,{kind,format,stake}){
+ function chooseMap(format,name,custom){
+  if(custom!==undefined&&custom!==null&&String(custom).trim()){
+   if(!allowCustomMap)throw fail(400,'საკუთარი workshop რუკა ამ სერვერზე გამორთულია');
+   const id=workshopId(custom);if(!id)throw fail(400,'workshop ლინკი ვერ წავიკითხე. ჩასვი ლინკი ან რუკის ნომერი.');
+   return {name:'Workshop '+id,map:id,custom:true};
+  }
+  const options=mapPool.filter(m=>m.formats.includes(format));
+  if(name){const m=options.find(x=>x.name===name);if(!m)throw fail(400,'ეს რუკა ამ ფორმატისთვის არ არის');return {name:m.name,map:m.map};}
+  return options[0]?{name:options[0].name,map:options[0].map}:null;
+ }
+ function create(uid,{kind,format,stake,map,customMap}){
   stake=Number(stake);check(kind,format,stake);
+  const chosen=chooseMap(format,map,customMap);
   if(byUser.has(uid))throw fail(409,'უკვე სხვა მაგიდასთან ზიხარ');
   if([...tables.values()].filter(t=>t.phase==='open').length>=40)throw fail(429,'ძალიან ბევრი ღია მაგიდაა');
   const {size}=FORMATS[format];
-  const t={id:random(),kind,format,size,stake,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
+  const t={id:random(),kind,format,size,stake,map:chosen,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
    wheel:kind==='spin'?MULTIPLIERS.map(m=>Math.round(stake*size*2*m)):null,prizeIndex:null,prize:null,
    match:null,error:null,result:null,readyAt:0,finishedAt:0};
   sit(t,uid,0);tables.set(t.id,t);warmUp();return t;
@@ -114,7 +140,7 @@ export function makeLobby({provider,slotCount=1,balances,profiles,admin=()=>null
  function launch(t,slot){
   slot.busy=t.id;t.phase='provisioning';
   const m=t.match={id:random(),token:random(),slot:slot.n,providerId:null,address:null,ready:false,done:false,launchedAt:now(),uncertain:false,score:null};
-  m.work=Promise.resolve().then(()=>provider.start({slot:slot.n,matchId:m.id,teams:t.teams.map(x=>x.map(s=>s.id)),format:t.format,webhookToken:m.token}))
+  m.work=Promise.resolve().then(()=>provider.start({slot:slot.n,matchId:m.id,teams:t.teams.map(x=>x.map(s=>s.id)),format:t.format,map:t.map?.map,webhookToken:m.token}))
    .then(out=>{
     if(t.match!==m||t.phase!=='provisioning')return;
     m.providerId=String(out.providerId);m.address=out.address??null;m.ready=Boolean(out.ready&&m.address);slot.warm=true;
@@ -194,7 +220,7 @@ export function makeLobby({provider,slotCount=1,balances,profiles,admin=()=>null
  const seatView=(s,viewer)=>({label:name(s.id)||'მოთამაშე',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
  function summary(t,viewer){
   const taken=seats(t).length;
-  return {id:t.id,kind:t.kind,format:t.format,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),
+  return {id:t.id,kind:t.kind,format:t.format,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),map:t.map?.name||null,
    wheel:t.wheel,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
    teams:viewer?t.teams.map(x=>x.map(s=>seatView(s,viewer))):null};
  }

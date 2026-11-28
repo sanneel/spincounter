@@ -19,6 +19,7 @@ No real payments. Requires explicit operator control of one or two dedicated Dat
 - One DatHost server runs one match at a time. With only DATHOST_SERVER_1_ID set, ready tables wait in a queue; add DATHOST_SERVER_2_ID for two matches at once. 5v5 needs a server with at least 10 slots.
 - MATCHZY_PREWARM (default on, set no to disable): the server is booted as soon as someone opens or joins a table, so a match loads in seconds instead of waiting ~2 minutes. It stays on while tables are open and stops after SERVER_IDLE_STOP_MINUTES (default 10) with no open tables.
 - MATCHZY_ADOPT_RUNNING (default on): a server that is already running is taken over instead of refusing to start. Set no to require a stopped server.
+- Maps are per table:  lists the maps for each format (official names or workshop IDs); the creator picks one, or pastes any workshop link (turn that off with MAPS_ALLOW_CUSTOM=no). MATCHZY_MAP / MATCHZY_WORKSHOP_MAP_ID are only the fallback when a format has no map in the list.
 - 1v1 AWP: everyone spawns with an AWP, buying is off. Optional MATCHZY_AWP_MAP or MATCHZY_AWP_WORKSHOP_MAP_ID picks a separate map for it.
 - MatchZy match IDs are 10-digit numbers below 2147483647 (MatchZy rejects larger ones).
 

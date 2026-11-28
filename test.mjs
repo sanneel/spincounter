@@ -142,3 +142,22 @@ test('5v5 classic table takes ten players and the creator can cancel a running m
  assert.equal((await post('/api/cancel',users[0])).status,200);
  for(const u of users)assert.equal((await state(u)).me.balance,1000);
 });
+
+test('each table picks its own map: from the list for its format, or a pasted workshop link',async t=>{
+ const starts=[];
+ const provider={slotCount:2,async warm(){return {warm:true}},async start(x){starts.push(x);return {providerId:String(1000000000+starts.length),address:'192.0.2.60:27015',ready:true}},async poll(){return {ready:true,address:'192.0.2.60:27015',status:'ready'}},async stop(){return {stopped:true}}};
+ const {post,state,users}=await lobbyApp(t,{},{provider});const [a,b,c,d,e]=users;
+ const s=await state(a);assert.ok(s.maps['5v5'].some(m=>m.name==='Mirage'));assert.ok(!s.maps['1v1'].some(m=>m.name==='Mirage'));
+ assert.equal((await post('/api/tables',a,{kind:'classic',format:'1v1',stake:5,map:'Mirage'})).status,400);
+ assert.equal((await post('/api/tables',a,{kind:'classic',format:'1v1',stake:5,customMap:'not a link'})).status,400);
+ assert.equal((await post('/api/tables',a,{kind:'classic',format:'1v1',stake:5,customMap:'https://steamcommunity.com/sharedfiles/filedetails/?id=3070284539'})).status,200);
+ assert.equal((await post('/api/tables',c,{kind:'spin',format:'2v2',stake:5,map:'Inferno'})).status,200);
+ let list=(await state(e)).tables;assert.deepEqual(list.map(x=>x.map).sort(),['Inferno','Workshop 3070284539']);
+ await post('/api/join',b,{tableId:list.find(x=>x.format==='1v1').id});
+ for(const u of [a,b])await post('/api/ready',u);await tick();
+ assert.equal(starts[0].map,'3070284539');
+ const off=await lobbyApp(t,{MAPS_ALLOW_CUSTOM:'no'});
+ assert.equal((await off.post('/api/tables',off.users[0],{kind:'classic',format:'1v1',stake:5,customMap:'3070284539'})).status,400);
+ assert.equal((await off.post('/api/tables',off.users[0],{kind:'classic',format:'1v1',stake:5})).status,200);
+ assert.equal((await off.state(off.users[0])).table.map,'aim_map');
+});
