@@ -65,7 +65,7 @@ export function parseMatchZyCvars(raw) {
 export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin } = {}) {
   if (env.MATCHZY_ACK_DEDICATED_TEST !== 'yes') throw new Error('MatchZy needs explicit dedicated-server test configuration.');
   const { DATHOST_EMAIL: email, DATHOST_PASSWORD: password, DATHOST_SERVER_1_ID: s1, DATHOST_SERVER_2_ID: s2 } = env;
-  const oneSlot = env.MATCHZY_SMOKE_TWO_PLAYERS === 'yes';
+  const oneSlot = env.MATCHZY_SMOKE_TWO_PLAYERS === 'yes' || env.MATCHZY_ONE_SERVER === 'yes';
   const needServers = oneSlot ? [s1] : [s1,s2];
   const checkSlot = v => {
     const slot = slotNum(v);

@@ -69,6 +69,7 @@ p{margin:0}
 .dot.taken{background:var(--cream);border-color:var(--cream)}
 .dot.ready{background:var(--ok);border-color:var(--ok)}
 .table .actions{max-width:320px;margin-inline:auto}
+.table .actions .link{justify-self:center;margin-top:4px;font-size:13px}
 .match{border-top:1px solid var(--line);padding:18px 0}
 .line-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .stage .seats{width:100%;margin-top:8px}

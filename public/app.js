@@ -128,11 +128,13 @@
     renderSeats(currentSeats,limit);
     show("logout",Boolean(me));
     show("reset",Boolean(me&&state.canReset));
+    show("cancel",Boolean(me&&state.canCancel));
+    show("leave",Boolean(me&&joined&&phase==="open"));
     set("mode",state.mode==="mock"?"SIMULATION":"TEST ENVIRONMENT");
     show("login",!me);
     show("join",Boolean(me&&!joined&&phase==="open"&&occupied<limit));
     show("ready",Boolean(me&&joined&&!me.ready&&phase==="open"));
-    for(const id of ["join","ready","logout","reset"])by(id).disabled=busy;
+    for(const id of ["join","ready","leave","logout","reset","cancel"])by(id).disabled=busy;
     set("lobbyStatus",!me||started?"":!joined?(occupied===limit?"მაგიდა სავსეა":""):me.ready?(allReady?"":"მზად ხარ · მზადაა "+readyCount+" / "+limit):"");
     set("phase",phases[phase]||"მოლოდინი");
     if(phase==="open" && prize==null){
@@ -181,7 +183,10 @@
       set("copyFeedback","");
     }
     set("matchStatus",
-      phase==="playing"
+      match?.done&&match.won===false&&phase!=="complete"?"შენი მატჩი დასრულდა. ტურნირი გრძელდება."
+      : match?.done&&match.won&&phase!=="complete"?"მოიგე! ფინალი დაიწყება, როცა მეორე მატჩიც დასრულდება."
+      : match?.queued&&["playing","provisioning"].includes(phase)?"შენი მატჩი რიგშია: დაიწყება წინა მატჩის დასრულების შემდეგ."
+      : phase==="playing"
         ? (connectable?(state.mode==="mock"?"სიმულაცია: IP მხოლოდ მაგალითია და Steam-ს არ გახსნის.":"გახსენით Steam-ის კავშირი ან დააკოპირეთ მისამართი."):joined?"ელოდები სერვერის მისამართს.":"კავშირი მხოლოდ მაგიდის მოთამაშეებისთვისაა.")
         : phase==="provisioning"?"სერვერი მზადდება. გვერდი ავტომატურად განახლდება."
         : phase==="complete"?"მატჩი დასრულდა. შედეგი ქვემოთაა."
@@ -223,6 +228,8 @@
   by("ready").addEventListener("click",()=>act("ready"));
   by("logout").addEventListener("click",()=>act("logout"));
   by("reset").addEventListener("click",()=>act("reset"));
+  by("leave").addEventListener("click",()=>act("leave"));
+  by("cancel").addEventListener("click",()=>{if(confirm("გავაუქმოთ მიმდინარე მატჩი? სერვერი გაჩერდება და შენატანები დაბრუნდება."))act("cancel");});
   by("connect").addEventListener("click",event=>{
     if(state?.mode!=="mock")return;
     event.preventDefault();set("copyFeedback","სატესტო კავშირი: Steam არ გახსნილა.");

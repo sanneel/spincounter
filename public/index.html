@@ -31,6 +31,7 @@
    <a id="login" href="/auth/steam" class="btn primary big" hidden>Steam-ით შესვლა</a>
    <button id="join" class="btn primary big" hidden>შესვლა მაგიდაზე</button>
    <button id="ready" class="btn primary big" hidden>მზად ვარ</button>
+   <button id="leave" class="link" hidden>მაგიდიდან ადგომა</button>
   </div>
   <p id="lobbyStatus" class="status" role="status"></p>
  </section>
@@ -48,7 +49,7 @@
  <section class="match" id="matchSec" hidden>
   <div class="line-head">
    <h2 id="matchLabel">მატჩი</h2>
-   <div class="row"><span id="phase" class="muted small" role="status">მოლოდინი</span><button id="reset" class="btn" hidden>თავიდან</button></div>
+   <div class="row"><span id="phase" class="muted small" role="status">მოლოდინი</span><button id="cancel" class="btn" hidden>გაუქმება</button><button id="reset" class="btn" hidden>თავიდან</button></div>
   </div>
   <p id="matchStatus" class="muted small">სერვერის მისამართი გამოჩნდება, როცა ის მზად იქნება.</p>
   <div id="connection" class="connect" hidden>

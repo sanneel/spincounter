@@ -139,3 +139,9 @@ test('match config carries 1v1 rules, custom cvars and a workshop map; unsafe se
     assert.throws(()=>parseMatchZyCvars(bad),undefined,bad);
   assert.throws(()=>makeMatchZyProvider({env:{...env,MATCHZY_CVARS:'rcon_password x'},origin,fetcher:async()=>{throw Error('no network')}}));
 });
+
+test('one-server four-player mode needs only server 1 and refuses slot 2',async()=>{
+  const p=makeMatchZyProvider({origin,env:{...env,DATHOST_SERVER_2_ID:undefined,MATCHZY_ONE_SERVER:'yes'},fetcher:async()=>{throw Error('no network')}});
+  await assert.rejects(start(p,2),/only server slot 1/);
+  assert.throws(()=>makeMatchZyProvider({origin,env:{...env,DATHOST_SERVER_2_ID:undefined}}),/two distinct/);
+});

@@ -1,6 +1,8 @@
 import {createServer} from 'node:http';
 import {randomBytes,randomInt,timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {makeProvider,parseDatHostWebhook} from './provider.mjs';
 import {makeMatchZyProvider} from './matchzy-provider.mjs';
 
@@ -30,6 +32,10 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  const mode=env.PROVIDER_MODE||'mock';
  const requiredSeats=env.MATCHZY_SMOKE_TWO_PLAYERS==='yes'&&['mock','matchzy'].includes(mode)?2:4;
  if(!['mock','dathost','matchzy'].includes(mode))throw new Error('Unknown PROVIDER_MODE');
+ // One server for four players: semifinal A, then semifinal B, then the final, all on server slot 1.
+ const oneServer=requiredSeats===4&&env.MATCHZY_ONE_SERVER==='yes'&&['mock','matchzy'].includes(mode);
+ const matchTimeoutMin=Number(env.MATCH_TIMEOUT_MINUTES||60);
+ if(!Number.isFinite(matchTimeoutMin)||matchTimeoutMin<10||matchTimeoutMin>240)throw new Error('MATCH_TIMEOUT_MINUTES must be 10-240');
  const provider=givenProvider||(mode==='matchzy'?makeMatchZyProvider({env,origin,fetcher}):makeProvider({mode,env,origin,fetcher}));
  const sessions=new Map(), balances=new Map(), profiles=new Map(), authFlows=new Map(), nonces=new Map();
  const newTable=()=>({id:random(),phase:'open',seats:[],prize:null,matches:[],error:null,startSlots:new Set(),pending:[],cleanup:Promise.resolve(true),uncertain:false,startedAt:0});
@@ -56,11 +62,11 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  }
  function snapshot(id){
   const index=table.seats.findIndex(x=>x.id===id),self=table.seats[index],match=[...table.matches].reverse().find(x=>x.players.includes(id));
-  return {mode,requiredSeats,canSimulate:mode==='mock'&&id===admin,simMatches:mode==='mock'&&id===admin?table.matches.map(x=>({label:x.label,ready:x.ready,done:x.done})):[],canReset:id===admin&&['complete','error'].includes(table.phase),me:id?{id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:balances.get(id)??100,seat:index<0?null:index+1,ready:self?.ready??false}:null,phase:table.phase,
+  return {mode,requiredSeats,oneServer,canCancel:id===admin&&['provisioning','playing'].includes(table.phase),canSimulate:mode==='mock'&&id===admin,simMatches:mode==='mock'&&id===admin?table.matches.map(x=>({label:x.label,ready:x.ready,done:x.done})):[],canReset:id===admin&&['complete','error'].includes(table.phase),me:id?{id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:balances.get(id)??100,seat:index<0?null:index+1,ready:self?.ready??false}:null,phase:table.phase,
    seats:id?table.seats.map((x,i)=>({label:profiles.get(x.id)?.name||'მოთამაშე '+(i+1),avatar:profiles.get(x.id)?.avatar||null,ready:x.ready,me:x.id===id})):[],prize:id?table.prize:null,
-   match:match?{label:match.label,address:match.ready&&!match.done?match.address:null,score:match.score,simulated:mode==='mock'}:null,error:id?table.error:null};
+   match:match?{label:match.label,address:match.ready&&!match.done?match.address:null,score:match.score,simulated:mode==='mock',queued:!match.launchedAt,done:match.done,won:match.done?match.winner===id:null}:null,error:id?table.error:null};
  }
- function createMatch(t,label,slot,players){const m={id:random(),label,slot,players,token:random(),providerId:null,address:null,ready:false,done:false,score:null,winner:null};t.matches.push(m);return m}
+ function createMatch(t,label,slot,players){const m={id:random(),label,slot,players,token:random(),providerId:null,address:null,ready:false,done:false,score:null,winner:null,launchedAt:0};t.matches.push(m);return m}
  async function start(t,m){
   t.startSlots.add(m.slot);const out=await provider.start({slot:m.slot,matchId:m.id,players:m.players,webhookToken:m.token});
   if(t.phase==='error')return;
@@ -70,8 +76,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
   if(m.ready)t.phase='playing';
  }
  function clean(t){if(!provider.stop)return Promise.resolve(true);t.cleanup=Promise.allSettled(t.pending).then(()=>Promise.allSettled([...t.startSlots].map(slot=>provider.stop({slot})))).then(rows=>!t.uncertain&&rows.every(x=>x.status==='fulfilled'));return t.cleanup}
- function launch(t,m){const work=start(t,m).catch(e=>{if(e.uncertain)t.uncertain=true;throw e;});t.pending.push(work);void work.catch(()=>abort(t));}
- function abort(t){if(t!==table||!['playing','provisioning'].includes(t.phase))return;t.phase='error';t.error='მატჩი ვერ დასრულდა. სატესტო შენატანები დაბრუნდა.';for(const s of t.seats)balances.set(s.id,balances.get(s.id)+10);void clean(t)}
+ function launch(t,m){m.launchedAt=Date.now();const work=start(t,m).catch(e=>{if(e.uncertain)t.uncertain=true;throw e;});t.pending.push(work);void work.catch(()=>abort(t));}
+ function abort(t,why='მატჩი ვერ დასრულდა. სატესტო შენატანები დაბრუნდა.'){if(t!==table||!['playing','provisioning'].includes(t.phase))return;t.phase='error';t.error=why;for(const s of t.seats)balances.set(s.id,balances.get(s.id)+10);void clean(t)}
  async function keep(t,m,knownReady=false){
   if(t!==table||m.done||!m.providerId||typeof provider.poll!=='function'||!['playing','provisioning'].includes(t.phase))return;
   const d=await provider.poll({slot:m.slot,providerId:m.providerId,ready:knownReady||m.ready});
@@ -88,8 +94,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
   const ids=t.seats.map(s=>s.id);
   if(requiredSeats===2){launch(t,createMatch(t,'1v1 სატესტო მატჩი',1,ids));return;}
   for(const [i,lab] of ['ნახევარფინალი A','ნახევარფინალი B'].entries()){
-   const m=createMatch(t,lab,i+1,ids.slice(i*2,i*2+2));
-   launch(t,m);
+   const m=createMatch(t,lab,oneServer?1:i+1,ids.slice(i*2,i*2+2));
+   if(!oneServer||i===0)launch(t,m);
   }
  }
  function finish(t,m,side,score){
@@ -97,6 +103,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
   m.done=true;m.winner=m.players[side-1];m.score=typeof score==='string'&&/^\d{1,3}\s*:\s*\d{1,3}$/.test(score)?score:label(m.winner);
   if(requiredSeats===2||(t.matches.length===3&&t.matches[2]===m)){
    balances.set(m.winner,balances.get(m.winner)+t.prize);t.phase='complete';void clean(t);
+  }else if(oneServer&&t.matches.length===2&&!t.matches[1].launchedAt){
+   launch(t,t.matches[1]);
   }else if(t.matches.length===2&&t.matches.every(x=>x.done)){
    const final=createMatch(t,'ფინალი',1,t.matches.map(x=>x.winner));launch(t,final);
   }
@@ -110,7 +118,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  let polling=false;
  const timer=setInterval(async()=>{
   if(polling)return;const t=table;if(!t.startedAt||!['provisioning','playing'].includes(t.phase))return;
-  if(Date.now()-t.startedAt>45*60e3){abort(t);return;}
+  if(t.matches.some(m=>m.launchedAt&&!m.done&&Date.now()-m.launchedAt>matchTimeoutMin*60e3)){abort(t,'მატჩმა დროის ლიმიტს გადააჭარბა. სატესტო შენატანები დაბრუნდა.');return;}
   polling=true;try{await Promise.allSettled(t.matches.map(m=>keep(t,m)))}finally{polling=false}
  },4500).unref();
  const server=createServer({requestTimeout:12000,headersTimeout:10000,maxHeaderSize:16384},async(req,res)=>{
@@ -179,6 +187,12 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
       if(balances.get(id)<10)throw fail(409,'სატესტო ქულა არ კმარა');
       table.seats.push({id,ready:false});
      }
+    }else if(p==='/api/leave'){
+     if(table.phase!=='open')throw fail(409,'მატჩი უკვე დაიწყო');
+     table.seats=table.seats.filter(s=>s.id!==id);
+    }else if(p==='/api/cancel'){
+     if(id!==admin||!['provisioning','playing'].includes(table.phase))throw fail(403,'მხოლოდ მასპინძელს შეუძლია მიმდინარე მატჩის გაუქმება');
+     abort(table,'მასპინძელმა მატჩი გააუქმა. სატესტო შენატანები დაბრუნდა.');
     }else if(p==='/api/ready'){
      const s=table.seats.find(x=>x.id===id);if(!s||table.phase!=='open')throw fail(409,'ჯერ მაგიდას შეუერთდი ან დაელოდე');
      s.ready=true;begin(table);
@@ -198,6 +212,6 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  server.on('close',()=>clearInterval(timer));
  return {server,origin,local};
 }
-if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
+if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
  const {server,local}=build();server.listen(Number(process.env.PORT||3000),local?'127.0.0.1':'0.0.0.0',()=>console.log('SpinCounter test lobby listening'));
 }

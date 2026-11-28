@@ -92,3 +92,27 @@ test('without STEAM_ALLOWLIST any Steam account signs in and the first one becom
  assert.equal(st.me.id,anyId);assert.equal(st.canSimulate,true);
  assert.throws(()=>build({APP_ORIGIN:'https://example.test',STEAM_ALLOWLIST:'not-an-id'}));
 });
+test('one-server mode plays semifinal A, then B, then the final on slot 1; leave and host cancel work',async t=>{
+ const app=build({LOCAL_TEST_LOGIN:'yes',MATCHZY_ONE_SERVER:'yes'}),base=await start(app);
+ t.after(()=>app.server.close());const post=(path,cookie,payload)=>fetch(base+path,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',cookie:cookie??'','Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
+ const st=async c=>(await fetch(base+'/api/state',{headers:{cookie:c}})).json();
+ const cs=[];for(const id of IDS)cs.push((await post('/api/test-login',null,{id})).headers.getSetCookie()[0].split(';')[0]);
+ assert.equal((await post('/api/join',cs[3])).status,200);
+ assert.equal((await post('/api/leave',cs[3])).status,200);assert.equal((await st(cs[3])).seats.length,0);
+ for(const c of cs)assert.equal((await post('/api/join',c)).status,200);
+ for(const c of cs)assert.equal((await post('/api/ready',c)).status,200);
+ assert.equal((await post('/api/leave',cs[0])).status,409);
+ let a=await st(cs[0]),b=await st(cs[2]);
+ assert.equal(a.oneServer,true);assert.equal(a.match.address,'192.0.2.11:27015');
+ assert.equal(b.match.queued,true);assert.equal(b.match.address,null);
+ assert.equal((await post('/api/mock-result',cs[0],{label:b.match.label,side:1})).status,409);
+ assert.equal((await post('/api/mock-result',cs[0],{label:a.match.label,side:1})).status,200);
+ b=await st(cs[2]);assert.equal(b.match.queued,false);assert.equal(b.match.address,'192.0.2.11:27015');
+ assert.equal((await st(cs[0])).match.won,true);assert.equal((await st(cs[1])).match.won,false);
+ assert.equal((await post('/api/mock-result',cs[0],{label:b.match.label,side:2})).status,200);
+ const f=await st(cs[3]);assert.equal(f.match.label,'ფინალი');assert.equal(f.match.address,'192.0.2.11:27015');
+ assert.equal((await post('/api/cancel',cs[1])).status,403);
+ assert.equal((await post('/api/cancel',cs[0])).status,200);
+ const e=await st(cs[0]);assert.equal(e.phase,'error');assert.equal(e.me.balance,100);assert.equal(e.canReset,true);
+ assert.equal((await post('/api/reset',cs[0])).status,200);
+});

@@ -5,7 +5,10 @@ No real payments. Requires explicit operator control of one or two dedicated Dat
 - `PROVIDER_MODE=matchzy` (default remains mock)
 - `MATCHZY_ACK_DEDICATED_TEST=yes`
 - `MATCHZY_SMOKE_TWO_PLAYERS=yes`: one 1v1, requires only slot 1; unset for four seats, two parallel semis, and final.
-- `DATHOST_EMAIL`, `DATHOST_PASSWORD`, `DATHOST_SERVER_1_ID`, plus `DATHOST_SERVER_2_ID` in four-player mode.
+- `MATCHZY_ONE_SERVER=yes` optional: four players on one server. Semifinal A plays first, semifinal B waits in a queue and starts after it, then the final, all on server slot 1. Slower, but no second server is needed.
+- `MATCH_TIMEOUT_MINUTES` optional, default 60 (10-240): a single match that runs longer is cancelled, test points are refunded and the server is stopped.
+- `DATHOST_EMAIL`, `DATHOST_PASSWORD`, `DATHOST_SERVER_1_ID`, plus `DATHOST_SERVER_2_ID` in four-player mode with two servers.
+- The host can press "გაუქმება" (cancel) during a match: refunds the test points and stops the server(s). Before the match starts any seated player can leave the table.
 - `MATCHZY_MAP` optional, default de_dust2. Official names (`de_`, `cs_`) and aim-style names (`aim_`, `awp_`, `fy_`) that are installed on the server.
 - `MATCHZY_WORKSHOP_MAP_ID` optional: numeric Steam Workshop ID of a 1v1 map (e.g. an aim map). Wins over `MATCHZY_MAP`; MatchZy loads it with `host_workshop_map`. Try it once on the server console (`host_workshop_map <id>`) before relying on it.
 - `MATCHZY_CVARS` optional: match rules sent inside each match config, `name value` pairs separated by `;` or new lines, e.g. `mp_maxrounds 24; mp_startmoney 16000; mp_buy_anywhere 1; mp_roundtime 1.5`. MatchZy re-applies them right after `live.cfg`, so they win over the server's config files. Built-in 1v1 defaults: `mp_maxrounds 16`, `mp_overtime_enable 1`, `mp_halftime 1`, `bot_quota 0`, `mp_autoteambalance 0`, `mp_limitteams 0`. Passwords, rcon, `get5_*`, remote-log and map-changing settings are refused at startup. The knife round is already skipped: player 1 always starts CT. Steam access list and canonical public HTTPS Render origin follow README.
