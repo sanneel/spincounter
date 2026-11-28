@@ -47,7 +47,7 @@ class Match
 public class SpinBracket : BasePlugin
 {
     public override string ModuleName => "SpinBracket";
-    public override string ModuleVersion => "0.2.0";
+    public override string ModuleVersion => "0.2.1";
     public override string ModuleAuthor => "SpinCounter";
     public override string ModuleDescription => "4-player bracket (two semifinals and a final) on one server";
 
@@ -86,7 +86,7 @@ public class SpinBracket : BasePlugin
         RegisterEventHandler<EventPlayerDisconnect>(OnDisconnect);
         RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
         RegisterListener<Listeners.OnMapStart>(_ => { if (waitingForMap) { waitingForMap = false; AddTimer(5f, Setup); } });
-        Log("loaded");
+        Log($"loaded v{ModuleVersion}");
     }
 
     void Log(string msg) => Console.WriteLine($"[SpinBracket] {msg}");
@@ -200,11 +200,12 @@ public class SpinBracket : BasePlugin
     HookResult OnDisconnect(EventPlayerDisconnect ev, GameEventInfo info)
     {
         var p = ev.Userid;
-        if (cfg == null || p == null || !roster.Contains(p.SteamID)) return HookResult.Continue;
+        var id = ev.Xuid != 0 ? ev.Xuid : p?.SteamID ?? 0;
+        if (cfg == null || !roster.Contains(id)) return HookResult.Continue;
         var m = Current();
-        if (live && m != null && (p.SteamID == m.A || p.SteamID == m.B))
+        if (live && m != null && (id == m.A || id == m.B))
         {
-            var id = p.SteamID;
+            Log($"{id} left during {m.Name}: paused, 90 s to return");
             paused = true;
             Server.NextFrame(() => Server.ExecuteCommand("mp_warmup_start"));
             Server.PrintToChatAll(" \x04[SpinCounter]\x01 A player left. 90 seconds to come back.");
@@ -247,6 +248,7 @@ public class SpinBracket : BasePlugin
             else p.ChangeTeam(CsTeam.Spectator);
         m.WinsA = m.WinsB = 0;
         live = true;
+        Log($"{m.Name} starts: {m.A} vs {m.B}, first to {cfg.FirstTo}");
         ignoreRoundsUntil = DateTime.UtcNow.AddSeconds(4);   // the restart itself ends a round; do not count it
         Server.ExecuteCommand("mp_warmup_end; mp_restartgame 1");
         Server.PrintToChatAll($" \x04[SpinCounter]\x01 {Label(m)}: {a.PlayerName} vs {b.PlayerName}, first to {cfg.FirstTo}");
@@ -260,14 +262,24 @@ public class SpinBracket : BasePlugin
         var m = Current();
         if (cfg == null || m == null || !live || paused || DateTime.UtcNow < ignoreRoundsUntil) return HookResult.Continue;
         if (Find(m.A) == null || Find(m.B) == null) return HookResult.Continue;
+        // A leaving player "dies" and ends the round before we hear about the disconnect, so decide one second later.
+        var winnerSide = ev.Winner;
+        AddTimer(1f, () => CountRound(m, winnerSide));
+        return HookResult.Continue;
+    }
+
+    void CountRound(Match m, int winnerSide)
+    {
+        if (cfg == null || !live || paused || Current() != m) return;
+        if (Find(m.A) == null || Find(m.B) == null) { Log("round not counted: a player is not on the server"); return; }
         // 2 = T (player A), 3 = CT (player B); anything else (draw) does not count
-        if (ev.Winner == 2) m.WinsA++;
-        else if (ev.Winner == 3) m.WinsB++;
-        else return HookResult.Continue;
+        if (winnerSide == 2) m.WinsA++;
+        else if (winnerSide == 3) m.WinsB++;
+        else return;
+        Log($"{m.Name} score {m.WinsA}:{m.WinsB}");
         Send(new { @event = "spin_round_end", match = m.Name, score = new[] { m.WinsA, m.WinsB } });
         if (m.WinsA >= cfg.FirstTo) EndMatch(m, m.A, forfeit: false);
         else if (m.WinsB >= cfg.FirstTo) EndMatch(m, m.B, forfeit: false);
-        return HookResult.Continue;
     }
 
     void EndMatch(Match m, ulong winner, bool forfeit)
@@ -277,6 +289,7 @@ public class SpinBracket : BasePlugin
         foreach (var timer in disconnectTimers.Values) timer.Kill();
         disconnectTimers.Clear();
         m.Winner = winner; m.Loser = winner == m.A ? m.B : m.A;
+        Log($"{m.Name} won by {winner} {m.WinsA}:{m.WinsB}{(forfeit ? " (forfeit)" : "")}");
         Send(new { @event = "spin_match_end", match = m.Name, winner = m.Winner.ToString(), loser = m.Loser.ToString(), score = new[] { m.WinsA, m.WinsB }, forfeit });
         var kickLoser = cfg.LoserAction == "kick" && m.Name != "final";
         var loserId = m.Loser; var winnerId = m.Winner;
