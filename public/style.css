@@ -14,7 +14,7 @@
  --g950:#0b0c0e;--g900:#121316;--g850:#17181c;--g800:#1e2025;
  --line:#26292f;--line-strong:#3a3e46;
  --steel-100:#edeef0;--steel-400:#9ba0a8;--steel-500:#7c818a;
- --accent:#e8450a;--accent-dark:#c93a08;
+ --accent:#e8450a;--accent-dark:#c93a08;--accent-text:#ff7a45;
  --win:#2e9e5b;--loss:#d23b3b;--white:#fff;
  --err:#ff9a8f;--err-bg:#2a1614;
  --display:"Barlow Condensed","ALK Tall",system-ui,sans-serif;
@@ -135,7 +135,7 @@ p{margin:0}
 .side{display:flex;flex-wrap:wrap;gap:6px}
 .trow-sides .side:last-child{justify-content:flex-end}
 .vs{font-family:var(--display);font-weight:700;font-size:12px;color:var(--steel-500)}
-.pill-name{max-width:8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--line);border-radius:4px;background:var(--g800);padding:4px 8px;font-size:12px}
+.pill-name{max-width:8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--line);border-radius:4px;background:var(--g800);padding:5px 10px;font-size:12px}
 .pill-name.me{border-color:rgba(232,69,10,.5);color:var(--white)}
 .pill-empty{width:32px;height:26px;border:1px dashed var(--line);border-radius:4px}
 .tempty{border:1px dashed var(--line);border-radius:10px;padding:28px 16px;text-align:center;color:var(--steel-400);font-size:14px}
@@ -161,16 +161,16 @@ p{margin:0}
 .stake.on{background:var(--accent-dark);border-color:var(--accent-dark);color:var(--white)}
 .custom{margin-top:8px;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;background:var(--g800);padding:0 12px}
 .custom.on{border-color:var(--accent)}
-.custom span{color:var(--steel-500);font-size:13px}
+.custom span{color:var(--steel-400);font-size:13px}
 .custom input{flex:1;min-width:0;border:0;background:transparent;color:var(--white);font:inherit;font-size:14px;padding:10px 0;outline:none;-moz-appearance:textfield}
-.custom input::placeholder{color:var(--steel-500)}
+.custom input::placeholder{color:var(--steel-400)}
 .custom input::-webkit-outer-spin-button,.custom input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .sum{margin:0;padding:14px 0;border-top:1px solid var(--line);display:grid;gap:8px;font-size:13px}
 .sum div{display:flex;justify-content:space-between;gap:12px}
 .sum dt{color:var(--steel-500)}
 .sum dd{margin:0;font-weight:600}
 .win-box{margin-bottom:16px;border:1px solid rgba(232,69,10,.3);border-radius:8px;background:rgba(232,69,10,.1);padding:12px}
-.win-label{font-size:12px;color:var(--accent)}
+.win-label{font-size:12px;color:var(--accent-text)}
 .win-value{margin-top:4px;font-family:var(--display);font-weight:700;font-size:26px;line-height:1;color:var(--white)}
 .fine{margin-top:10px;font-size:12px;line-height:1.5;color:var(--steel-500);text-align:center}
 
@@ -191,7 +191,7 @@ p{margin:0}
 .rseat.open{justify-content:center;border-style:dashed;background:transparent;font-size:12px;color:var(--steel-500)}
 .rseat .avatar{width:28px;height:28px;font-size:12px}
 .rname{min-width:0;flex:1;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rname .you{margin-left:8px;font-size:12px;font-weight:400;color:var(--accent)}
+.rname .you{margin-left:8px;font-size:12px;font-weight:400;color:var(--accent-text)}
 .rstate{flex:none;font-size:12px;color:var(--steel-500)}
 .rstate.ready{color:var(--win)}
 .pot{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 16px;text-align:center}
