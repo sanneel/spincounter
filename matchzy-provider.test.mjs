@@ -166,3 +166,9 @@ test('match IDs fit MatchZy (32-bit), 2v2 rosters and AWP rules reach the config
   emit(p,c,'series_end',{winner:{team:'team2'},team1_series_score:0,team2_series_score:1});
   const out=await p.poll({slot:1,providerId:a.providerId});assert.equal(out.status,'finished');assert.equal(out.winnerTeam,1);
 });
+
+test('a pasted workshop link is read as its ID and shown as the map',()=>{
+  assert.equal(parseMatchZyMap({MATCHZY_WORKSHOP_MAP_ID:'https://steamcommunity.com/sharedfiles/filedetails/?id=3084291314&searchtext='}),'3084291314');
+  const p=makeMatchZyProvider({origin,env:{...env,MATCHZY_WORKSHOP_MAP_ID:'3084291314'},fetcher:async()=>{throw Error('no network')}});
+  assert.equal(p.mapLabel('1v1'),'Workshop 3084291314');assert.equal(p.mapLabel('1v1awp'),'Workshop 3084291314');
+});

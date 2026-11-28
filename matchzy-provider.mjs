@@ -34,7 +34,10 @@ const opposite = i => (i === 0 ? 1 : 0);
 
 // Map: a Steam Workshop map ID (MatchZy loads numeric entries with host_workshop_map) wins over an official map name.
 export function parseMatchZyMap(env = {}) {
-  const ws = String(env.MATCHZY_WORKSHOP_MAP_ID ?? '').trim();
+  // A full workshop link works too: the number after id= is taken.
+  let ws = String(env.MATCHZY_WORKSHOP_MAP_ID ?? '').trim();
+  const fromLink = ws.match(/[?&]id=(\d{6,20})/);
+  if (fromLink) ws = fromLink[1];
   if (ws) {
     if (!/^\d{6,20}$/.test(ws)) throw new Error('MATCHZY_WORKSHOP_MAP_ID must be the numeric Steam Workshop ID.');
     return ws;
@@ -165,6 +168,8 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
 
   return {
     slotCount: oneSlot ? 1 : 2,
+    // What the site shows players, so a wrong map setting is visible before a match.
+    mapLabel: format => { const m = mapFor(format); return /^\d+$/.test(m) ? 'Workshop ' + m : m; },
     // Boot the server ahead of time so a match can load the moment its table is ready.
     async warm({ slot }) {
       slot = checkSlot(slot);

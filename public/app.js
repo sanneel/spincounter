@@ -163,6 +163,7 @@
     const stake=stakeValue(),seats=formats[pick.format].size*2,pot=stake?stake*seats:null;
     set("sumSeats",seats+" ("+formats[pick.format].size+" გუნდში)");
     set("sumPot",pot?money(pot):"—");
+    set("sumMap",state.maps?.[pick.format]||"—");
     set("winLabel",pick.kind==="spin"?"ბორბალი წყვეტს: ქოთანი ×1 … ×10":"გამარჯვებული გუნდი იღებს");
     set("winValue",pot?(pick.kind==="spin"?money(pot)+" – "+money(pot*10):money(pot)):"—");
     const me=state.me;
@@ -183,7 +184,7 @@
   function renderTable(t){
     const fmt=state.formats[t.format].label;
     set("tvLabel",(t.kind==="spin"?"Spin Counter ":"")+fmt);
-    set("tvMeta",money(t.stake)+" შენატანი · "+t.taken+" / "+t.total+" მოთამაშე");
+    set("tvMeta",money(t.stake)+" შენატანი · "+t.taken+" / "+t.total+" მოთამაშე"+(state.maps?.[t.format]?" · რუკა: "+state.maps[t.format]:""));
     let status=PHASE_TEXT[t.phase]||"";
     if(t.phase==="waiting"&&t.queuePos)status="რიგში ხარ: "+t.queuePos+". სერვერი გათავისუფლდება წინა მატჩის შემდეგ.";
     if(t.phase==="provisioning")status=state.servers?.warm||state.servers?.busy?"მატჩი იტვირთება სერვერზე…":"სერვერი ირთვება, ეს 1–2 წუთს გრძელდება…";
@@ -198,8 +199,10 @@
     }else{set("potLabel","ქოთანი");set("potValue",money(t.pot));set("potNote","გამარჯვებული გუნდი ინაწილებს");}
     // wheel
     const started=t.prizeIndex!=null;
+    // The wheel panel is hidden until the spin; force a layout after showing it, or the browser skips the spin transition.
+    const wasHidden=by("stage").hidden;
     show("stage",t.kind==="spin"&&started);
-    if(t.kind==="spin"&&t.wheel){buildWheel(t.wheel);if(started)spinTo(t,firstRender&&t.phase!=="waiting");else if(wheel.landedFor)resetWheel();}
+    if(t.kind==="spin"&&t.wheel){buildWheel(t.wheel);if(started){if(wasHidden)void wheelNode.getBoundingClientRect();spinTo(t,firstRender&&t.phase!=="waiting");}else if(wheel.landedFor)resetWheel();}
     const me=state.me,seat=t.teams.flat().find(s=>s.me);
     show("ready",t.phase==="open"&&seat&&!seat.ready);
     show("leave",t.phase==="open");
@@ -209,7 +212,7 @@
     const address=t.match?.address,connectable=t.phase==="playing"&&validAddress(address)&&!spinning;
     show("connection",connectable);
     if(connectable){
-      set("ip",address);
+      set("ip","connect "+address);
       if(state.mode==="mock"){by("connect").href="#";set("connect","დაკავშირება (დემო)");}
       else{by("connect").href="steam://connect/"+address;set("connect","Steam-ით დაკავშირება");}
     }else set("copyFeedback","");
@@ -283,7 +286,7 @@
   by("connect").addEventListener("click",e=>{if(state?.mode!=="mock")return;e.preventDefault();set("copyFeedback","სიმულაცია: Steam არ გაიხსნა.");});
   by("copy").addEventListener("click",async()=>{
     const a=state?.table?.match?.address;if(!validAddress(a))return;
-    try{await navigator.clipboard.writeText(a);set("copyFeedback","IP დაკოპირდა.");}catch{set("copyFeedback","ვერ დაკოპირდა. მონიშნე და ხელით დააკოპირე.");}
+    try{await navigator.clipboard.writeText("connect "+a);set("copyFeedback","დაკოპირდა: connect "+a+". CS2-ში გახსენი კონსოლი (~) და ჩასვი.");}catch{set("copyFeedback","ვერ დაკოპირდა. მონიშნე და ხელით დააკოპირე.");}
   });
   read();setInterval(read,2000);
 })();

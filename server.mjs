@@ -69,7 +69,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  }
  function snapshot(id){
   return {mode,me:id?{id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:balances.get(id)??START_BALANCE,host:id===admin}:null,
-   canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,stake:{min:STAKE_MIN,max:STAKE_MAX},...lobby.view(id)};
+   canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,stake:{min:STAKE_MIN,max:STAKE_MAX},
+   maps:Object.fromEntries(Object.keys(FORMATS).map(f=>[f,provider.mapLabel?.(f)||(mode==='mock'?'de_dust2 (სიმულაცია)':null)])),...lobby.view(id)};
  }
  async function body(req){
   const chunks=[];let bytes=0;
