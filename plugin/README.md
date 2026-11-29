@@ -26,6 +26,11 @@ Spin Counter 1v1 / 1v1 AWP tables then run the whole bracket on one server. Othe
 - If a match cannot start for 5 minutes because a player is not on the server, the bracket is canceled and refunded.
 - Players cannot choose a team themselves while a bracket runs.
 
+## Test bots (0.3.0)
+The site host can press "+ Add bot" on an empty seat of a Spin Counter 1v1 / 1v1 AWP table. Bots pay no entry, and a prize a bot wins is not paid.
+On the server the plugin adds a CS2 bot (`bot_add_t` / `bot_add_ct`) for each bot seat of the match being played, and removes them after it.
+Two bots in one match play it out by themselves while the humans watch.
+
 ## Console commands (server console only)
 - `spin_bracket_status` shows the current bracket and scores
 - `spin_bracket_cancel` stops the bracket (the website refunds everyone)

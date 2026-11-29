@@ -1,6 +1,7 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { parseServers } from './servers.mjs';
+import { isBotId } from './tables.mjs';
 
 const base = 'https://dathost.com/api/0.1';
 export const MATCHZY_WEBHOOK_PATH = '/api/matchzy/webhook';
@@ -161,6 +162,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
     return {
       bracketid: Number(c.providerId), map: c.map, first_to: 3, loser_action: 'spectate',
       players: [...c.bracketPlayers],
+      bots: c.bracketPlayers.filter(isBotId),
       events_url: publicOrigin + MATCHZY_WEBHOOK_PATH, events_auth: 'Bearer ' + c.eventToken,
       cvars: { ...(FORMAT_CVARS[c.format] || {}), ...envCvars },
     };
@@ -256,7 +258,9 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       const rosters = Array.isArray(teams) ? teams.map(x => Array.isArray(x) ? [...x] : []) : Array.isArray(players) ? [[players[0]],[players[1]]] : null;
       const all = rosters?.flat() ?? [];
       if (typeof matchId !== 'string' || !safeId.test(matchId) || !rosters || rosters.length !== 2 || !rosters[0].length ||
-          rosters[0].length !== rosters[1].length || rosters[0].length > 5 || !all.every(validSteam) || new Set(all).size !== all.length ||
+          rosters[0].length !== rosters[1].length || rosters[0].length > 5 || new Set(all).size !== all.length ||
+          // test bots only in a SpinBracket run: MatchZy itself cannot seat them
+          !all.every(id => validSteam(id) || (bracket && isBotId(id))) ||
           !safeToken(webhookToken) || typeof format !== 'string') throw new Error('Invalid MatchZy match parameters.');
       // The table's own map (picked when it was opened); falls back to the env default for the format.
       const matchMap = tableMap === undefined || tableMap === null || tableMap === '' ? mapFor(format)

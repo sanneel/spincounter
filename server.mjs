@@ -64,11 +64,15 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  const profiles=new Map(store.profiles().map(x=>[x.user,{name:x.name,avatar:x.avatar}]));
  const authFlows=new Map(), nonces=new Map();
  const setProfile=(id,profile)=>{profiles.set(id,profile);store.saveProfile(id,profile);};
+ // The newest finished matches, shown on the home page.
+ let recent=store.recentResults(8);
+ const saveResult=r=>{store.saveResult(r);recent=[r,...recent].slice(0,8);};
+ const person=id=>({name:profiles.get(id)?.name||'Player',avatar:profiles.get(id)?.avatar||null});
  admin??=store.meta('admin');
  const mapPool=parseMapPool(JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8')));
  const allowCustomMap=env.MAPS_ALLOW_CUSTOM!=='no';
  const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,faceit,ledger,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
-  maxOpen:Number(env.MAX_OPEN_TABLES||5000),prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
+  maxOpen:Number(env.MAX_OPEN_TABLES||5000),onResult:saveResult,bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
  // Entries of one map share a lifetime, so the oldest are first: stop at the first one to keep.
@@ -106,7 +110,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
   const f=id?faceit?.peek(id):null;
   return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),host:id===admin}:null,
    canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,spinPrizes:SPIN_PRIZES,stake:{min:STAKE_MIN,max:STAKE_MAX},
-   maps,allowCustomMap,...lobby.view(id)};
+   maps,allowCustomMap,...lobby.view(id),
+   recent:recent.map(r=>({kind:r.kind,format:r.format,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(person)}))};
  }
  async function body(req){
   const chunks=[];let bytes=0;
@@ -125,6 +130,10 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
     if(!/^text\//.test(type))res.setHeader('Cache-Control','public, max-age=604800');res.writeHead(200,{'Content-Type':type});return res.end(data)}
    if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
    if(method==='GET'&&p==='/api/state')return sendState(req,res,id);
+   if(method==='GET'&&p==='/api/profile'){
+    if(!id)throw fail(401,'Sign in with Steam first');
+    return reply(res,200,{stats:store.stats(id),matches:store.history(id,30).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,score:r.score,at:r.finishedAt}))});
+   }
    if(method==='GET'&&p==='/auth/steam'){
     capMap(authFlows,MAX_AUTH_FLOWS);const state=random(),token=random();const callback=`${origin}/auth/steam/callback?state=${state}`;
     authFlows.set(state,{token,callback,expires:Date.now()+8*60e3});
@@ -169,7 +178,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
     if(local&&p==='/api/test-login'){const {id:given}=await body(req);if(!allowed.has(given))throw fail(403,'denied');login(req,res,given);if(!profiles.has(given))setProfile(given,{name:['s1mple_fan','NaVi_Zura','gio.awp','dato_ct','luka_ak','nika.hs','sandro_ct','beka_t','tornike','levani'][Number(given.slice(-2))-1]||'tester',avatar:null});return reply(res,200,snapshot(given))}
     if(!id)throw fail(401,'Sign in with Steam first');
     if(p==='/api/logout'){endSession(req);res.setHeader('Set-Cookie',setCookie('sc_session','',0));return reply(res,200,snapshot(null))}
-    const b=['/api/tables','/api/join','/api/play','/api/mock-result'].includes(p)?await body(req):{};
+    const b=['/api/tables','/api/join','/api/play','/api/mock-result','/api/remove-bot'].includes(p)?await body(req):{};
     // A level limit is checked against a fresh (cached 10 min) FACEIT answer.
     if(faceit&&(p==='/api/tables'||p==='/api/join'||p==='/api/play'))await faceit.get(id);
     if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined});
@@ -177,6 +186,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
     else if(p==='/api/join')lobby.join(id,String(b.tableId||''),b.team===0||b.team===1?b.team:undefined);
     else if(p==='/api/leave')lobby.leave(id);
     else if(p==='/api/ready')lobby.ready(id);
+    else if(p==='/api/add-bot')lobby.addBot(id);
+    else if(p==='/api/remove-bot')lobby.removeBot(id,String(b.botId||''));
     else if(p==='/api/dismiss')lobby.dismiss(id);
     else if(p==='/api/cancel')lobby.cancel(id);
     else if(p==='/api/mock-result'&&mode==='mock')lobby.mockResult(id,b.team);

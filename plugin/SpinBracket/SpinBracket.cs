@@ -10,6 +10,7 @@
 // Events are POSTed to events_url with that Authorization header:
 //   spin_bracket_loaded, spin_match_start, spin_round_end, spin_match_end, spin_bracket_end, spin_bracket_error
 //
+// "bots": [ids] (optional) marks seats played by CS2 bots, for tests. Bot IDs are not Steam accounts.
 // Only the 4 listed SteamIDs may join; everyone else is kicked. The two players of the current match are put on
 // T and CT, everyone else watches as a spectator. The semifinal loser is moved to spectators (or kicked).
 using System.Net.Http.Headers;
@@ -34,6 +35,7 @@ public class BracketConfig
     [JsonPropertyName("events_url")] public string EventsUrl { get; set; } = "";
     [JsonPropertyName("events_auth")] public string EventsAuth { get; set; } = "";
     [JsonPropertyName("cvars")] public Dictionary<string, string> Cvars { get; set; } = new();
+    [JsonPropertyName("bots")] public List<string> Bots { get; set; } = new();
 }
 
 class Match
@@ -47,7 +49,7 @@ class Match
 public class SpinBracket : BasePlugin
 {
     public override string ModuleName => "SpinBracket";
-    public override string ModuleVersion => "0.2.1";
+    public override string ModuleVersion => "0.3.0";
     public override string ModuleAuthor => "SpinCounter";
     public override string ModuleDescription => "4-player bracket (two semifinals and a final) on one server";
 
@@ -63,6 +65,8 @@ public class SpinBracket : BasePlugin
     DateTime ignoreRoundsUntil = DateTime.MinValue;
     readonly Dictionary<ulong, Timer> disconnectTimers = new();
     HashSet<ulong> roster = new();
+    HashSet<ulong> botIds = new();        // seats played by CS2 bots
+    DateTime botsRequestedAt = DateTime.MinValue;
     Task sendChain = Task.CompletedTask;  // events leave one at a time, in order
     Timer? noShowTimer;
 
@@ -74,6 +78,8 @@ public class SpinBracket : BasePlugin
         ["mp_freezetime"] = "2", ["mp_round_restart_delay"] = "2", ["mp_team_intro_time"] = "0",
         ["mp_respawn_on_death_t"] = "0", ["mp_respawn_on_death_ct"] = "0", ["mp_death_drop_gun"] = "0",
         ["mp_match_end_restart"] = "0", ["mp_warmup_pausetimer"] = "1",
+        // bots only when the plugin adds them for a bot seat, and then they play even with humans watching
+        ["bot_quota_mode"] = "normal", ["bot_join_after_player"] = "0", ["bot_auto_vacate"] = "0", ["bot_chatter"] = "off",
     };
 
     public override void Load(bool hotReload)
@@ -122,11 +128,13 @@ public class SpinBracket : BasePlugin
     void Start(BracketConfig? c)
     {
         if (c == null || c.Players.Count != 4 || c.Players.Distinct().Count() != 4 || !c.EventsUrl.StartsWith("https://") ||
-            c.FirstTo < 1 || c.FirstTo > 16 || !c.Players.All(p => ulong.TryParse(p, out _)))
+            c.FirstTo < 1 || c.FirstTo > 16 || !c.Players.All(p => ulong.TryParse(p, out _)) || !c.Bots.All(c.Players.Contains))
         { Log("invalid bracket config"); return; }
         if (cfg != null) { Log("a bracket is already running; cancel it first"); return; }
         cfg = c;
         roster = c.Players.Select(ulong.Parse).ToHashSet();
+        botIds = c.Bots.Select(ulong.Parse).ToHashSet();
+        if (botIds.Count > 0) Log($"{botIds.Count} seat(s) played by bots");
         var ids = c.Players.Select(ulong.Parse).ToList();
         matches.Clear();
         matches.Add(new Match { Name = "semi_a", A = ids[0], B = ids[1] });
@@ -165,6 +173,30 @@ public class SpinBracket : BasePlugin
         Utilities.GetPlayers().Where(p => p is { IsValid: true, IsBot: false, IsHLTV: false });
 
     CCSPlayerController? Find(ulong id) => Players().FirstOrDefault(p => p.SteamID == id && p.Connected == PlayerConnectedState.Connected);
+
+    // A seat in a match: a bot seat is whichever bot stands on that seat's side (A = T, B = CT).
+    CCSPlayerController? FindIn(Match m, ulong id)
+    {
+        if (!botIds.Contains(id)) return Find(id);
+        var team = id == m.A ? CsTeam.Terrorist : CsTeam.CounterTerrorist;
+        return Utilities.GetPlayers().FirstOrDefault(p => p is { IsValid: true, IsBot: true } && p.Team == team);
+    }
+
+    // Exactly the bots this match needs: one on T if A is a bot, one on CT if B is. False while they are being added.
+    bool EnsureBots(Match m)
+    {
+        int wantT = botIds.Contains(m.A) ? 1 : 0, wantCt = botIds.Contains(m.B) ? 1 : 0;
+        var bots = Utilities.GetPlayers().Where(p => p is { IsValid: true, IsBot: true }).ToList();
+        int t = bots.Count(p => p.Team == CsTeam.Terrorist), ct = bots.Count(p => p.Team == CsTeam.CounterTerrorist);
+        if (t == wantT && ct == wantCt && bots.Count == wantT + wantCt) return true;
+        if (DateTime.UtcNow - botsRequestedAt < TimeSpan.FromSeconds(8)) return false;   // still joining
+        botsRequestedAt = DateTime.UtcNow;
+        Server.ExecuteCommand("bot_kick");
+        if (wantT == 1) Server.ExecuteCommand("bot_add_t");
+        if (wantCt == 1) Server.ExecuteCommand("bot_add_ct");
+        Log($"bots for {m.Name}: {wantT} on T, {wantCt} on CT");
+        return false;
+    }
 
     static void Kick(CCSPlayerController p, string why)
     {
@@ -235,7 +267,8 @@ public class SpinBracket : BasePlugin
     {
         var m = Current();
         if (cfg == null || m == null || live || waitingForMap) return;
-        var a = Find(m.A); var b = Find(m.B);
+        if (!EnsureBots(m)) { AddTimer(3f, TryStartCurrent); return; }
+        var a = FindIn(m, m.A); var b = FindIn(m, m.B);
         if (a == null || b == null)                   // wait until both players are on the server
         {
             noShowTimer ??= AddTimer(300f, () => { noShowTimer = null; Cancel("a player did not show up"); });
@@ -261,7 +294,7 @@ public class SpinBracket : BasePlugin
     {
         var m = Current();
         if (cfg == null || m == null || !live || paused || DateTime.UtcNow < ignoreRoundsUntil) return HookResult.Continue;
-        if (Find(m.A) == null || Find(m.B) == null) return HookResult.Continue;
+        if (FindIn(m, m.A) == null || FindIn(m, m.B) == null) return HookResult.Continue;
         // A leaving player "dies" and ends the round before we hear about the disconnect, so decide one second later.
         var winnerSide = ev.Winner;
         AddTimer(1f, () => CountRound(m, winnerSide));
@@ -271,7 +304,7 @@ public class SpinBracket : BasePlugin
     void CountRound(Match m, int winnerSide)
     {
         if (cfg == null || !live || paused || Current() != m) return;
-        if (Find(m.A) == null || Find(m.B) == null) { Log("round not counted: a player is not on the server"); return; }
+        if (FindIn(m, m.A) == null || FindIn(m, m.B) == null) { Log("round not counted: a player is not on the server"); return; }
         // 2 = T (player A), 3 = CT (player B); anything else (draw) does not count
         if (winnerSide == 2) m.WinsA++;
         else if (winnerSide == 3) m.WinsB++;
@@ -298,12 +331,13 @@ public class SpinBracket : BasePlugin
             var loser = Find(loserId);
             if (loser != null) { if (kickLoser) Kick(loser, "Eliminated"); else loser.ChangeTeam(CsTeam.Spectator); }
             Find(winnerId)?.ChangeTeam(CsTeam.Spectator);
+            Server.ExecuteCommand("bot_kick");   // the next match adds the bots it needs
             if (cfg != null) Server.ExecuteCommand("mp_warmuptime 9999; mp_warmup_start");
         });
         if (m.Name == "final")
         {
             Send(new { @event = "spin_bracket_end", winner = m.Winner.ToString() });
-            Server.PrintToChatAll($" \x04[SpinCounter]\x01 Winner: {Find(m.Winner)?.PlayerName ?? m.Winner.ToString()}");
+            Server.PrintToChatAll($" \x04[SpinCounter]\x01 Winner: {(botIds.Contains(m.Winner) ? "BOT" : Find(m.Winner)?.PlayerName ?? m.Winner.ToString())}");
             Finish();   // at once: the site may load the next match on this server within seconds
             return;
         }
@@ -326,6 +360,8 @@ public class SpinBracket : BasePlugin
         disconnectTimers.Clear();
         noShowTimer?.Kill(); noShowTimer = null;
         cfg = null; matches.Clear(); current = -1; live = false; paused = false; waitingForMap = false; roster.Clear();
+        if (botIds.Count > 0) Server.ExecuteCommand("bot_kick");
+        botIds.Clear(); botsRequestedAt = DateTime.MinValue;
         Server.ExecuteCommand("css_plugins load MatchZy");
         Log("bracket finished");
     }

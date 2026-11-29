@@ -4,8 +4,8 @@
   const loginState = new URLSearchParams(location.search).get("login");
   const STAKES = [5,10,25,50,100];
   const FILTERS = [["all","All formats"],["1v1","1v1"],["1v1awp","1v1 AWP"],["2v2","2v2"],["5v5","5v5"]];
-  const KIND_FILTERS = [["all","All games"],["spin","Spin Counter"],["classic","Classic"]];
-  const KIND_TEXT = {spin:"Spin Counter",classic:"Classic"};
+  const KIND_FILTERS = [["all","All modes"],["spin","SpinCounter"],["classic","Classic"]];
+  const KIND_TEXT = {spin:"SpinCounter",classic:"Classic"};
   const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",provisioning:"Preparing the server…",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
   let state = null, busy = false, pollError = "", refreshing = false, filter = "all", kindFilter = "all";
   let actionError = loginState==="denied" ? "This account does not have access." : loginState==="failed" ? "Sign-in failed. Try again." : "";
@@ -154,7 +154,7 @@
     const me=state.me,stake=pick.stake,spin=pick.kind==="spin";
     const found=state.lobby.quick[pick.kind+"|"+pick.format+"|"+stake];
     const players=seatCount(pick.kind,pick.format),size=state.formats[pick.format].size;
-    show("intro",!me);show("how",!me);
+    show("intro",!me);
     show("formatField",offeredFormats(pick.kind).length>1);
     show("qPlay",Boolean(me));show("qLogin",!me);
     // the dialog only adds something when there is a level or region to choose
@@ -166,55 +166,95 @@
     }
     show("qHint",Boolean(found));
     if(found)set("qHint",found.taken+(found.taken===1?" player is":" players are")+" waiting, "+(found.total-found.taken)+" more to start.");
-    set("qPlayers",players);
-    set("qWinLabel",spin?"Prize for the winner":size>1?"Winning team takes":"Winner takes");
+    set("qPlayers",players);set("qEntry",money(stake));
+    set("qWinLabel",spin?"Prize, drawn before the match":size>1?"Winning team takes":"Winner takes");
     const low=state.spinPrizes[0][0],high=state.spinPrizes[state.spinPrizes.length-1][0];
     set("qWin",spin?money(stake*low)+" to "+money(stake*high):money(stake*size*2));
     set("qWinNote",!spin&&size>1?money(stake*2)+" each":"");
   }
 
-  /* ---------- example bracket (signed-out page) ---------- */
-  const DEMO_NAMES=["You","Player 2","Player 3","Player 4"];
-  // a, b = who won each semifinal; final = who won the final. null = not chosen yet.
-  const demo={a:null,b:null,final:null};
-  function renderDemo(){
-    const stake=pick.stake,prize=stake*state.spinPrizes[0][0];
-    for(const button of by("how").querySelectorAll(".seatbtn")){
-      const round=button.dataset.round;
-      const player=round==="final"?demo[button.dataset.side]:Number(button.dataset.player);
-      if(round==="final"){
-        button.textContent=player===null?"Winner of semifinal "+button.dataset.side.toUpperCase():DEMO_NAMES[player];
-        button.disabled=demo.a===null||demo.b===null;
-      }
-      const won=player!==null&&demo[round]===player;
-      button.setAttribute("aria-pressed",String(won));
-      button.classList.toggle("out",demo[round]!==null&&!won);
-    }
-    const champion=demo.final;
-    set("demoHint",demo.a===null?"4 players put in "+money(stake)+" each. Tap who wins semifinal A."
-      :demo.b===null?"Now tap who wins semifinal B."
-      :champion===null?"Both winners meet. Tap who wins the final."
-      :champion===0?"You won the tournament.":DEMO_NAMES[champion]+" won the tournament.");
-    set("demoPrize",money(prize));
-    set("demoResult",champion===null?"The wheel picks it before the match. Here it picked "+money(prize)+"."
-      :champion===0?"You get "+money(prize)+" for your "+money(stake)+" entry."
-      :DEMO_NAMES[champion]+" gets "+money(prize)+". You lose your "+money(stake)+" entry.");
-    by("demoPayout").classList.toggle("done",champion!==null);
-    show("demoReset",demo.a!==null||demo.b!==null);
+  /* ---------- recent results ---------- */
+  function ago(at){
+    const s=Math.max(0,(Date.now()-at)/1000);
+    return s<60?"just now":s<3600?Math.floor(s/60)+" min ago":s<86400?Math.floor(s/3600)+" h ago":Math.floor(s/86400)+" d ago";
   }
-  by("how").addEventListener("click",e=>{
-    const button=e.target.closest("button");if(!button||!state)return;
-    if(button.id==="demoReset")demo.a=demo.b=demo.final=null;
-    else{
-      const round=button.dataset.round;
-      const player=round==="final"?demo[button.dataset.side]:Number(button.dataset.player);
-      if(player===null)return;
-      demo[round]=player;
-      // a different semifinal winner cancels a final that no longer makes sense
-      if(demo.final!==null&&demo.final!==demo.a&&demo.final!==demo.b)demo.final=null;
+  let feedKey="";
+  function renderFeed(){
+    const list=state.recent||[];
+    show("recentSec",list.length>0);
+    // redrawn once a minute at most, so "4 min ago" stays right without rebuilding every poll
+    const key=JSON.stringify(list)+Math.floor(Date.now()/60000);
+    if(key===feedKey)return;feedKey=key;
+    by("feed").replaceChildren(...list.map((r,i)=>{
+      const li=el("li",undefined,"win-card"+(i===0?" newest":""));
+      const who=r.winners[0]||{name:"Player"};
+      const faces=el("span",undefined,"faces");
+      for(const w of r.winners.slice(0,2))faces.append(avatarNode(w.name,w.avatar));
+      const body=el("div",undefined,"win-body");
+      body.append(el("strong",r.winners.map(w=>w.name).join(" & "),"win-name"));
+      const meta=el("span",undefined,"win-meta");
+      meta.append(el("span",KIND_TEXT[r.kind]+" "+state.formats[r.format].label,"chip"),el("span",ago(r.at),"win-time"+(Date.now()-r.at<600000?" fresh":"")));
+      body.append(meta);
+      const amount=el("div",undefined,"win-amt");
+      amount.append(el("b","+"+money(r.each)));
+      const x=Math.round(r.prize/r.stake);
+      amount.append(el("small",r.kind==="spin"?x+"× on "+money(r.stake):money(r.stake)+" entry"+(r.winners.length>1?", each":"")));
+      if(r.kind==="spin"&&x>=10)li.classList.add("jackpot");
+      li.append(faces,body,amount);
+      return li;
+    }));
+  }
+
+  /* ---------- profile and matches ---------- */
+  const routeName=()=>({"#/matches":"matches","#/profile":"profile"})[location.hash]||"play";
+  let profile=null,profileAt=0,profileLoading=false;
+  async function loadProfile(force){
+    if(!state?.me||profileLoading||(!force&&Date.now()-profileAt<20000))return;
+    // stamped before the request, so a failure waits 20 s like a success instead of retrying at once
+    profileLoading=true;profileAt=Date.now();
+    try{const r=await fetch("/api/profile",{credentials:"same-origin",cache:"no-store"});if(r.ok)profile=await r.json();}
+    catch{}finally{profileLoading=false;render();}
+  }
+  const signed=n=>(n>0?"+":n<0?"−":"")+money(Math.abs(n));
+  const when=at=>new Date(at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+  function historyRow(m){
+    const li=el("li",undefined,"hist");
+    li.append(el("span",m.won?"Won":"Lost","badge "+(m.won?"ok":"")));
+    const mid=el("div",undefined,"hist-mid");
+    mid.append(el("strong",KIND_TEXT[m.kind]+" "+(state.formats[m.format]?.label||m.format)),el("small",[when(m.at),m.score&&"Score "+m.score].filter(Boolean).join(", ")));
+    li.append(mid,el("span",money(m.stake)+" entry","hist-entry"),el("b",signed(m.delta),"delta "+(m.delta>0?"pos":m.delta<0?"neg":"")));
+    return li;
+  }
+  function historyList(id,matches,emptyText){
+    const box=by(id);
+    if(!matches.length){
+      const li=el("li",undefined,"empty");li.append(el("span",emptyText+" "));
+      const go=el("a","Find a match","link");go.href="#/";li.append(go);
+      box.replaceChildren(li);return;
     }
-    render();
-  });
+    box.replaceChildren(...matches.map(historyRow));
+  }
+  function renderAccount(route){
+    const me=state.me;
+    if(route==="matches"){
+      const list=profile?.matches||[];
+      set("matchesSummary",profile?profile.stats.played+(profile.stats.played===1?" match, ":" matches, ")+profile.stats.wins+" won":"Loading…");
+      if(profile)historyList("historyList",list,"No finished matches yet.");
+      return;
+    }
+    by("pfAvatar").replaceWith(Object.assign(avatarNode(me.name||"Player",me.avatar),{id:"pfAvatar",className:"avatar xl"}));
+    set("pfName",me.name||"Player");
+    show("pfLevel",Boolean(me.faceit));if(me.faceit)set("pfLevel","FACEIT level "+me.faceit.level);
+    by("pfSteam").href="https://steamcommunity.com/profiles/"+me.id;
+    set("pfBalance",money(me.balance));
+    const st=profile?.stats;
+    set("pfPlayed",st?st.played:"—");
+    set("pfWins",st?st.wins+(st.played?" ("+Math.round(st.wins/st.played*100)+"%)":""):"—");
+    set("pfNet",st?signed(st.net):"—");
+    by("pfNet").className=st&&st.net>0?"pos":st&&st.net<0?"neg":"";
+    if(profile)historyList("pfHistory",profile.matches.slice(0,5),"No finished matches yet.");
+    choices("pfTheme",[["light","Light"],["dark","Dark"]],root.dataset.theme,v=>setTheme(v));
+  }
 
   /* ---------- open tables ---------- */
   function seatDots(t){
@@ -279,7 +319,7 @@
   }
   function renderCreate(){
     const formats=state.formats;
-    renderPickers("kindPick","formatPick","stakePick");
+    set("rvMode",KIND_TEXT[pick.kind]);set("rvFormat",formats[pick.format].label);set("rvEntry",money(pick.stake));
     show("levelField",Boolean(state.faceit));show("regionField",state.regions.length>1);
     choices("levelPick",LEVELS,pick.levels,v=>{pick.levels=v;});
     if(!state.regions.includes(pick.region))pick.region=state.regions[0]||"";
@@ -304,9 +344,18 @@
   }
 
   /* ---------- table view ---------- */
-  function rosterSeat(s){
-    if(!s)return el("div","Open seat","rseat open");
-    const n=el("div",undefined,"rseat"+(s.me?" me":""));
+  function rosterSeat(s,t){
+    if(!s){
+      if(!t?.canAddBot)return el("div","Open seat","rseat open");
+      const add=el("button","+ Add bot","rseat open add-bot");add.type="button";add.disabled=busy;
+      add.addEventListener("click",()=>act("add-bot"));return add;
+    }
+    const n=el("div",undefined,"rseat"+(s.me?" me":"")+(s.bot?" bot":""));
+    if(s.bot&&t?.canRemoveBot){
+      const x=el("button","×","bot-remove");x.type="button";x.disabled=busy;x.setAttribute("aria-label","Remove "+s.label);
+      x.addEventListener("click",()=>act("remove-bot",{botId:s.bot}));
+      n.append(avatarNode(s.label,null),el("strong",s.label,"rname"),x);return n;
+    }
     n.append(avatarNode(s.label,s.avatar));
     const name=el("strong",s.label,"rname");if(s.me)name.append(el("span","YOU","you"));
     if(s.level)n.append(lvlTag(s.level));
@@ -315,7 +364,7 @@
   }
   function renderTable(t){
     const fmt=state.formats[t.format].label;
-    set("tvLabel",(t.kind==="spin"?"Spin Counter ":"")+fmt);
+    set("tvLabel",KIND_TEXT[t.kind]+" "+fmt);
     by("tvMeta").replaceChildren(...[money(t.stake)+" entry",t.taken+" of "+t.total+" players",t.map&&"Map: "+t.map,t.levels&&levelText(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map(x=>el("li",x)));
     const cur=t.current;
     let status=PHASE_TEXT[t.phase]||"";
@@ -331,10 +380,12 @@
       else if(t.bracket)status="Waiting for the other semifinal.";
     }
     if(t.phase==="error")status=t.error||status;
+    // the waiting panel and the result card say it themselves
+    if(t.phase==="open"||t.phase==="complete")status="";
     set("rosterTitleA",t.bracket?"Semifinal A":"Team A");set("rosterTitleB",t.bracket?"Semifinal B":"Team B");
     renderBracket(t);
     set("tvStatus",status);by("tvStatus").classList.toggle("bad",t.phase==="error");
-    for(const side of [0,1])by(side?"rosterB":"rosterA").replaceChildren(...Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i])));
+    for(const side of [0,1])by(side?"rosterB":"rosterA").replaceChildren(...Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i],t)));
     const spinning=Boolean(wheel.timeout);
     if(t.kind==="spin"){
       set("potLabel",t.prize!=null&&!spinning?"Prize":"Prize from");
@@ -349,14 +400,31 @@
     if(still&&started)by("stage").classList.add("leaving");
     show("stage",t.kind==="spin"&&started&&!still&&!(wheel.done&&wheel.landedFor===t.id+":"+t.prizeIndex));
     if(t.kind==="spin"&&t.wheel){buildWheel(t.wheel);if(started){if(wasHidden)void wheelNode.getBoundingClientRect();spinTo(t,firstRender&&t.phase!=="waiting");}else if(wheel.landedFor)resetWheel();}
-    const me=state.me,seat=t.teams.flat().find(s=>s.me);
+    const seat=t.teams.flat().find(s=>s.me),seated=t.teams.flat(),readyN=seated.filter(s=>s.ready).length;
+    show("waitPanel",t.phase==="open");
+    if(t.phase==="open"){
+      const missing=t.total-t.taken;
+      set("waitTitle",missing?"Waiting for players":"Waiting for everyone to be ready");
+      set("readyCount",(missing?t.taken+" of "+t.total+" seats taken. "+missing+(missing===1?" more player":" more players")+" needed. ":"")+readyN+" of "+t.total+" ready.");
+    }
     show("ready",t.phase==="open"&&seat&&!seat.ready);
     show("leave",t.phase==="open");
+    // where the match is, for the step bar and the badge
+    const drawing=t.kind==="spin"&&started&&!by("stage").hidden;
+    if(drawing)set("tvStatus","");
+    const step=t.phase==="open"?"lobby":drawing?"draw":["complete","error"].includes(t.phase)?"result":"match";
+    const order=["lobby","draw","match","result"];
+    for(const li of by("steps").children){
+      const s=li.dataset.step;li.hidden=s==="draw"&&t.kind!=="spin";
+      li.classList.toggle("current",s===step);li.classList.toggle("done",order.indexOf(s)<order.indexOf(step)||(step==="result"&&s==="result"&&t.phase==="complete"));
+    }
+    const badge=drawing?["Prize draw","live"]:{open:["Waiting",""],waiting:["In queue",""],playing:["Live","live"],complete:["Finished","ok"],error:["Stopped","bad"]}[t.phase]||["",""];
+    set("tvBadge",badge[0]);by("tvBadge").className="badge "+badge[1];
     by("ready").disabled=by("leave").disabled=busy;
     const active=["waiting","playing","complete","error"].includes(t.phase);
     show("matchBox",active);
     // in a one-server bracket everyone joins the same server right away (spectators watch until their match)
-    const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&validAddress(address)&&!spinning;
+    const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&validAddress(address)&&!spinning&&!drawing;
     show("connection",connectable);
     if(connectable){
       set("ip","connect "+address);
@@ -365,9 +433,14 @@
     }else set("copyFeedback","");
     show("resultBox",t.phase==="complete"&&Boolean(t.result));
     if(t.phase==="complete"&&t.result){
-      const won=t.result.won;
-      by("resultBox").className="result "+(won?"win":"loss");
-      set("resultBox",(won?"You won! +"+money(t.result.each):"Winner: "+t.result.winners.join(", ")+".")+(t.result.score?" Score "+t.result.score:""));
+      const r=t.result,won=r.won;
+      by("resultBox").className="card panel result"+(won?" win":"");
+      set("resultBadge",won?"You won":"Match finished");by("resultBadge").className="badge "+(won?"ok":"");
+      set("resultTitle",won?"You won the "+(t.bracket?"tournament":"match"):r.winners.join(", ")+" won");
+      set("resultAmount",won?"+"+money(r.each)+" added to your balance":seat?"Your "+money(t.stake)+" entry went to the winner":"");
+      set("resultScore",r.score||"—");
+      set("resultFormat",KIND_TEXT[t.kind]+" "+fmt);
+      set("resultRef",t.id.slice(0,8).toUpperCase());
     }
     show("dismiss",["complete","error"].includes(t.phase));
     show("cancel",Boolean(t.canCancel));
@@ -382,7 +455,7 @@
   const MATCH_STATE={queued:"In queue",waiting:"Waiting",starting:"Starting",live:"Live",done:"Finished"};
   function renderBracket(t){
     const list=t.matches||[];
-    show("bracket",t.bracket&&list.length>0);
+    show("bracketCard",t.bracket&&list.length>0);
     if(!t.bracket)return;
     const rows=list.map(m=>{
       const li=el("li",undefined,"bm"+(m.mine?" mine":"")+" "+m.state);
@@ -392,7 +465,7 @@
         if(i)vs.append(el("span","vs","bm-x"));
         vs.append(el("span",side.map(p=>p.label).join(" + "),"bm-side"+(m.winnerTeam===i?" won":"")+(side.some(p=>p.me)?" me":"")));
       });
-      li.append(vs,el("span",(m.state==="queued"&&m.queuePos?"Queue "+m.queuePos:MATCH_STATE[m.state])+(m.score?" · "+m.score:""),"bm-state"));
+      li.append(vs,el("span",(m.state==="queued"&&m.queuePos?"Queue "+m.queuePos:MATCH_STATE[m.state])+(m.score?", "+m.score:""),"bm-state"));
       return li;
     });
     if(!list.some(m=>m.label==="Final")){
@@ -405,18 +478,29 @@
   }
 
   /* ---------- render ---------- */
-  let firstRender=true;
+  let firstRender=true,lastPhase=null;
   function render(){
     if(!state){set("error",pollError);show("error",Boolean(pollError));return;}
     const me=state.me;
-    show("mode",state.mode==="mock");
+    set("mode",state.mode==="mock"?"Simulation":"Test points");show("account",Boolean(me));
     show("faceitBox",Boolean(me&&state.faceit&&me.faceitStatus));
     if(me&&state.faceit)set("faceitValue",me.faceit?"Level "+me.faceit.level:"Not linked");
     show("balanceBox",Boolean(me));show("meChip",Boolean(me));show("logout",Boolean(me));show("loginTop",!me);
     if(me){set("balance",money(me.balance));set("meName",me.name||"Player");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
-    const t=state.table;
-    show("home",!t);show("tableView",Boolean(t));
-    if(t)renderTable(t);else{if(wheel.landedFor)resetWheel();renderPlay();renderLists();if(!me)renderDemo();if(by("createDialog").open)renderCreate();}
+    const t=state.table,route=routeName();
+    show("nav",Boolean(me));show("tabs",Boolean(me));document.body.classList.toggle("has-tabs",Boolean(me));
+    for(const link of document.querySelectorAll("[data-route]")){
+      if(link.dataset.route===route)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+    }
+    const play=route==="play";
+    show("home",play&&!t);show("tableView",play&&Boolean(t));
+    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play);
+    if(play){
+      if(t)renderTable(t);else{if(wheel.landedFor)resetWheel();renderPlay();renderLists();renderFeed();if(by("createDialog").open)renderCreate();}
+    }else if(me){renderAccount(route);loadProfile();}
+    // a match that just ended changes the profile
+    if(t?.phase==="complete"&&lastPhase!=="complete")profileAt=0;
+    lastPhase=t?.phase;
     firstRender=false;
     const err=actionError||pollError;show("error",Boolean(err));if(err)set("error",err);
   }
@@ -483,14 +567,18 @@
   const root=document.documentElement;
   function showTheme(){
     const dark=root.dataset.theme==="dark";
-    set("theme",dark?"Light":"Dark");by("theme").setAttribute("aria-label",dark?"Switch to light theme":"Switch to dark theme");
-    document.querySelector('meta[name="theme-color"]').content=dark?"#0e0e0f":"#ffffff";
+    const label=dark?"Switch to light theme":"Switch to dark theme";
+    by("theme").setAttribute("aria-label",label);by("theme").title=label;
+    document.querySelector('meta[name="theme-color"]').content=dark?"#14161a":"#ffffff";
   }
-  by("theme").addEventListener("click",()=>{
-    root.dataset.theme=root.dataset.theme==="dark"?"light":"dark";
-    try{localStorage.setItem("theme",root.dataset.theme);}catch{}
+  function setTheme(value){
+    root.dataset.theme=value;
+    try{localStorage.setItem("theme",value);}catch{}
     showTheme();
-  });
+  }
+  by("theme").addEventListener("click",()=>{setTheme(root.dataset.theme==="dark"?"light":"dark");render();});
+  by("pfLogout").addEventListener("click",async()=>{await act("logout");profile=null;location.hash="#/";});
+  window.addEventListener("hashchange",()=>{window.scrollTo(0,0);render();});
   showTheme();
   // Hidden tabs do not poll. A seated player is refreshed every 2s, the list every
   // 4s, with jitter so browsers do not arrive together, and backing off on errors.

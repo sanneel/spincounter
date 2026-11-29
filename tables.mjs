@@ -53,6 +53,9 @@ const groupSize=(kind,format)=>isBracket(kind,format)?2:FORMATS[format].size;
 const ACTIVE=['waiting','playing'];
 const STAGE_INDEX={semi_a:0,semi_b:1,final:2};
 const fail=(code,message)=>Object.assign(new Error(message),{code});
+// Test bots: the host can fill empty seats with them. A bot pays no entry, and a prize a bot wins is not paid.
+// Their IDs are outside the Steam range, so they can never be a real account: 9 followed by 14 zeros and the seat number.
+export const isBotId=id=>/^90{14}\d{2}$/.test(String(id));
 
 // Tell the players why the server did not start. Provider messages hold no secrets (HTTP status, state checks only).
 export function startFailure(e){
@@ -77,7 +80,8 @@ export function memoryLedger(balances){
  };
 }
 
-export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000}){
+// bots: 'any' = any table (simulation), 'bracket' = Spin brackets run by the SpinBracket plugin, null = off.
+export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,bots=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000,onResult=()=>{}}){
  const tables=new Map(), byUser=new Map();
  // The open-table list is the same for every viewer, so it is built once and
  // reused until a table changes (or for a second, so names and levels catch up).
@@ -93,7 +97,9 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  let queueSeq=0;
  // One-server brackets: the SpinBracket plugin plays both semifinals and the final on one server, back to back.
  const oneServerBracket=Boolean(provider.bracketOnOneServer);
- const name=id=>profiles.get(id)?.name||null;
+ const name=id=>isBotId(id)?'BOT '+Number(id.slice(-2)):profiles.get(id)?.name||null;
+ const humans=list=>list.filter(id=>!isBotId(id));
+ const botsAllowed=t=>bots==='any'||(bots==='bracket'&&t.bracket&&oneServerBracket);
  const seats=t=>t.teams.flat();
  const isFull=t=>t.teams.every(x=>x.length===t.size);
  const pot=t=>t.stake*t.size*2;
@@ -188,9 +194,31 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(!t)throw fail(409,'You are not at a table');
   if(t.phase!=='open')throw fail(409,'The match has already started');
   t.teams=t.teams.map(x=>x.filter(s=>s.id!==uid));byUser.delete(uid);ledger.release(uid,t.id);
-  for(const s of seats(t))s.ready=false;
-  if(!seats(t).length)tables.delete(t.id);
+  for(const s of seats(t))if(!s.bot)s.ready=false;
+  // bots alone do not keep a table
+  if(!seats(t).some(s=>!s.bot))tables.delete(t.id);
   changed();
+ }
+ function hostTable(uid){
+  const t=tables.get(byUser.get(uid));
+  if(!t||t.phase!=='open')throw fail(409,'Join a table first');
+  if(uid!==admin())throw fail(403,'Only the host can add or remove bots');
+  return t;
+ }
+ function addBot(uid){
+  const t=hostTable(uid);
+  if(!botsAllowed(t))throw fail(409,bots==='bracket'?'Bots can only play Spin Counter 1v1 and 1v1 AWP brackets':'Bots are off on this site');
+  const free=[0,1].filter(i=>t.teams[i].length<t.size);
+  if(!free.length)throw fail(409,'The table is full');
+  const used=new Set(seats(t).map(s=>s.id));
+  let n=1;while(used.has('9'+'0'.repeat(14)+String(n).padStart(2,'0')))n++;
+  t.teams[free.sort((a,b)=>t.teams[a].length-t.teams[b].length)[0]].push({id:'9'+'0'.repeat(14)+String(n).padStart(2,'0'),ready:true,bot:true});
+  changed();startIfReady(t);
+ }
+ function removeBot(uid,botId){
+  const t=hostTable(uid);
+  if(!isBotId(botId)||!seats(t).some(s=>s.id===botId))throw fail(404,'No such bot at this table');
+  t.teams=t.teams.map(x=>x.filter(s=>s.id!==botId));changed();
  }
  function addMatch(t,label,teams){
   const m={id:random(),token:random(),label,teams,state:'queued',queuedAt:++queueSeq,slot:null,providerId:null,address:null,
@@ -200,7 +228,9 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  function ready(uid){
   const t=tables.get(byUser.get(uid));
   if(!t||t.phase!=='open')throw fail(409,'Join a table first');
-  seats(t).find(s=>s.id===uid).ready=true;changed();
+  seats(t).find(s=>s.id===uid).ready=true;changed();startIfReady(t);
+ }
+ function startIfReady(t){
   if(isFull(t)&&seats(t).every(s=>s.ready)){
    t.phase='waiting';
    if(t.wheel){t.prizeIndex=spinIndex();t.prize=t.wheel[t.prizeIndex];}else t.prize=pot(t);
@@ -288,7 +318,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  function abort(t,why){
   if(!ACTIVE.includes(t.phase))return;
   t.phase='error';t.error=why;t.finishedAt=now();
-  ledger.settle(t.id,seats(t).map(s=>[s.id,t.stake]));
+  ledger.settle(t.id,seats(t).filter(s=>!s.bot).map(s=>[s.id,t.stake]));
   for(const m of t.matches){const was=m.state;m.state='done';if(!t.run&&(was==='starting'||was==='live')){m.failed=true;release(m);}}
   if(t.run){t.run.failed=true;releaseRun(t);}
  }
@@ -303,8 +333,10 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   }
   // last match decided: pay the prize
   const winners=m.teams[team],each=Math.floor(t.prize/winners.length);
-  ledger.settle(t.id,winners.map(id=>[id,each]));
+  ledger.settle(t.id,humans(winners).map(id=>[id,each]));
   t.phase='complete';t.finishedAt=now();t.result={winners,each,score:m.score};
+  try{onResult({tableId:t.id,kind:t.kind,format:t.format,stake:t.stake,prize:t.prize,each,winners:humans(winners),players:humans(seats(t).map(s=>s.id)),score:m.score,finishedAt:t.finishedAt});}
+  catch(e){log.error('[result] could not save:',String(e?.message||e).slice(0,200));}
   return true;
  }
  // Free the slot. Keep the server running when tables still want it, so the next match starts at once.
@@ -361,6 +393,9 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    if(t.run&&(t.run.state==='starting'||t.run.state==='live')&&at-t.run.launchedAt>timeoutMin*3*60e3)abort(t,'The tournament exceeded the time limit. Entries were refunded.');
    if(['complete','error'].includes(t.phase)&&at-t.finishedAt>30*60e3){for(const s of seats(t))if(byUser.get(s.id)===t.id)byUser.delete(s.id);tables.delete(t.id);}
   }
+  // Simulation: a match with only bots in it is decided by itself after a few seconds.
+  if(bots==='any')for(const t of tables.values())for(const m of t.matches)
+   if(m.state==='live'&&m.teams.flat().every(isBotId)&&at-m.launchedAt>3000){const w=randomInt(2);finishMatch(t,m,w,w===0?'3 : 1':'1 : 3');}
   for(const slot of slots)if(slot.warm&&!slot.busy&&!demand(slot)&&at-slot.idleSince>idleStopMin*60e3){slot.idleSince=at;stopSlot(slot);}
   const jobs=[];for(const t of tables.values()){if(t.run){jobs.push(keepRun(t));continue;}for(const m of t.matches)jobs.push(keep(t,m));}
   for(const r of await Promise.allSettled(jobs))if(r.status==='rejected')log.error('[match] poll failed:',String(r.reason?.message||r.reason).slice(0,200));
@@ -378,8 +413,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(!m||!finishMatch(t,m,team,team===0?'3 : 1':'1 : 3'))throw fail(409,'That result cannot be counted');
  }
 
- const levelOf=id=>{const f=faceit?.peek(id);return f?.status==='ok'?f.level:null;};
- const seatView=(s,viewer)=>({level:levelOf(s.id),label:name(s.id)||'Player',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
+ const levelOf=id=>{if(isBotId(id))return null;const f=faceit?.peek(id);return f?.status==='ok'?f.level:null;};
+ const seatView=(s,viewer)=>({...(s.bot?{bot:s.id}:{}),level:levelOf(s.id),label:name(s.id)||'Player',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
  function summary(t,viewer){
   const taken=seats(t).length;
   return {id:t.id,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),map:t.map?.name||null,levels:t.levels,region:t.region,
@@ -425,6 +460,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    const current=matches.find(m=>m.mine&&m.state!=='done')||null;
    table={...summary(mine,viewer),creator:mine.creator===viewer,prizeIndex:mine.prizeIndex,prize:mine.prize,error:mine.error,
     canCancel:ACTIVE.includes(mine.phase)&&(mine.creator===viewer||admin()===viewer),
+    canAddBot:mine.phase==='open'&&admin()===viewer&&botsAllowed(mine)&&!isFull(mine),
+    canRemoveBot:mine.phase==='open'&&admin()===viewer,
     matches,current,
     server:mine.run?{state:mine.run.state,queuePos:mine.run.state==='queued'?queue.indexOf(mine.run)+1:null,address:mine.run.state==='live'&&mine.teams.flat().some(s=>s.id===viewer)?mine.run.address:null}:null,
     out:mine.bracket&&mine.matches.some(m=>m.state==='done'&&m.winnerTeam!==null&&m.teams.flat().includes(viewer)&&!m.teams[m.winnerTeam].includes(viewer)),
@@ -443,5 +480,5 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    servers:{total:slots.length,busy:slots.filter(s=>s.busy).length,warm:slots.filter(s=>s.warm&&!s.busy).length},
   };
  }
- return {create,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
+ return {addBot,removeBot,create,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
 }

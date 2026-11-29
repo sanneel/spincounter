@@ -8,6 +8,24 @@
         "value": "inter",
         "createdAt": "2026-11-28T17:32:26.075Z",
         "reason": "User asked to match the 1v1wager repo, which uses Inter"
+      },
+      {
+        "rule": "tight-leading",
+        "value": "*",
+        "files": [
+          "research/skill-law.html"
+        ],
+        "createdAt": "2026-11-29T20:22:53.415Z",
+        "reason": "Claude: print A4 report; h1/h2 already set to line-height 1.35 and body 1.5, finding persists after fix"
+      },
+      {
+        "rule": "oversized-h1",
+        "value": "*",
+        "files": [
+          "research/skill-law.html"
+        ],
+        "createdAt": "2026-11-29T20:22:53.643Z",
+        "reason": "Claude: print A4 report title at 16pt, already reduced from 19pt; not a web hero"
       }
     ]
   }

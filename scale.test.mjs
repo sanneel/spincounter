@@ -56,3 +56,18 @@ test('an unchanged state is answered with 304, and a change sends it again',asyn
  const two=await get(a,{'If-None-Match':tag});
  assert.equal(two.status,200);assert.equal((await two.json()).tables.length,1);
 });
+
+test('a finished match shows on the home page and in both players\' profiles',async t=>{
+ const {post,get,state,cookies:[a,b,c]}=await app(t,3);
+ const want={kind:'classic',format:'1v1',stake:10};
+ await post('/api/play',a,want);await post('/api/play',b,want);
+ await post('/api/ready',a);await post('/api/ready',b);await new Promise(r=>setTimeout(r,60));
+ assert.equal((await post('/api/mock-result',a,{team:0})).status,200);
+ const home=await state(c);
+ assert.equal(home.recent.length,1);assert.equal(home.recent[0].each,20);assert.equal(home.recent[0].winners.length,1);
+ const read=async cookie=>{const base=(await get(cookie)).url.replace('/api/state','');return (await fetch(base+'/api/profile',{headers:{cookie}})).json();};
+ const pa=await read(a),pb=await read(b);
+ assert.deepEqual(pa.stats,{played:1,wins:1,net:10});assert.equal(pa.matches[0].delta,10);
+ assert.deepEqual(pb.stats,{played:1,wins:0,net:-10});assert.equal(pb.matches[0].won,false);
+ assert.equal((await fetch((await get(c)).url.replace('/api/state','/api/profile'))).status,401);
+});
