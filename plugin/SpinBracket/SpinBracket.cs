@@ -21,6 +21,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
+using CounterStrikeSharp.API.Modules.Timers;
 using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
 namespace SpinBracket;
@@ -49,7 +50,7 @@ class Match
 public class SpinBracket : BasePlugin
 {
     public override string ModuleName => "SpinBracket";
-    public override string ModuleVersion => "0.3.0";
+    public override string ModuleVersion => "0.3.1";
     public override string ModuleAuthor => "SpinCounter";
     public override string ModuleDescription => "4-player bracket (two semifinals and a final) on one server";
 
@@ -91,6 +92,8 @@ public class SpinBracket : BasePlugin
         RegisterEventHandler<EventPlayerConnectFull>(OnConnectFull);
         RegisterEventHandler<EventPlayerDisconnect>(OnDisconnect);
         RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
+        RegisterEventHandler<EventCsWinPanelMatch>(OnGameOver);
+        AddTimer(2f, Enforce, TimerFlags.REPEAT);
         RegisterListener<Listeners.OnMapStart>(_ => { if (waitingForMap) { waitingForMap = false; AddTimer(5f, Setup); } });
         Log($"loaded v{ModuleVersion}");
     }
@@ -158,8 +161,9 @@ public class SpinBracket : BasePlugin
             if (System.Text.RegularExpressions.Regex.IsMatch(k, "^[a-z][a-z0-9_]{1,63}$") && System.Text.RegularExpressions.Regex.IsMatch(v, "^[\\w.\\- ]{0,64}$")
                 && !k.Contains("password") && !k.StartsWith("rcon") && k != "exec" && k != "quit")
                 Server.ExecuteCommand($"{k} {v}");
-        // After any extra cvars: no round limit, so CS2 never ends the game or changes map between matches.
-        Server.ExecuteCommand("mp_maxrounds 0; mp_winlimit 0; mp_timelimit 0; mp_match_can_clinch 0");
+        // After any extra cvars: a round limit that is never reached (CS2 ends the game after ONE round when it is 0),
+        // so it never ends the game or changes map between matches. Every match starts with a restart, which resets the count.
+        Server.ExecuteCommand("mp_maxrounds 99; mp_winlimit 0; mp_timelimit 0; mp_match_can_clinch 0; mp_match_end_changelevel 0");
         Server.ExecuteCommand("mp_warmuptime 9999; mp_warmup_start");
         foreach (var p in Players())
             if (!roster.Contains(p.SteamID)) Kick(p, "Not in this bracket");
@@ -201,6 +205,32 @@ public class SpinBracket : BasePlugin
     static void Kick(CCSPlayerController p, string why)
     {
         if (p.UserId is int uid) Server.ExecuteCommand($"kickid {uid} \"{why}\"");
+    }
+
+    // If CS2 still ends the game, restart it; the plugin keeps the score.
+    HookResult OnGameOver(EventCsWinPanelMatch ev, GameEventInfo info)
+    {
+        if (cfg == null) return HookResult.Continue;
+        Log("CS2 ended the game; restarting it, the score is kept");
+        ignoreRoundsUntil = DateTime.UtcNow.AddSeconds(6);
+        AddTimer(1f, () => { if (cfg != null) Server.ExecuteCommand("mp_restartgame 1"); });
+        return HookResult.Continue;
+    }
+
+    // Every 2 seconds: the two players of the running match on T and CT, everyone else watching, and the right bots.
+    // Players cannot pick a team themselves, so this also gets anyone out of the team menu.
+    void Enforce()
+    {
+        if (cfg == null || waitingForMap) return;
+        var m = Current();
+        foreach (var p in Players())
+        {
+            if (!roster.Contains(p.SteamID) || p.Connected != PlayerConnectedState.Connected) continue;
+            var want = live && m != null && p.SteamID == m.A ? CsTeam.Terrorist
+                     : live && m != null && p.SteamID == m.B ? CsTeam.CounterTerrorist : CsTeam.Spectator;
+            if (p.Team != want) { p.ChangeTeam(want); Log($"{p.SteamID} moved to {want}"); }
+        }
+        if (live && !paused && m != null) EnsureBots(m);
     }
 
     HookResult OnJoinTeam(CCSPlayerController? p, CommandInfo info) =>
