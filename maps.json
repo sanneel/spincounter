@@ -1,7 +1,7 @@
 {
   "_help": "Maps players can pick when they open a table. map: official name (de_dust2) or a Steam Workshop ID (digits). formats: 1v1, 2v2, 5v5, 1v1awp. The first map listed for a format is its default. Players can also paste their own workshop link unless MAPS_ALLOW_CUSTOM=no.",
   "maps": [
-    { "name": "aim_map", "map": "3084291314", "formats": ["1v1", "2v2", "1v1awp"] },
+    { "name": "aim_map", "map": "3847693853", "formats": ["1v1", "2v2", "1v1awp"] },
     { "name": "Dust II", "map": "de_dust2", "formats": ["1v1", "2v2", "5v5", "1v1awp"] },
     { "name": "Mirage", "map": "de_mirage", "formats": ["2v2", "5v5"] },
     { "name": "Inferno", "map": "de_inferno", "formats": ["2v2", "5v5"] },
