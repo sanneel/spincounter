@@ -50,7 +50,7 @@ class Match
 public class SpinBracket : BasePlugin
 {
     public override string ModuleName => "SpinBracket";
-    public override string ModuleVersion => "0.3.1";
+    public override string ModuleVersion => "0.3.2";
     public override string ModuleAuthor => "SpinCounter";
     public override string ModuleDescription => "4-player bracket (two semifinals and a final) on one server";
 
@@ -68,6 +68,11 @@ public class SpinBracket : BasePlugin
     HashSet<ulong> roster = new();
     HashSet<ulong> botIds = new();        // seats played by CS2 bots
     DateTime botsRequestedAt = DateTime.MinValue;
+    int botTries;                         // bot requests for the current match that brought no bot
+    // workshop ID -> map name, learned when the map starts; used to skip reloading a map that is already running
+    readonly Dictionary<string, string> workshopNames = new();
+    string? pendingWorkshop;              // the workshop map whose start comes next
+    string? bootWorkshop; int mapStarts;  // +host_workshop_map from the command line: the second map start after boot
     Task sendChain = Task.CompletedTask;  // events leave one at a time, in order
     Timer? noShowTimer;
 
@@ -94,11 +99,25 @@ public class SpinBracket : BasePlugin
         RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
         RegisterEventHandler<EventCsWinPanelMatch>(OnGameOver);
         AddTimer(2f, Enforce, TimerFlags.REPEAT);
-        RegisterListener<Listeners.OnMapStart>(_ => { if (waitingForMap) { waitingForMap = false; AddTimer(5f, Setup); } });
+        RegisterListener<Listeners.OnMapStart>(OnMapStart);
+        if (!hotReload)
+        {
+            var args = Environment.GetCommandLineArgs();
+            var i = Array.IndexOf(args, "+host_workshop_map");
+            if (i >= 0 && i + 1 < args.Length && args[i + 1].All(char.IsDigit)) bootWorkshop = args[i + 1];
+        }
         Log($"loaded v{ModuleVersion}");
     }
 
     void Log(string msg) => Console.WriteLine($"[SpinBracket] {msg}");
+
+    void OnMapStart(string name)
+    {
+        mapStarts++;
+        if (pendingWorkshop != null) { workshopNames[pendingWorkshop] = name; pendingWorkshop = null; }
+        else if (bootWorkshop != null && mapStarts == 2) workshopNames[bootWorkshop] = name;   // boot: +map first, then the workshop map
+        if (waitingForMap) { waitingForMap = false; AddTimer(5f, Setup); }
+    }
 
     string StatusLine() => cfg == null ? "idle" :
         $"bracket {cfg.BracketId}, match {(current >= 0 && current < matches.Count ? matches[current].Name : "-")}, live={live}, " +
@@ -145,12 +164,19 @@ public class SpinBracket : BasePlugin
         current = 0; live = false;
         // MatchZy would fight over warmup, teams and kicks while the bracket runs; it is loaded back at the end.
         Server.ExecuteCommand("css_plugins unload MatchZy");
-        if (!string.IsNullOrEmpty(c.Map))
+        var workshop = !string.IsNullOrEmpty(c.Map) && c.Map.All(char.IsDigit);
+        var already = string.IsNullOrEmpty(c.Map) || (workshop ? workshopNames.TryGetValue(c.Map!, out var n) && n == Server.MapName : c.Map == Server.MapName);
+        if (already)
+        {
+            Log($"map {c.Map} is already running, no reload");
+            AddTimer(1f, Setup);
+        }
+        else
         {
             waitingForMap = true;
-            Server.ExecuteCommand(c.Map.All(char.IsDigit) ? $"host_workshop_map {c.Map}" : $"changelevel {c.Map}");
+            if (workshop) pendingWorkshop = c.Map;
+            Server.ExecuteCommand(workshop ? $"host_workshop_map {c.Map}" : $"changelevel {c.Map}");
         }
-        else AddTimer(1f, Setup);
     }
 
     void Setup()
@@ -192,8 +218,14 @@ public class SpinBracket : BasePlugin
         int wantT = botIds.Contains(m.A) ? 1 : 0, wantCt = botIds.Contains(m.B) ? 1 : 0;
         var bots = Utilities.GetPlayers().Where(p => p is { IsValid: true, IsBot: true }).ToList();
         int t = bots.Count(p => p.Team == CsTeam.Terrorist), ct = bots.Count(p => p.Team == CsTeam.CounterTerrorist);
-        if (t == wantT && ct == wantCt && bots.Count == wantT + wantCt) return true;
+        if (t == wantT && ct == wantCt && bots.Count == wantT + wantCt) { botTries = 0; return true; }
         if (DateTime.UtcNow - botsRequestedAt < TimeSpan.FromSeconds(8)) return false;   // still joining
+        if (wantT + wantCt > 0 && ++botTries > 4)
+        {
+            Log("bots did not join; the map most likely has no navigation mesh (bots need one)");
+            Cancel("bots cannot play on this map: it has no navigation mesh");
+            return false;
+        }
         botsRequestedAt = DateTime.UtcNow;
         Server.ExecuteCommand("bot_kick");
         if (wantT == 1) Server.ExecuteCommand("bot_add_t");
@@ -289,7 +321,7 @@ public class SpinBracket : BasePlugin
     {
         paused = false;
         ignoreRoundsUntil = DateTime.UtcNow.AddSeconds(4);
-        Server.ExecuteCommand("mp_warmup_end; mp_restartgame 1");   // the score is kept by the plugin
+        Server.ExecuteCommand("mp_warmup_end");   // the score is kept by the plugin
     }
 
     // ---- matches ----
@@ -312,8 +344,8 @@ public class SpinBracket : BasePlugin
         m.WinsA = m.WinsB = 0;
         live = true;
         Log($"{m.Name} starts: {m.A} vs {m.B}, first to {cfg.FirstTo}");
-        ignoreRoundsUntil = DateTime.UtcNow.AddSeconds(4);   // the restart itself ends a round; do not count it
-        Server.ExecuteCommand("mp_warmup_end; mp_restartgame 1");
+        ignoreRoundsUntil = DateTime.UtcNow.AddSeconds(4);   // ending warmup ends a round; do not count it
+        Server.ExecuteCommand("mp_warmup_end");
         Server.PrintToChatAll($" \x04[SpinCounter]\x01 {Label(m)}: {a.PlayerName} vs {b.PlayerName}, first to {cfg.FirstTo}");
         Send(new { @event = "spin_match_start", match = m.Name, players = new[] { m.A.ToString(), m.B.ToString() } });
     }
@@ -361,7 +393,6 @@ public class SpinBracket : BasePlugin
             var loser = Find(loserId);
             if (loser != null) { if (kickLoser) Kick(loser, "Eliminated"); else loser.ChangeTeam(CsTeam.Spectator); }
             Find(winnerId)?.ChangeTeam(CsTeam.Spectator);
-            Server.ExecuteCommand("bot_kick");   // the next match adds the bots it needs
             if (cfg != null) Server.ExecuteCommand("mp_warmuptime 9999; mp_warmup_start");
         });
         if (m.Name == "final")
@@ -391,7 +422,7 @@ public class SpinBracket : BasePlugin
         noShowTimer?.Kill(); noShowTimer = null;
         cfg = null; matches.Clear(); current = -1; live = false; paused = false; waitingForMap = false; roster.Clear();
         if (botIds.Count > 0) Server.ExecuteCommand("bot_kick");
-        botIds.Clear(); botsRequestedAt = DateTime.MinValue;
+        botIds.Clear(); botsRequestedAt = DateTime.MinValue; botTries = 0;
         Server.ExecuteCommand("css_plugins load MatchZy");
         Log("bracket finished");
     }
