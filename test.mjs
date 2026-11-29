@@ -96,7 +96,7 @@ test('classic 1v1: create a table with any stake, a second player joins, both re
 test('spin 2v2: four seats, the wheel picks the prize from the stake, the winning side splits it',async t=>{
  const {post,state,users}=await lobbyApp(t);const [a,b,c,d]=users;
  await post('/api/tables',a,{kind:'spin',format:'2v2',stake:10});
- const tb=(await state(b)).tables[0];assert.equal(tb.label,'Spin Counter 2v2');assert.deepEqual(tb.wheel,[40,60,80,120,200,400]);assert.equal(tb.total,4);
+ const tb=(await state(b)).tables[0];assert.equal(tb.label,'Spin Counter 2v2');assert.deepEqual(tb.wheel,[30,40,60,100,200,400]);assert.equal(tb.total,4);
  await post('/api/join',b,{tableId:tb.id,team:0});await post('/api/join',c,{tableId:tb.id});await post('/api/join',d,{tableId:tb.id});
  const teams=(await state(a)).table.teams;assert.equal(teams[0].length,2);assert.equal(teams[1].length,2);
  for(const u of [a,b,c])await post('/api/ready',u);
@@ -128,7 +128,7 @@ test('one server: a second ready table waits in the queue and starts when the fi
  await post('/api/mock-result',c,{team:0});await tick();
  await post('/api/tables',e,{kind:'classic',format:'1v1',stake:10});await post('/api/join',f,{tableId:(await state(f)).tables[0].id});
  for(const u of [e,f])await post('/api/ready',u);await tick();await tick();
- const err=await state(e);assert.equal(err.table.phase,'error');assert.match(err.table.error,/email ან პაროლი/);assert.equal(err.me.balance,1000);
+ const err=await state(e);assert.equal(err.table.phase,'error');assert.match(err.table.error,/email or password/);assert.equal(err.me.balance,1000);
 });
 
 test('5v5 classic table takes ten players and the creator can cancel a running match for a full refund',async t=>{
@@ -169,7 +169,7 @@ test('Spin Counter 1v1 is a 4-player bracket: two semifinals queue for servers, 
   async poll(){return {ready:true,address:'192.0.2.70:27015',status:'ready'}},async stop(){return {stopped:true}}};
  const {post,state,users}=await lobbyApp(t,{},{provider});const [a,b,c,d]=users;
  await post('/api/tables',a,{kind:'spin',format:'1v1',stake:10});
- const tb=(await state(b)).tables[0];assert.equal(tb.bracket,true);assert.equal(tb.total,4);assert.deepEqual(tb.wheel,[40,60,80,120,200,400]);
+ const tb=(await state(b)).tables[0];assert.equal(tb.bracket,true);assert.equal(tb.total,4);assert.deepEqual(tb.wheel,[30,40,60,100,200,400]);
  for(const u of [b,c,d])assert.equal((await post('/api/join',u,{tableId:tb.id})).status,200);
  for(const u of [a,b,c,d])await post('/api/ready',u);await tick();
  let s=await state(a);assert.equal(s.table.phase,'playing');assert.deepEqual(s.table.matches.map(m=>m.state),['live','queued']);
@@ -177,18 +177,18 @@ test('Spin Counter 1v1 is a 4-player bracket: two semifinals queue for servers, 
  // the player in semifinal B sees it queued behind semifinal A
  const others=[a,b,c,d];
  const sv=await Promise.all(others.map(state));
- const waiting=sv.find(x=>x.table.current.label==='ნახევარფინალი B');assert.equal(waiting.table.current.queuePos,1);assert.equal(waiting.table.current.address,null);
- const playingA=sv.find(x=>x.table.current.label==='ნახევარფინალი A');assert.equal(playingA.table.current.address,'192.0.2.70:27015');
+ const waiting=sv.find(x=>x.table.current.label==='Semifinal B');assert.equal(waiting.table.current.queuePos,1);assert.equal(waiting.table.current.address,null);
+ const playingA=sv.find(x=>x.table.current.label==='Semifinal A');assert.equal(playingA.table.current.address,'192.0.2.70:27015');
  // semifinal A: the first listed player wins
  const cookieA=others[sv.indexOf(playingA)];
  assert.equal((await post('/api/mock-result',cookieA,{team:0})).status,200);await tick();await tick();
  s=await state(a);assert.deepEqual(s.table.matches.map(m=>m.state),['done','live']);assert.equal(starts.length,2);
  const sB=await Promise.all(others.map(state));
- const iB=sB.findIndex(x=>x.table.current?.label==='ნახევარფინალი B'&&x.table.current.state==='live');assert.ok(iB>=0);
+ const iB=sB.findIndex(x=>x.table.current?.label==='Semifinal B'&&x.table.current.state==='live');assert.ok(iB>=0);
  assert.equal((await post('/api/mock-result',others[iB],{team:1})).status,200);await tick();await tick();
- s=await state(a);assert.equal(s.table.matches.length,3);assert.equal(s.table.matches[2].label,'ფინალი');assert.equal(s.table.matches[2].state,'live');
+ s=await state(a);assert.equal(s.table.matches.length,3);assert.equal(s.table.matches[2].label,'Final');assert.equal(s.table.matches[2].state,'live');
  assert.equal(starts.length,3);assert.equal(starts[2].teams[0].length,1);
- const all=await Promise.all(others.map(state));const finalist=all.find(x=>x.table.current?.label==='ფინალი');
+ const all=await Promise.all(others.map(state));const finalist=all.find(x=>x.table.current?.label==='Final');
  const loser=all.find(x=>x.table.out);assert.ok(loser);
  assert.equal((await post('/api/mock-result',others[all.indexOf(finalist)],{team:0})).status,200);await tick();
  const after=await Promise.all(others.map(state));

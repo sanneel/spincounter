@@ -118,9 +118,9 @@ test('explicit two-player smoke mode needs only slot 1 and rejects slot 2 before
   let calls=0;
   const p=makeMatchZyProvider({origin,env:{...env,DATHOST_SERVER_2_ID:undefined,MATCHZY_SMOKE_TWO_PLAYERS:'yes'},
     fetcher:async()=>{calls++;return Response.json({id:'a',game:'cs2',on:false,booting:false});}});
-  await assert.rejects(start(p,2),/only server slot 1/);
-  await assert.rejects(p.poll({slot:2,providerId:'123'}),/only server slot 1/);
-  await assert.rejects(p.stop({slot:2}),/only server slot 1/);
+  await assert.rejects(start(p,2),/permits only server slot 1/);
+  await assert.rejects(p.poll({slot:2,providerId:'123'}),/permits only server slot 1/);
+  await assert.rejects(p.stop({slot:2}),/permits only server slot 1/);
   assert.equal(calls,0);
   assert.equal((await start(p,1)).ready,false);
 });
@@ -142,7 +142,7 @@ test('match config carries 1v1 rules, custom cvars and a workshop map; unsafe se
 
 test('one-server four-player mode needs only server 1 and refuses slot 2',async()=>{
   const p=makeMatchZyProvider({origin,env:{...env,DATHOST_SERVER_2_ID:undefined,MATCHZY_ONE_SERVER:'yes'},fetcher:async()=>{throw Error('no network')}});
-  await assert.rejects(start(p,2),/only server slot 1/);
+  await assert.rejects(start(p,2),/permits only server slot 1/);
   assert.equal(makeMatchZyProvider({origin,env:{...env,DATHOST_SERVER_2_ID:undefined}}).slotCount,1);
   assert.equal(makeMatchZyProvider({origin,env}).slotCount,2);
 });

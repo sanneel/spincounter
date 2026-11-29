@@ -8,14 +8,24 @@ No real payments. Requires explicit operator control of one or two dedicated Dat
 - `MATCHZY_ONE_SERVER=yes` optional: four players on one server. Semifinal A plays first, semifinal B waits in a queue and starts after it, then the final, all on server slot 1. Slower, but no second server is needed.
 - `MATCH_TIMEOUT_MINUTES` optional, default 60 (10-240): a single match that runs longer is cancelled, test points are refunded and the server is stopped.
 - `DATHOST_EMAIL`, `DATHOST_PASSWORD`, `DATHOST_SERVER_1_ID`, plus `DATHOST_SERVER_2_ID` in four-player mode with two servers.
-- The host can press "გაუქმება" (cancel) during a match: refunds the test points and stops the server(s). Before the match starts any seated player can leave the table.
+- The host can press "Cancel match" during a match: refunds the test points and stops the server(s). Before the match starts any seated player can leave the table.
 - `MATCHZY_MAP` optional, default de_dust2. Official names (`de_`, `cs_`) and aim-style names (`aim_`, `awp_`, `fy_`) that are installed on the server.
 - `MATCHZY_WORKSHOP_MAP_ID` optional: numeric Steam Workshop ID of a 1v1 map (e.g. an aim map). Wins over `MATCHZY_MAP`; MatchZy loads it with `host_workshop_map`. Try it once on the server console (`host_workshop_map <id>`) before relying on it.
 - `MATCHZY_CVARS` optional: match rules sent inside each match config, `name value` pairs separated by `;` or new lines, e.g. `mp_maxrounds 24; mp_startmoney 16000; mp_buy_anywhere 1; mp_roundtime 1.5`. MatchZy re-applies them right after `live.cfg`, so they win over the server's config files. Built-in 1v1 defaults: `mp_maxrounds 16`, `mp_overtime_enable 1`, `mp_halftime 1`, `bot_quota 0`, `mp_autoteambalance 0`, `mp_limitteams 0`. Passwords, rcon, `get5_*`, remote-log and map-changing settings are refused at startup. The knife round is already skipped: player 1 always starts CT. Steam access list and canonical public HTTPS Render origin follow README.
 - Turn on MetaMod, CounterStrikeSharp, and MatchZy on those specific servers; keep native DatHost Match API and Retakes disabled. Confirm the installed MatchZy release against this protocol before starting both servers. Follow the host's terms and configure the dedicated game servers appropriately, including restricting access.
 
+## Server pool
+- `GAME_SERVERS="serverId:region:slots, serverId:region:slots"` (e.g. `abc123:de:12, def456:de:5`) adds any number of DatHost servers. It replaces `DATHOST_SERVER_1_ID` / `_2_ID`. region is a short code (`de`, `tr`, `us`, …); slots is the player limit bought for that server.
+- A match goes to the smallest free server that fits it in the table's region: 5v5 needs 10 slots, 2v2 needs 4, a one-server Spin bracket 4, a duel 2. With two or more regions the table creator picks one.
+- Every server in the pool needs MetaMod, CounterStrikeSharp and MatchZy; servers that may host a one-server bracket also need SpinBracket.
+
+## FACEIT level limits
+- `FACEIT_API_KEY` (a server-side key from the FACEIT developer portal) turns on level limits: a creator can allow only a level range, and players see each other's level. Without the key the feature is hidden.
+- Players are matched to FACEIT by their Steam ID. No CS2 FACEIT profile means they cannot join a limited table. Answers are cached for 10 minutes.
+- Check FACEIT's developer terms for your use before turning this on in public.
+
 ## Tables (multi-table lobby)
-- Players create tables from the site: Spin Counter (wheel multiplies the pot x1 to x10) or a plain table (winner side takes the pot), format 1v1, 2v2, 5v5 or 1v1 AWP, any stake from 1 to 1000 test points.
+- Players create tables from the site: Spin Counter (the wheel picks a prize of 3x to 40x one entry; 3x comes up 80% of the time, 87.5% is paid back on average) or a plain table (winner side takes the pot), format 1v1, 2v2, 5v5 or 1v1 AWP, any stake from 1 to 1000 test points.
 - One DatHost server runs one match at a time. With only DATHOST_SERVER_1_ID set, ready tables wait in a queue; add DATHOST_SERVER_2_ID for two matches at once. 5v5 needs a server with at least 10 slots.
 - MATCHZY_PREWARM (default on, set no to disable): the server is booted as soon as someone opens or joins a table, so a match loads in seconds instead of waiting ~2 minutes. It stays on while tables are open and stops after SERVER_IDLE_STOP_MINUTES (default 10) with no open tables.
 - MATCHZY_ADOPT_RUNNING (default on): a server that is already running is taken over instead of refusing to start. Set no to require a stopped server.

@@ -1,5 +1,6 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
+import { parseServers } from './servers.mjs';
 
 const base = 'https://dathost.com/api/0.1';
 export const MATCHZY_WEBHOOK_PATH = '/api/matchzy/webhook';
@@ -11,10 +12,11 @@ const numericID = /^[1-9][0-9]{9}$/;
 const validSteam = id => typeof id === 'string' && /^[0-9]{17}$/.test(id) &&
   BigInt(id) >= 76561197960265729n && BigInt(id) <= 76561202255233023n;
 const safeToken = t => typeof t === 'string' && tokenRE.test(t);
-function slotNum(v) {
-  if ([1, '1', 'a', 'A'].includes(v)) return 1;
-  if ([2, '2', 'b', 'B'].includes(v)) return 2;
-  throw new Error('Invalid MatchZy server slot.');
+// Slot = position of a server in the pool, starting at 1.
+function slotNum(v, count) {
+  const n = v === 'a' || v === 'A' ? 1 : v === 'b' || v === 'B' ? 2 : Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > count) throw new Error('Invalid MatchZy server slot.');
+  return n;
 }
 function bearer(header, secret) {
   if (typeof header !== 'string' || !safeToken(secret) || header.length !== secret.length + 7) return false;
@@ -82,21 +84,20 @@ export const KIND_CVARS = Object.freeze({
 
 export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin } = {}) {
   if (env.MATCHZY_ACK_DEDICATED_TEST !== 'yes') throw new Error('MatchZy needs explicit dedicated-server test configuration.');
-  const { DATHOST_EMAIL: email, DATHOST_PASSWORD: password, DATHOST_SERVER_1_ID: s1 } = env;
-  // One server unless a second ID is given; MATCHZY_SMOKE_TWO_PLAYERS / MATCHZY_ONE_SERVER force one.
-  const oneSlot = env.MATCHZY_SMOKE_TWO_PLAYERS === 'yes' || env.MATCHZY_ONE_SERVER === 'yes' || !env.DATHOST_SERVER_2_ID;
-  const s2 = oneSlot ? undefined : env.DATHOST_SERVER_2_ID;
+  const { DATHOST_EMAIL: email, DATHOST_PASSWORD: password } = env;
+  // The pool: GAME_SERVERS, or DATHOST_SERVER_1_ID / _2_ID. MATCHZY_SMOKE_TWO_PLAYERS / MATCHZY_ONE_SERVER keep only the first.
+  const forceOne = env.MATCHZY_SMOKE_TWO_PLAYERS === 'yes' || env.MATCHZY_ONE_SERVER === 'yes';
+  const pool = parseServers(env).slice(0, forceOne ? 1 : undefined);
+  const oneSlot = pool.length === 1;
   // A dedicated test server that is already running (left on, or booted by hand) is taken over unless this is "no".
   const adopt = env.MATCHZY_ADOPT_RUNNING !== 'no';
-  const needServers = oneSlot ? [s1] : [s1,s2];
   const checkSlot = v => {
-    const slot = slotNum(v);
-    if (oneSlot && slot !== 1) throw new Error('MatchZy smoke mode permits only server slot 1.');
-    return slot;
+    if (oneSlot && Number(v) !== 1) throw new Error('MatchZy with one server permits only server slot 1.');
+    return slotNum(v, pool.length);
   };
   if (typeof email !== 'string' || !email || email.includes(':') || typeof password !== 'string' || !password ||
-      !needServers.every(s => typeof s === 'string' && safeId.test(s)) || (!oneSlot && s1 === s2)) {
-    throw new Error(oneSlot ? 'DatHost credentials and the dedicated server 1 ID are required.' : 'DatHost credentials and two distinct dedicated server IDs are required.');
+      !pool.length || !pool.every(s => safeId.test(s.id)) || new Set(pool.map(s => s.id)).size !== pool.length) {
+    throw new Error('DatHost credentials and distinct dedicated server IDs (GAME_SERVERS or DATHOST_SERVER_1_ID) are required.');
   }
   let publicOrigin;
   try {
@@ -115,8 +116,8 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   const auth = 'Basic ' + Buffer.from(email + ':' + password).toString('base64');
   const claims = new Map();
   const idToClaim = id => [...claims.values()].find(c => c.providerId === id);
-  const path = slot => '/game-servers/' + (slot === 1 ? s1 : s2);
-  const serverId = slot => slot === 1 ? s1 : s2;
+  const serverId = slot => pool[slot - 1].id;
+  const path = slot => '/game-servers/' + serverId(slot);
   const bootTimeout = 180_000;
 
   async function api(route, { method = 'GET', fields, json = true } = {}) {
@@ -229,7 +230,8 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   };
 
   return {
-    slotCount: oneSlot ? 1 : 2,
+    slotCount: pool.length,
+    servers: pool.map(({ region, slots }) => ({ region, slots })),
     // SPIN_BRACKET_ONE_SERVER=yes: a Spin Counter 1v1 bracket runs on one server through the SpinBracket plugin.
     bracketOnOneServer: env.SPIN_BRACKET_ONE_SERVER === 'yes',
     // What the site shows players, so a wrong map setting is visible before a match.

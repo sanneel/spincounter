@@ -20,9 +20,17 @@ export const FORMATS=Object.freeze({
 });
 export const KINDS=Object.freeze({
  spin:{label:'Spin Counter',formats:['1v1','2v2','1v1awp'],bracket:['1v1','1v1awp']},
- classic:{label:'მაგიდა',formats:['1v1','2v2','5v5','1v1awp'],bracket:[]},
+ classic:{label:'Table',formats:['1v1','2v2','5v5','1v1awp'],bracket:[]},
 });
-export const MULTIPLIERS=Object.freeze([1,1.5,2,3,5,10]);
+// Spin Counter wheel: [prize as a multiple of one entry, chances in 1000].
+// Four entries go into every spin game, so the average prize must stay below 4.
+// It is 3.5 entries: 87.5% paid back, 12.5% kept by the house.
+export const SPIN_PRIZES=Object.freeze([[3,800],[4,150],[6,30],[10,12],[20,6],[40,2]].map(Object.freeze));
+const SPIN_CHANCES=SPIN_PRIZES.reduce((sum,[,chance])=>sum+chance,0);
+// Weighted pick: the index of the prize whose slice of the chances holds the roll.
+export function spinIndex(roll=randomInt(SPIN_CHANCES)){
+ return SPIN_PRIZES.findIndex(([,chance])=>(roll-=chance)<0);
+}
 export const STAKE_MIN=1, STAKE_MAX=1000, START_BALANCE=1000;
 const OFFICIAL_MAP=/^(?:de|cs|aim|awp|fy|ar|dz|gd)_[a-z0-9_]{1,24}$/, WORKSHOP_ID=/^\d{6,20}$/;
 // Map list from maps.json: [{name, map, formats}]. map is an official map name or a workshop ID.
@@ -48,18 +56,40 @@ const fail=(code,message)=>Object.assign(new Error(message),{code});
 
 // Tell the players why the server did not start. Provider messages hold no secrets (HTTP status, state checks only).
 export function startFailure(e){
- const msg=String(e?.message||''),code=e?.httpStatus,tail=' შენატანები დაბრუნდა.';
- if(code===401||code===403)return 'DatHost-მა email ან პაროლი არ მიიღო (HTTP '+code+'). შეამოწმე DATHOST_EMAIL და DATHOST_PASSWORD Render-ზე.'+tail;
- if(code===404)return 'DatHost-ზე სერვერი ამ ID-ით ვერ მოიძებნა (HTTP 404). შეამოწმე DATHOST_SERVER_1_ID.'+tail;
- if(/must be stopped|unmanaged/.test(msg))return 'DatHost სერვერი უკვე ჩართულია სხვა რამისთვის. გააჩერე ის DatHost-ის პანელში და სცადე თავიდან.'+tail;
- if(e?.uncertain)return 'არ ვიცით, ჩაირთო თუ არა DatHost სერვერი. შეამოწმე პანელში და საჭიროებისას გააჩერე.'+tail;
- if(code)return 'DatHost-მა მოთხოვნა უარყო (HTTP '+code+').'+tail;
- return 'სერვერი ვერ ჩაირთო: '+msg.slice(0,140)+tail;
+ const msg=String(e?.message||''),code=e?.httpStatus,tail=' Entries were refunded.';
+ if(code===401||code===403)return 'DatHost rejected the email or password (HTTP '+code+'). Check DATHOST_EMAIL and DATHOST_PASSWORD on Render.'+tail;
+ if(code===404)return 'DatHost has no server with this ID (HTTP 404). Check GAME_SERVERS / DATHOST_SERVER_1_ID.'+tail;
+ if(/must be stopped|unmanaged/.test(msg))return 'The DatHost server is already running for something else. Stop it in the DatHost panel and try again.'+tail;
+ if(e?.uncertain)return 'We do not know whether the DatHost server started. Check the panel and stop it if needed.'+tail;
+ if(code)return 'DatHost rejected the request (HTTP '+code+').'+tail;
+ return 'The server could not start: '+msg.slice(0,140)+tail;
 }
 
-export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,balances,profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now()}){
+// Money in memory, for a lobby without a database. store.mjs has the same three moves on disk.
+export function memoryLedger(balances){
+ const held=new Map();
+ const balance=id=>balances.get(id)??START_BALANCE;
+ const add=(id,n)=>balances.set(id,balance(id)+n);
+ return {balance,
+  hold(id,table,amount){add(id,-amount);held.set(table+' '+id,amount);},
+  release(id,table){const key=table+' '+id;if(held.has(key)){add(id,held.get(key));held.delete(key);}},
+  settle(table,payouts){for(const key of held.keys())if(key.startsWith(table+' '))held.delete(key);for(const [id,n] of payouts)add(id,n);},
+ };
+}
+
+export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000}){
  const tables=new Map(), byUser=new Map();
- const slots=Array.from({length:slotCount},(_,i)=>({n:i+1,busy:null,warm:false,blocked:false,idleSince:now()}));
+ // The open-table list is the same for every viewer, so it is built once and
+ // reused until a table changes (or for a second, so names and levels catch up).
+ // When building it gets slow, changes are batched so it costs at most ~5% of the time.
+ let listCache=null, listDirty=false;
+ const changed=()=>{listDirty=true;};
+ // How many tables of one game and format a viewer is sent.
+ const LIST_PER_FORMAT=10, QUICK_STAKES=new Set([5,10,25,50,100]);
+ // One slot per game server. region null = unnamed; players null = no known player limit.
+ const pool=provider.servers?.length?provider.servers:Array.from({length:slotCount},()=>({}));
+ const slots=pool.map((s,i)=>({n:i+1,region:s.region??null,players:s.slots??Infinity,busy:null,warm:false,blocked:false,idleSince:now()}));
+ const regions=[...new Set(slots.map(s=>s.region).filter(Boolean))];
  let queueSeq=0;
  // One-server brackets: the SpinBracket plugin plays both semifinals and the final on one server, back to back.
  const oneServerBracket=Boolean(provider.bracketOnOneServer);
@@ -67,58 +97,100 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
  const seats=t=>t.teams.flat();
  const isFull=t=>t.teams.every(x=>x.length===t.size);
  const pot=t=>t.stake*t.size*2;
- const balance=id=>balances.get(id)??START_BALANCE;
- const pay=(id,n)=>balances.set(id,balance(id)+n);
  const live=m=>m.state==='starting'||m.state==='live';
+ // Player slots a game needs on the server: everyone at once for a one-server bracket, else one match.
+ const needs=t=>t.bracket?(oneServerBracket?4:2):t.size*2;
+ const fits=(slot,t)=>slot.players>=needs(t)&&(!t.region||slot.region===t.region);
+
+ // FACEIT level limits. levels null = anyone may sit.
+ function levelRange(min,max){
+  const read=v=>v===undefined||v===null||v===''?null:Number(v);
+  let lo=read(min),hi=read(max);
+  if(lo===null&&hi===null)return null;
+  lo??=1;hi??=10;
+  if(!Number.isInteger(lo)||!Number.isInteger(hi)||lo<1||hi>10||lo>hi)throw fail(400,'FACEIT level must be from 1 to 10');
+  if(lo===1&&hi===10)return {min:1,max:10};
+  return {min:lo,max:hi};
+ }
+ function checkLevel(levels,uid){
+  if(!levels)return;
+  if(!faceit)throw fail(409,'FACEIT is not set up on this site');
+  const f=faceit.peek(uid),range=levels.min===levels.max?String(levels.min):levels.min+'–'+levels.max;
+  if(!f)throw fail(503,'Could not check your FACEIT level. Try again.');
+  if(f.status!=='ok')throw fail(403,'This table needs FACEIT level '+range+'. No CS2 FACEIT profile is linked to your Steam account.');
+  if(f.level<levels.min||f.level>levels.max)throw fail(403,'This table is for FACEIT level '+range+'. Yours is '+f.level+'.');
+ }
 
  function check(kind,format,stake){
-  if(!KINDS[kind])throw fail(400,'უცნობი მაგიდის ტიპი');
-  if(!KINDS[kind].formats.includes(format))throw fail(400,'ეს ფორმატი ამ მაგიდისთვის არ არის');
-  if(!Number.isInteger(stake)||stake<STAKE_MIN||stake>STAKE_MAX)throw fail(400,`შენატანი უნდა იყოს ${STAKE_MIN}-დან ${STAKE_MAX}-მდე`);
+  if(!KINDS[kind])throw fail(400,'Unknown table type');
+  if(!KINDS[kind].formats.includes(format))throw fail(400,'This format is not available for this table');
+  if(!Number.isInteger(stake)||stake<STAKE_MIN||stake>STAKE_MAX)throw fail(400,`Entry must be between ${STAKE_MIN} and ${STAKE_MAX}`);
  }
  function sit(t,uid,team){
-  if(byUser.has(uid))throw fail(409,'უკვე სხვა მაგიდასთან ზიხარ');
-  if(balance(uid)<t.stake)throw fail(409,'სატესტო ბალანსი არ კმარა');
+  if(byUser.has(uid))throw fail(409,'You are already at another table');
+  checkLevel(t.levels,uid);
+  if(ledger.balance(uid)<t.stake)throw fail(409,'Not enough test balance');
   const free=[0,1].filter(i=>t.teams[i].length<t.size);
-  if(!free.length)throw fail(409,'მაგიდა სავსეა');
+  if(!free.length)throw fail(409,'The table is full');
   const side=free.includes(team)?team:free.sort((a,b)=>t.teams[a].length-t.teams[b].length)[0];
-  t.teams[side].push({id:uid,ready:false});
-  pay(uid,-t.stake);byUser.set(uid,t.id);
+  // money first: if it cannot be recorded, nobody is seated
+  ledger.hold(uid,t.id,t.stake);
+  t.teams[side].push({id:uid,ready:false});byUser.set(uid,t.id);
  }
  function chooseMap(format,name,custom){
   if(custom!==undefined&&custom!==null&&String(custom).trim()){
-   if(!allowCustomMap)throw fail(400,'საკუთარი workshop რუკა ამ სერვერზე გამორთულია');
-   const id=workshopId(custom);if(!id)throw fail(400,'workshop ლინკი ვერ წავიკითხე. ჩასვი ლინკი ან რუკის ნომერი.');
+   if(!allowCustomMap)throw fail(400,'Custom workshop maps are disabled on this server');
+   const id=workshopId(custom);if(!id)throw fail(400,'Could not read the workshop link. Paste a link or a map ID.');
    return {name:'Workshop '+id,map:id,custom:true};
   }
   const options=mapPool.filter(m=>m.formats.includes(format));
-  if(name){const m=options.find(x=>x.name===name);if(!m)throw fail(400,'ეს რუკა ამ ფორმატისთვის არ არის');return {name:m.name,map:m.map};}
+  if(name){const m=options.find(x=>x.name===name);if(!m)throw fail(400,'This map is not available for this format');return {name:m.name,map:m.map};}
   return options[0]?{name:options[0].name,map:options[0].map}:null;
  }
- function create(uid,{kind,format,stake,map,customMap}){
+ function create(uid,{kind,format,stake,map,customMap,minLevel,maxLevel,region}){
   stake=Number(stake);check(kind,format,stake);
+  const levels=levelRange(minLevel,maxLevel);
+  if(region&&!regions.includes(region))throw fail(400,'There is no server in that region');
+  // One region in the pool: every table is there, nothing to choose.
+  const where=region||(regions.length===1?regions[0]:null);
   const chosen=chooseMap(format,map,customMap);
-  if(byUser.has(uid))throw fail(409,'უკვე სხვა მაგიდასთან ზიხარ');
-  if([...tables.values()].filter(t=>t.phase==='open').length>=40)throw fail(429,'ძალიან ბევრი ღია მაგიდაა');
+  if(byUser.has(uid))throw fail(409,'You are already at another table');
+  let openCount=0;for(const x of tables.values())if(x.phase==='open')openCount++;
+  if(openCount>=maxOpen)throw fail(429,'Too many open tables');
   const size=groupSize(kind,format);
-  const t={id:random(),kind,format,size,bracket:isBracket(kind,format),stake,map:chosen,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
-   wheel:kind==='spin'?MULTIPLIERS.map(m=>Math.round(stake*size*2*m)):null,prizeIndex:null,prize:null,
+  const t={id:random(),kind,format,size,bracket:isBracket(kind,format),stake,map:chosen,levels,region:where,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
+   wheel:kind==='spin'?SPIN_PRIZES.map(([times])=>stake*times):null,prizeIndex:null,prize:null,
    matches:[],error:null,result:null,finishedAt:0};
-  sit(t,uid,0);tables.set(t.id,t);warmUp();return t;
+  if(!slots.some(s=>fits(s,t)))throw fail(409,'No server '+(t.region?'in this region ':'')+'is big enough for '+FORMATS[format].label);
+  sit(t,uid,0);tables.set(t.id,t);changed();warmUp(t);return t;
  }
  function join(uid,tableId,team){
   const t=tables.get(tableId);
-  if(!t)throw fail(404,'მაგიდა აღარ არსებობს');
-  if(t.phase!=='open')throw fail(409,'მატჩი ამ მაგიდასთან უკვე დაიწყო');
-  sit(t,uid,team);warmUp();return t;
+  if(!t)throw fail(404,'That table no longer exists');
+  if(t.phase!=='open')throw fail(409,'The match at this table has already started');
+  sit(t,uid,team);changed();warmUp(t);return t;
+ }
+ // Quick play: take a seat at the fullest matching table, or open one. Decided
+ // here, so two players cannot be sent after the same last seat.
+ function play(uid,{kind,format,stake,region}){
+  stake=Number(stake);check(kind,format,stake);
+  if(byUser.has(uid))throw fail(409,'You are already at another table');
+  const allowed=x=>{try{checkLevel(x.levels,uid);return true;}catch{return false;}};
+  let best=null;
+  for(const x of tables.values()){
+   if(x.phase!=='open'||x.kind!==kind||x.format!==format||x.stake!==stake||isFull(x)||(region&&x.region!==region))continue;
+   if((!best||seats(x).length>seats(best).length)&&allowed(x))best=x;
+  }
+  return best?join(uid,best.id):create(uid,{kind,format,stake,region});
  }
  function leave(uid){
   const t=tables.get(byUser.get(uid));
-  if(!t)throw fail(409,'მაგიდასთან არ ზიხარ');
-  if(t.phase!=='open')throw fail(409,'მატჩი უკვე დაიწყო');
-  t.teams=t.teams.map(x=>x.filter(s=>s.id!==uid));byUser.delete(uid);pay(uid,t.stake);
+  if(!t)throw fail(409,'You are not at a table');
+  if(t.phase!=='open')throw fail(409,'The match has already started');
+  t.teams=t.teams.map(x=>x.filter(s=>s.id!==uid));byUser.delete(uid);ledger.release(uid,t.id);
   for(const s of seats(t))s.ready=false;
   if(!seats(t).length)tables.delete(t.id);
+  changed();
  }
  function addMatch(t,label,teams){
   const m={id:random(),token:random(),label,teams,state:'queued',queuedAt:++queueSeq,slot:null,providerId:null,address:null,
@@ -127,36 +199,36 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
  }
  function ready(uid){
   const t=tables.get(byUser.get(uid));
-  if(!t||t.phase!=='open')throw fail(409,'ჯერ მაგიდას შეუერთდი');
-  seats(t).find(s=>s.id===uid).ready=true;
+  if(!t||t.phase!=='open')throw fail(409,'Join a table first');
+  seats(t).find(s=>s.id===uid).ready=true;changed();
   if(isFull(t)&&seats(t).every(s=>s.ready)){
    t.phase='waiting';
-   if(t.wheel){t.prizeIndex=randomInt(t.wheel.length);t.prize=t.wheel[t.prizeIndex];}else t.prize=pot(t);
+   if(t.wheel){t.prizeIndex=spinIndex();t.prize=t.wheel[t.prizeIndex];}else t.prize=pot(t);
    const ids=t.teams.map(x=>x.map(s=>s.id));
    if(t.bracket){
-    addMatch(t,'ნახევარფინალი A',[[ids[0][0]],[ids[0][1]]]);
-    addMatch(t,'ნახევარფინალი B',[[ids[1][0]],[ids[1][1]]]);
+    addMatch(t,'Semifinal A',[[ids[0][0]],[ids[0][1]]]);
+    addMatch(t,'Semifinal B',[[ids[1][0]],[ids[1][1]]]);
     if(oneServerBracket){
      t.run={id:random(),token:random(),state:'queued',queuedAt:++queueSeq,slot:null,providerId:null,address:null,launchedAt:0,uncertain:false,work:null,
       players:[ids[0][0],ids[0][1],ids[1][0],ids[1][1]]};
      for(const m of t.matches)m.state='waiting';
     }
-   }else addMatch(t,'მატჩი',ids);
+   }else addMatch(t,'Match',ids);
    schedule();
   }
  }
  // Players leave a finished table by going back to the list; the table goes away with its last viewer.
  function dismiss(uid){
   const t=tables.get(byUser.get(uid));
-  if(!t||!['complete','error'].includes(t.phase))throw fail(409,'მატჩი ჯერ არ დასრულებულა');
+  if(!t||!['complete','error'].includes(t.phase))throw fail(409,'The match has not finished yet');
   byUser.delete(uid);
   if(!seats(t).some(s=>byUser.get(s.id)===t.id))tables.delete(t.id);
  }
  function cancel(uid){
   const t=tables.get(byUser.get(uid));
-  if(!t||!ACTIVE.includes(t.phase))throw fail(409,'გასაუქმებელი მატჩი არ არის');
-  if(uid!==t.creator&&uid!==admin())throw fail(403,'მატჩის გაუქმება შეუძლია მაგიდის შემქმნელს');
-  abort(t,'მატჩი გაუქმდა. შენატანები დაბრუნდა.');
+  if(!t||!ACTIVE.includes(t.phase))throw fail(409,'There is no match to cancel');
+  if(uid!==t.creator&&uid!==admin())throw fail(403,'Only the table creator can cancel the match');
+  abort(t,'Match canceled. Entries were refunded.');
  }
 
  // Oldest queued match first, across all tables.
@@ -168,8 +240,9 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
   }
   queued.sort((a,b)=>a[1].queuedAt-b[1].queuedAt);
   for(const [t,m] of queued){
-   const slot=slots.find(s=>!s.busy&&!s.blocked);
-   if(!slot)return;
+   // Smallest server that fits, so big ones stay free for 5v5; among equals, one already running.
+   const slot=slots.filter(s=>!s.busy&&!s.blocked&&fits(s,t)).sort((a,b)=>(a.players===b.players?0:a.players-b.players)||Number(b.warm)-Number(a.warm)||a.n-b.n)[0];
+   if(!slot)continue;
    if(m===t.run)launchRun(t,m,slot);else launch(t,m,slot);
   }
  }
@@ -196,7 +269,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
  // Reports from the SpinBracket plugin: a match started or ended; the site keeps the bracket and pays out.
  function bracketEvent(t,ev){
   if(!t.run||t.phase!=='playing'||!ev)return;
-  if(ev.type==='error'){abort(t,'სერვერზე ტურნირი შეწყდა. შენატანები დაბრუნდა.');return;}
+  if(ev.type==='error'){abort(t,'The tournament stopped on the server. Entries were refunded.');return;}
   const m=t.matches[STAGE_INDEX[ev.match]];
   if(!m)return;
   if(ev.type==='match_start'){m.state='live';m.launchedAt=now();return;}
@@ -215,7 +288,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
  function abort(t,why){
   if(!ACTIVE.includes(t.phase))return;
   t.phase='error';t.error=why;t.finishedAt=now();
-  for(const s of seats(t))pay(s.id,t.stake);
+  ledger.settle(t.id,seats(t).map(s=>[s.id,t.stake]));
   for(const m of t.matches){const was=m.state;m.state='done';if(!t.run&&(was==='starting'||was==='live')){m.failed=true;release(m);}}
   if(t.run){t.run.failed=true;releaseRun(t);}
  }
@@ -223,14 +296,14 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
   if(!live(m)||t.phase!=='playing'||![0,1].includes(team))return false;
   m.state='done';m.winnerTeam=team;m.score=typeof score==='string'&&/^\d{1,3}\s*:\s*\d{1,3}$/.test(score)?score:null;
   release(m);
-  const final=t.matches.find(x=>x.label==='ფინალი');
+  const final=t.matches.find(x=>x.label==='Final');
   if(t.bracket&&!final){
-   if(t.matches.every(x=>x.state==='done')){const f=addMatch(t,'ფინალი',t.matches.map(x=>x.teams[x.winnerTeam]));if(t.run)f.state='waiting';}
+   if(t.matches.every(x=>x.state==='done')){const f=addMatch(t,'Final',t.matches.map(x=>x.teams[x.winnerTeam]));if(t.run)f.state='waiting';}
    schedule();return true;
   }
   // last match decided: pay the prize
   const winners=m.teams[team],each=Math.floor(t.prize/winners.length);
-  for(const id of winners)pay(id,each);
+  ledger.settle(t.id,winners.map(id=>[id,each]));
   t.phase='complete';t.finishedAt=now();t.result={winners,each,score:m.score};
   return true;
  }
@@ -242,7 +315,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
   Promise.resolve(m.work).catch(()=>{}).then(async()=>{
    if(slot.busy!==m.id)return;
    if(m.uncertain){slot.blocked=true;log.error('[match] slot',slot.n,'blocked: boot outcome unknown, check the DatHost panel');}
-   else if(m.failed||!(prewarm&&demand()))await stopSlot(slot);
+   else if(m.failed||!(prewarm&&demand(slot)))await stopSlot(slot);
    slot.busy=null;slot.idleSince=now();
    schedule();
   });
@@ -251,11 +324,15 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
   if(!provider.stop)return;
   return Promise.resolve().then(()=>provider.stop({slot:slot.n})).then(()=>{slot.warm=false;},e=>{slot.blocked=true;log.error('[match] stop failed on slot',slot.n+':',String(e?.message||e).slice(0,200));});
  }
- const demand=()=>[...tables.values()].some(t=>t.phase==='open'||t.run?.state==='queued'||t.matches.some(m=>m.state==='queued'));
+ // Is there a table this server could still serve?
+ const demand=slot=>[...tables.values()].some(t=>fits(slot,t)&&(t.phase==='open'||t.run?.state==='queued'||t.matches.some(m=>m.state==='queued')));
  // Boot an idle server as soon as someone opens or joins a table: the ~2 minute CS2 boot then overlaps with players getting ready.
- function warmUp(){
+ // One warm server per need: nothing is booted if a free one that fits is already up or coming up.
+ function warmUp(t){
   if(!prewarm||typeof provider.warm!=='function')return;
-  const slot=slots.find(s=>!s.busy&&!s.blocked&&!s.warm&&!s.warming);if(!slot)return;
+  const free=slots.filter(s=>!s.busy&&!s.blocked&&fits(s,t));
+  if(free.some(s=>s.warm||s.warming))return;
+  const slot=free.sort((a,b)=>(a.players===b.players?0:a.players-b.players)||a.n-b.n)[0];if(!slot)return;
   slot.warming=true;
   Promise.resolve().then(()=>provider.warm({slot:slot.n})).then(()=>{slot.warm=true;slot.idleSince=now();},e=>log.error('[match] warm-up failed on slot',slot.n+':',String(e?.message||e).slice(0,200))).finally(()=>{slot.warming=false;});
  }
@@ -265,8 +342,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
   const d=await provider.poll({slot:m.slot,providerId:m.providerId});
   if(!live(m)||t.phase!=='playing')return;
   if(d.ready&&d.address){m.state='live';m.address=d.address;}
-  if(d.status==='review'){log.error('[match] needs review: server not ready in time or result did not match');abort(t,m.state==='live'?'MatchZy-ს შედეგი არ დაემთხვა მაგიდას. შენატანები დაბრუნდა.':'სერვერი დროზე არ გამზადდა ან MatchZy-მ მატჩი ვერ ჩატვირთა. შენატანები დაბრუნდა.');return;}
-  if(d.status==='canceled'){abort(t,'მატჩი გაუქმდა გამარჯვებულის გარეშე. შენატანები დაბრუნდა.');return;}
+  if(d.status==='review'){log.error('[match] needs review: server not ready in time or result did not match');abort(t,m.state==='live'?'The MatchZy result did not match the table. Entries were refunded.':'The server was not ready in time or MatchZy could not load the match. Entries were refunded.');return;}
+  if(d.status==='canceled'){abort(t,'Match canceled without a winner. Entries were refunded.');return;}
   if(d.status==='finished'&&[0,1].includes(d.winnerTeam))finishMatch(t,m,d.winnerTeam,Array.isArray(d.scores)?d.scores.join(' : '):null);
  }
  async function keepRun(t){
@@ -275,16 +352,16 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
   const d=await provider.poll({slot:r.slot,providerId:r.providerId});
   if(t.run!==r||t.phase!=='playing')return;
   if(d.ready&&d.address){r.state='live';r.address=d.address;}
-  if(d.status==='review'){log.error('[bracket] needs review: server not ready in time or the plugin reported an error');abort(t,'სერვერი დროზე არ გამზადდა ან ტურნირის პლაგინმა ვერ ჩატვირთა. შენატანები დაბრუნდა.');}
+  if(d.status==='review'){log.error('[bracket] needs review: server not ready in time or the plugin reported an error');abort(t,'The server was not ready in time or the tournament plugin could not load. Entries were refunded.');}
  }
  async function tick(){
   const at=now();
   for(const t of tables.values()){
-   if(t.matches.some(m=>live(m)&&at-m.launchedAt>timeoutMin*60e3))abort(t,'მატჩმა დროის ლიმიტს გადააჭარბა. შენატანები დაბრუნდა.');
-   if(t.run&&(t.run.state==='starting'||t.run.state==='live')&&at-t.run.launchedAt>timeoutMin*3*60e3)abort(t,'ტურნირმა დროის ლიმიტს გადააჭარბა. შენატანები დაბრუნდა.');
+   if(t.matches.some(m=>live(m)&&at-m.launchedAt>timeoutMin*60e3))abort(t,'The match exceeded the time limit. Entries were refunded.');
+   if(t.run&&(t.run.state==='starting'||t.run.state==='live')&&at-t.run.launchedAt>timeoutMin*3*60e3)abort(t,'The tournament exceeded the time limit. Entries were refunded.');
    if(['complete','error'].includes(t.phase)&&at-t.finishedAt>30*60e3){for(const s of seats(t))if(byUser.get(s.id)===t.id)byUser.delete(s.id);tables.delete(t.id);}
   }
-  for(const slot of slots)if(slot.warm&&!slot.busy&&!demand()&&at-slot.idleSince>idleStopMin*60e3){slot.idleSince=at;stopSlot(slot);}
+  for(const slot of slots)if(slot.warm&&!slot.busy&&!demand(slot)&&at-slot.idleSince>idleStopMin*60e3){slot.idleSince=at;stopSlot(slot);}
   const jobs=[];for(const t of tables.values()){if(t.run){jobs.push(keepRun(t));continue;}for(const m of t.matches)jobs.push(keep(t,m));}
   for(const r of await Promise.allSettled(jobs))if(r.status==='rejected')log.error('[match] poll failed:',String(r.reason?.message||r.reason).slice(0,200));
  }
@@ -298,29 +375,50 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
  function mockResult(uid,team){
   const t=tables.get(byUser.get(uid));
   const m=t?.matches.find(x=>x.state==='live'&&x.teams.flat().includes(uid));
-  if(!m||!finishMatch(t,m,team,team===0?'3 : 1':'1 : 3'))throw fail(409,'ეს შედეგი ვერ ჩაითვლება');
+  if(!m||!finishMatch(t,m,team,team===0?'3 : 1':'1 : 3'))throw fail(409,'That result cannot be counted');
  }
 
- const seatView=(s,viewer)=>({label:name(s.id)||'მოთამაშე',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
+ const levelOf=id=>{const f=faceit?.peek(id);return f?.status==='ok'?f.level:null;};
+ const seatView=(s,viewer)=>({level:levelOf(s.id),label:name(s.id)||'Player',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
  function summary(t,viewer){
   const taken=seats(t).length;
-  return {id:t.id,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),map:t.map?.name||null,
+  return {id:t.id,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),map:t.map?.name||null,levels:t.levels,region:t.region,
    wheel:t.wheel,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
    teams:viewer?t.teams.map(x=>x.map(s=>seatView(s,viewer))):null};
  }
  function matchView(t,m,viewer,queue){
   const mine=m.teams.flat().includes(viewer);
   return {label:m.label,state:m.state,mine,
-   teams:m.teams.map(side=>side.map(id=>({label:name(id)||'მოთამაშე',me:id===viewer}))),
+   teams:m.teams.map(side=>side.map(id=>({label:name(id)||'Player',me:id===viewer}))),
    winnerTeam:m.winnerTeam,score:m.score,
    queuePos:m.state==='queued'?queue.indexOf(m)+1:null,
    address:mine&&m.state==='live'?(t.run?t.run.address:m.address):null};
  }
+ // Every open table counts in the totals; only the ones closest to starting are sent.
+ function openList(){
+  const started=performance.now(),age=listCache?started-listCache.at:0;
+  if(listCache&&age<1000&&!(listDirty&&age>=(listCache.cost<2?0:listCache.cost*20)))return listCache;
+  listDirty=false;
+  const open=[...tables.values()].filter(x=>x.phase==='open').sort((a,b)=>b.createdAt-a.createdAt);
+  const free=x=>x.size*2-seats(x).length||99;
+  const shown=new Set(),perFormat=new Map(),quick={};let waiting=0;
+  for(const x of [...open].sort((a,b)=>free(a)-free(b))){
+   waiting+=seats(x).length;
+   const key=x.kind+'|'+x.format,count=perFormat.get(key)||0;
+   if(count<LIST_PER_FORMAT){shown.add(x);perFormat.set(key,count+1);}
+   if(!x.levels&&!isFull(x)&&QUICK_STAKES.has(x.stake))quick[key+'|'+x.stake]??={taken:seats(x).length,total:x.size*2};
+  }
+  return listCache={at:started,cost:performance.now()-started,shown:open.filter(x=>shown.has(x)),anon:null,member:null,stats:{tables:open.length,waiting,quick}};
+ }
  function view(viewer){
   const mine=tables.get(byUser.get(viewer));
-  const queue=[];for(const t of tables.values())if(ACTIVE.includes(t.phase))for(const m of t.matches)if(m.state==='queued')queue.push(m);
-  for(const t of tables.values())if(t.run?.state==='queued')queue.push(t.run);
-  queue.sort((a,b)=>a.queuedAt-b.queuedAt);
+  // Queue positions only matter to a viewer whose match is waiting or running.
+  const queue=[];
+  if(mine&&ACTIVE.includes(mine.phase)){
+   for(const t of tables.values())if(ACTIVE.includes(t.phase))for(const m of t.matches)if(m.state==='queued')queue.push(m);
+   for(const t of tables.values())if(t.run?.state==='queued')queue.push(t.run);
+   queue.sort((a,b)=>a.queuedAt-b.queuedAt);
+  }
   let table=null;
   if(mine){
    const matches=mine.matches.map(m=>matchView(mine,m,viewer,queue));
@@ -331,13 +429,19 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,b
     server:mine.run?{state:mine.run.state,queuePos:mine.run.state==='queued'?queue.indexOf(mine.run)+1:null,address:mine.run.state==='live'&&mine.teams.flat().some(s=>s.id===viewer)?mine.run.address:null}:null,
     out:mine.bracket&&mine.matches.some(m=>m.state==='done'&&m.winnerTeam!==null&&m.teams.flat().includes(viewer)&&!m.teams[m.winnerTeam].includes(viewer)),
     result:mine.result?{won:mine.result.winners.includes(viewer),each:mine.result.each,score:mine.result.score,
-     winners:mine.result.winners.map(id=>name(id)||'მოთამაშე')}:null};
+     winners:mine.result.winners.map(id=>name(id)||'Player')}:null};
   }
+  const cache=openList(),audience=viewer?'member':'anon';
+  // ' ' stands for "some signed-in player who sits nowhere".
+  let list=cache[audience]??=cache.shown.map(x=>summary(x,viewer?' ':null));
+  if(mine?.phase==='open')list=list.map(x=>x.id===mine.id?summary(mine,viewer):x);
   return {
-   tables:[...tables.values()].filter(t=>t.phase==='open').sort((a,b)=>b.createdAt-a.createdAt).map(t=>summary(t,viewer)),
+   tables:list,
+   lobby:cache.stats,
    table,
+   regions,
    servers:{total:slots.length,busy:slots.filter(s=>s.busy).length,warm:slots.filter(s=>s.warm&&!s.busy).length},
   };
  }
- return {create,join,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
+ return {create,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
 }

@@ -1,0 +1,64 @@
+// Money and sign-ins across a restart, on a real database file.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {build} from './server.mjs';
+import {openStore} from './store.mjs';
+
+const IDS=['76561198000000101','76561198000000102','76561198000000103','76561198000000104'];
+const quiet={log(){}};
+// Windows cannot delete an open database, so closers run before the folder goes.
+function tmp(t){
+ const dir=mkdtempSync(join(tmpdir(),'spin-store-')),closers=[];
+ t.after(async()=>{for(const close of closers)await close();rmSync(dir,{recursive:true,force:true});});
+ return {path:join(dir,'test.db'),closeLater:close=>closers.push(close)};
+}
+async function start(path){
+ const app=build({LOCAL_TEST_LOGIN:'yes',DATABASE_PATH:path});
+ await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+app.server.address().port;
+ const post=(p,cookie,payload)=>fetch(base+p,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',cookie:cookie??'','Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
+ const state=async cookie=>(await fetch(base+'/api/state',{headers:{cookie}})).json();
+ const login=async id=>(await post('/api/test-login',null,{id})).headers.getSetCookie()[0].split(';')[0];
+ const stop=async()=>{app.server.closeAllConnections();await new Promise(r=>app.server.close(r));app.store.close();};
+ return {post,state,login,stop};
+}
+const tick=()=>new Promise(r=>setTimeout(r,60));
+
+test('a restart keeps balances and sign-ins, and returns stakes held by tables that ended with it',async t=>{
+ const {path,closeLater}=tmp(t);
+ let site=await start(path);
+ const [a,b,c,d]=await Promise.all(IDS.map(site.login));
+ // a and b finish a match; c waits at an open table; d stays out
+ await site.post('/api/play',a,{kind:'classic',format:'1v1',stake:100});
+ await site.post('/api/play',b,{kind:'classic',format:'1v1',stake:100});
+ await site.post('/api/ready',a);await site.post('/api/ready',b);await tick();
+ assert.equal((await site.post('/api/mock-result',a,{team:0})).status,200);
+ const before=[(await site.state(a)).me.balance,(await site.state(b)).me.balance];
+ assert.equal(before[0]+before[1],2000);
+ await site.post('/api/play',c,{kind:'classic',format:'1v1',stake:50});
+ assert.equal((await site.state(c)).me.balance,950);
+ await site.post('/api/logout',d);
+ await site.stop();
+
+ site=await start(path);closeLater(site.stop);
+ assert.equal((await site.state(a)).me.balance,before[0]);
+ assert.equal((await site.state(b)).me.balance,before[1]);
+ const back=await site.state(c);
+ assert.equal(back.me.balance,1000,'the held stake came back');
+ assert.equal(back.table,null);
+ assert.ok(back.me.name,'the name is kept too');
+ assert.equal((await site.state(d)).me,null,'a signed-out session stays signed out');
+});
+
+test('a refund on start happens once, and a balance cannot go below zero',t=>{
+ const {path,closeLater}=tmp(t);
+ let store=openStore(path,{log:quiet});
+ store.ledger.hold('p','table',400);store.close();
+ store=openStore(path,{log:quiet});assert.equal(store.ledger.balance('p'),1000);store.close();
+ store=openStore(path,{log:quiet});closeLater(()=>store.close());
+ assert.equal(store.ledger.balance('p'),1000);
+ assert.throws(()=>store.ledger.hold('p','other',1001));
+ assert.equal(store.ledger.balance('p'),1000,'nothing half-done');
+});

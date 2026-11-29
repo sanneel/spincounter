@@ -13,3 +13,7 @@ services:
         value: "22"
       - key: PROVIDER_MODE
         value: mock
+      # Balances and sign-ins are kept in a SQLite file. The free plan has no
+      # lasting disk, so they are lost on every restart there. To keep them, move
+      # to a paid plan, add a disk mounted at /var/data and set:
+      #   DATABASE_PATH=/var/data/spincounter.db

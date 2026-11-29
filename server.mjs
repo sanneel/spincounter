@@ -1,28 +1,38 @@
 import {createServer} from 'node:http';
-import {randomBytes,randomInt,timingSafeEqual} from 'node:crypto';
+import {createHash,randomBytes,randomInt,timingSafeEqual} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
 import {readFile} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE} from './tables.mjs';
+import {SPIN_PRIZES,makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX} from './tables.mjs';
 import {makeMatchZyProvider} from './matchzy-provider.mjs';
+import {makeFaceit,fixtureFaceit} from './faceit.mjs';
+import {parseServers,REGION_NAMES} from './servers.mjs';
+import {openStore} from './store.mjs';
 
 const STEAM='https://steamcommunity.com/openid/login';
 const NS='http://specs.openid.net/auth/2.0';
 const ID=/^\d{17}$/;
 const isSteamID=id=>typeof id==='string'&&ID.test(id)&&BigInt(id)>=76561197960265729n&&BigInt(id)<=76561202255233023n;
 const random=()=>randomBytes(24).toString('base64url');
+// The database keeps a hash of each session token, never the token itself.
+const hashed=token=>createHash('sha256').update(String(token)).digest('base64url');
+// Ceilings that keep memory bounded. Past one, the oldest entry is dropped.
+const MAX_SESSIONS=200000, MAX_AUTH_FLOWS=20000, MAX_NONCES=100000;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length===y.length&&timingSafeEqual(x,y)};
-const assets={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/awp.png':['awp.png','image/png'],...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
+const assets={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
 
 // Network-free stand-in for local tests: the server is "ready" at once, results come from /api/mock-result.
-function mockProvider(){
- const live=new Map();
- return {slotCount:2,
+// GAME_SERVERS shapes the fake pool too; without it there are two servers that take any format.
+function mockProvider(env){
+ const live=new Map(), address=slot=>'192.0.2.'+(10+slot)+':27015';
+ const pool=env.GAME_SERVERS?parseServers(env).map(({region,slots})=>({region,slots})):[{},{}];
+ return {slotCount:pool.length,servers:pool,
   async warm(){return {warm:true}},
-  async start({slot,matchId}){const providerId=String(100000000000+live.size+Math.floor(Math.random()*1e9));live.set(slot,providerId);return {providerId,address:(slot===1?'192.0.2.11':'192.0.2.12')+':27015',ready:true}},
-  async poll({slot,providerId}){if(live.get(slot)!==providerId)throw new Error('unknown mock match');return {ready:true,address:(slot===1?'192.0.2.11':'192.0.2.12')+':27015',status:'ready'}},
+  async start({slot,matchId}){const providerId=String(100000000000+live.size+Math.floor(Math.random()*1e9));live.set(slot,providerId);return {providerId,address:address(slot),ready:true}},
+  async poll({slot,providerId}){if(live.get(slot)!==providerId)throw new Error('unknown mock match');return {ready:true,address:address(slot),status:'ready'}},
   async stop({slot}){return {stopped:live.delete(slot)}},
  };
 }
@@ -45,20 +55,31 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  if(!['mock','matchzy'].includes(mode))throw new Error('Unknown PROVIDER_MODE (use mock or matchzy)');
  const matchTimeoutMin=Number(env.MATCH_TIMEOUT_MINUTES||60);
  if(!Number.isFinite(matchTimeoutMin)||matchTimeoutMin<10||matchTimeoutMin>240)throw new Error('MATCH_TIMEOUT_MINUTES must be 10-240');
- const provider=givenProvider||(mode==='matchzy'?makeMatchZyProvider({env,origin,fetcher}):mockProvider());
- const sessions=new Map(), balances=new Map(), profiles=new Map(), authFlows=new Map(), nonces=new Map();
+ const provider=givenProvider||(mode==='matchzy'?makeMatchZyProvider({env,origin,fetcher}):mockProvider(env));
+ // FACEIT levels: with FACEIT_API_KEY, or fixed ones for the local test logins; otherwise off.
+ const faceit=env.FACEIT_API_KEY?makeFaceit({key:env.FACEIT_API_KEY,fetcher}):local&&mode==='mock'?fixtureFaceit():null;
+ // Without DATABASE_PATH (tests) everything lives in memory and ends with the process.
+ const store=openStore(env.DATABASE_PATH||':memory:'),ledger=store.ledger;
+ const sessions=new Map(store.sessions().map(x=>[x.token,{id:x.user,expires:x.expires}]));
+ const profiles=new Map(store.profiles().map(x=>[x.user,{name:x.name,avatar:x.avatar}]));
+ const authFlows=new Map(), nonces=new Map();
+ const setProfile=(id,profile)=>{profiles.set(id,profile);store.saveProfile(id,profile);};
+ admin??=store.meta('admin');
  const mapPool=parseMapPool(JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8')));
  const allowCustomMap=env.MAPS_ALLOW_CUSTOM!=='no';
- const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,balances,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
-  prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
+ const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,faceit,ledger,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
+  maxOpen:Number(env.MAX_OPEN_TABLES||5000),prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
- function capMap(map,max){for(const [k,v] of map){if(v.expires<Date.now())map.delete(k)}while(map.size>=max)map.delete(map.keys().next().value)}
- function session(req){const x=sessions.get(cookie(req,'sc_session'));return x?.expires>=Date.now()?x.id:null}
- function login(req,res,id){capMap(sessions,300);sessions.delete(cookie(req,'sc_session'));let token=random();sessions.set(token,{id,expires:Date.now()+8*3600e3});if(!balances.has(id))balances.set(id,START_BALANCE);if(!admin)admin=id;res.setHeader('Set-Cookie',[setCookie('sc_session',token,8*3600),setCookie('sc_openid','',0)])}
+ // Entries of one map share a lifetime, so the oldest are first: stop at the first one to keep.
+ function capMap(map,max){for(const [k,v] of map){if(v.expires>=Date.now()&&map.size<max)break;map.delete(k)}}
+ const sessionKey=req=>hashed(cookie(req,'sc_session'));
+ function endSession(req){const key=sessionKey(req);sessions.delete(key);store.dropSession(key);}
+ function session(req){const x=sessions.get(sessionKey(req));return x?.expires>=Date.now()?x.id:null}
+ function login(req,res,id){capMap(sessions,MAX_SESSIONS);endSession(req);const token=random(),expires=Date.now()+8*3600e3;sessions.set(hashed(token),{id,expires});store.saveSession(hashed(token),id,expires);ledger.ensure(id);if(!admin){admin=id;store.setMeta('admin',id);}res.setHeader('Set-Cookie',[setCookie('sc_session',token,8*3600),setCookie('sc_openid','',0)])}
  function reply(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body))}
  function redirect(res,to){res.writeHead(303,{Location:to});res.end()}
- function enforce(req){if(req.headers.origin!==origin||req.headers['x-spin-action']!=='1')throw fail(403,'მოთხოვნა უარყოფილია')}
+ function enforce(req){if(req.headers.origin!==origin||req.headers['x-spin-action']!=='1')throw fail(403,'Request rejected')}
  const AVATAR=/^https:\/\/avatars\.(?:akamai\.|fastly\.|cloudflare\.)?steamstatic\.com\/[\w./-]+$/;
  async function loadProfile(id){
   try{
@@ -67,13 +88,25 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
    const xml=(await r.text()).slice(0,200000),pick=tag=>{const open='<'+tag+'><![CDATA[',a=xml.indexOf(open),b=a<0?-1:xml.indexOf(']]></'+tag+'>',a);return a<0||b<0?null:xml.slice(a+open.length,b)};
    const name=String(pick('steamID')||'').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,32);
    const avatar=pick('avatarMedium');
-   if(name)profiles.set(id,{name,avatar:AVATAR.test(avatar||'')?avatar:null});
+   if(name)setProfile(id,{name,avatar:AVATAR.test(avatar||'')?avatar:null});
   }catch{}
  }
+ const maps=Object.fromEntries(Object.keys(FORMATS).map(f=>[f,mapPool.filter(m=>m.formats.includes(f)).map(m=>({name:m.name,workshop:/^\d+$/.test(m.map)}))]));
+ // The page asks for this every few seconds: answer "nothing changed" when it can, compress when it cannot.
+ function sendState(req,res,id){
+  const text=JSON.stringify(snapshot(id)),tag='"'+createHash('sha1').update(text).digest('base64url')+'"';
+  res.setHeader('ETag',tag);res.setHeader('Vary','Accept-Encoding, Cookie');
+  if(req.headers['if-none-match']===tag){res.writeHead(304);return res.end()}
+  const headers={'Content-Type':'application/json; charset=utf-8'};
+  const gzip=text.length>1400&&/\bgzip\b/.test(req.headers['accept-encoding']||'');
+  if(gzip)headers['Content-Encoding']='gzip';
+  res.writeHead(200,headers);res.end(gzip?gzipSync(text,{level:1}):text);
+ }
  function snapshot(id){
-  return {mode,me:id?{id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:balances.get(id)??START_BALANCE,host:id===admin}:null,
-   canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,stake:{min:STAKE_MIN,max:STAKE_MAX},
-   maps:Object.fromEntries(Object.keys(FORMATS).map(f=>[f,mapPool.filter(m=>m.formats.includes(f)).map(m=>({name:m.name,workshop:/^\d+$/.test(m.map)}))])),allowCustomMap,...lobby.view(id)};
+  const f=id?faceit?.peek(id):null;
+  return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),host:id===admin}:null,
+   canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,spinPrizes:SPIN_PRIZES,stake:{min:STAKE_MIN,max:STAKE_MAX},
+   maps,allowCustomMap,...lobby.view(id)};
  }
  async function body(req){
   const chunks=[];let bytes=0;
@@ -86,11 +119,14 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.fastly.steamstatic.com https://avatars.cloudflare.steamstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
   try{
    const u=new URL(req.url,origin),p=u.pathname,method=req.method,params=u.searchParams,id=session(req);
-   if(method==='GET'&&assets[p]){const [file,type]=assets[p];if(type==='font/woff2'||type==='image/png')res.setHeader('Cache-Control','public, max-age=604800');res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+file,import.meta.url)))}
+   if(method==='GET'&&assets[p]){const [file,type]=assets[p];const data=await readFile(new URL('./public/'+file,import.meta.url)).catch(()=>null);
+    // a picture that has not been added yet must not be cached as missing
+    if(!data)return reply(res,404,{error:'not found'});
+    if(!/^text\//.test(type))res.setHeader('Cache-Control','public, max-age=604800');res.writeHead(200,{'Content-Type':type});return res.end(data)}
    if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
-   if(method==='GET'&&p==='/api/state')return reply(res,200,snapshot(id));
+   if(method==='GET'&&p==='/api/state')return sendState(req,res,id);
    if(method==='GET'&&p==='/auth/steam'){
-    capMap(authFlows,256);const state=random(),token=random();const callback=`${origin}/auth/steam/callback?state=${state}`;
+    capMap(authFlows,MAX_AUTH_FLOWS);const state=random(),token=random();const callback=`${origin}/auth/steam/callback?state=${state}`;
     authFlows.set(state,{token,callback,expires:Date.now()+8*60e3});
     const steam=new URL(STEAM); for(const [k,v] of Object.entries({ns:NS,mode:'checkid_setup',return_to:callback,realm:origin+'/',claimed_id:NS+'/identifier_select',identity:NS+'/identifier_select'}))steam.searchParams.set('openid.'+k,v);
     res.setHeader('Set-Cookie',setCookie('sc_openid',token,480));return redirect(res,steam.toString());
@@ -109,9 +145,9 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
      const verify=new URLSearchParams(keys.map(x=>[x,params.get(x)]));verify.set('openid.mode','check_authentication');
      const checked=await fetcher(STEAM,{method:'POST',body:verify,redirect:'error',signal:AbortSignal.timeout(8000)});
      if(!checked.ok||!(await checked.text()).split(/\r?\n/).includes('is_valid:true')||nonces.has(nonce))throw Error();
-     capMap(nonces,2000);nonces.set(nonce,{expires:Date.now()+10*60e3});
+     capMap(nonces,MAX_NONCES);nonces.set(nonce,{expires:Date.now()+10*60e3});
      if(!open&&!allowed.has(match[1]))return redirect(res,'/?login=denied');
-     login(req,res,match[1]);void loadProfile(match[1]);return redirect(res,'/');
+     login(req,res,match[1]);void loadProfile(match[1]);void faceit?.get(match[1]);return redirect(res,'/');
     }catch{return redirect(res,'/?login=failed')}
    }
    const configRoute=p.match(/^\/api\/matchzy\/config\/(\d{1,18})\.json$/);
@@ -130,11 +166,14 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
    }
    if(method==='POST'&&p.startsWith('/api/')){
     enforce(req);
-    if(local&&p==='/api/test-login'){const {id:given}=await body(req);if(!allowed.has(given))throw fail(403,'denied');login(req,res,given);if(!profiles.has(given))profiles.set(given,{name:['s1mple_fan','NaVi_Zura','gio.awp','dato_ct','luka_ak','nika.hs','sandro_ct','beka_t','tornike','levani'][Number(given.slice(-2))-1]||'tester',avatar:null});return reply(res,200,snapshot(given))}
-    if(!id)throw fail(401,'ჯერ Steam-ით შედი');
-    if(p==='/api/logout'){sessions.delete(cookie(req,'sc_session'));res.setHeader('Set-Cookie',setCookie('sc_session','',0));return reply(res,200,snapshot(null))}
-    const b=['/api/tables','/api/join','/api/mock-result'].includes(p)?await body(req):{};
-    if(p==='/api/tables')lobby.create(id,{kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined});
+    if(local&&p==='/api/test-login'){const {id:given}=await body(req);if(!allowed.has(given))throw fail(403,'denied');login(req,res,given);if(!profiles.has(given))setProfile(given,{name:['s1mple_fan','NaVi_Zura','gio.awp','dato_ct','luka_ak','nika.hs','sandro_ct','beka_t','tornike','levani'][Number(given.slice(-2))-1]||'tester',avatar:null});return reply(res,200,snapshot(given))}
+    if(!id)throw fail(401,'Sign in with Steam first');
+    if(p==='/api/logout'){endSession(req);res.setHeader('Set-Cookie',setCookie('sc_session','',0));return reply(res,200,snapshot(null))}
+    const b=['/api/tables','/api/join','/api/play','/api/mock-result'].includes(p)?await body(req):{};
+    // A level limit is checked against a fresh (cached 10 min) FACEIT answer.
+    if(faceit&&(p==='/api/tables'||p==='/api/join'||p==='/api/play'))await faceit.get(id);
+    if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined});
+    else if(p==='/api/play')lobby.play(id,{kind:b.kind,format:b.format,stake:b.stake});
     else if(p==='/api/join')lobby.join(id,String(b.tableId||''),b.team===0||b.team===1?b.team:undefined);
     else if(p==='/api/leave')lobby.leave(id);
     else if(p==='/api/ready')lobby.ready(id);
@@ -145,11 +184,12 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
     return reply(res,200,snapshot(id));
    }
    return reply(res,404,{error:'not found'});
-  }catch(e){if(!res.headersSent)reply(res,typeof e.code==='number'?e.code:500,{error:typeof e.code==='number'?e.message:'სერვერის შეცდომა'});else res.end()}
+  }catch(e){if(!res.headersSent)reply(res,typeof e.code==='number'?e.code:500,{error:typeof e.code==='number'?e.message:'Server error'});else res.end()}
  });
- server.on('close',()=>clearInterval(timer));
- return {server,origin,local};
+ const sweep=setInterval(()=>store.expireSessions(),3600e3).unref();
+ server.on('close',()=>{clearInterval(timer);clearInterval(sweep);});
+ return {server,origin,local,store};
 }
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
- const {server,local}=build();server.listen(Number(process.env.PORT||3000),local?'127.0.0.1':'0.0.0.0',()=>console.log('SpinCounter test lobby listening'));
+ const {server,local}=build({DATABASE_PATH:fileURLToPath(new URL('./data/spincounter.db',import.meta.url)),...process.env});server.listen(Number(process.env.PORT||3000),local?'127.0.0.1':'0.0.0.0',()=>console.log('SpinCounter test lobby listening'));
 }
