@@ -50,7 +50,7 @@ class Match
 public class SpinBracket : BasePlugin
 {
     public override string ModuleName => "SpinBracket";
-    public override string ModuleVersion => "0.3.4";
+    public override string ModuleVersion => "0.3.5";
     public override string ModuleAuthor => "SpinCounter";
     public override string ModuleDescription => "4-player bracket (two semifinals and a final) on one server";
 
@@ -63,6 +63,9 @@ public class SpinBracket : BasePlugin
     bool live;                            // the current match is being played
     bool paused;                          // a player of the current match is away
     bool waitingForMap;                   // a map change was requested; resume on map start
+    DateTime roundStartedAt = DateTime.UtcNow;
+    bool stallBroken;                     // a stalled bot-vs-bot round was already ended this round
+    static readonly Random Coin = new();
     bool awaitRoundStart;                 // after a (re)start, the round that ends before the next round start is not a real one
     readonly Dictionary<ulong, Timer> disconnectTimers = new();
     HashSet<ulong> roster = new();
@@ -99,7 +102,7 @@ public class SpinBracket : BasePlugin
         RegisterEventHandler<EventPlayerConnectFull>(OnConnectFull);
         RegisterEventHandler<EventPlayerDisconnect>(OnDisconnect);
         RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
-        RegisterEventHandler<EventRoundStart>((ev, info) => { awaitRoundStart = false; return HookResult.Continue; });
+        RegisterEventHandler<EventRoundStart>((ev, info) => { awaitRoundStart = false; roundStartedAt = DateTime.UtcNow; stallBroken = false; return HookResult.Continue; });
         RegisterEventHandler<EventCsWinPanelMatch>(OnGameOver);
         AddTimer(2f, Enforce, TimerFlags.REPEAT);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
@@ -266,6 +269,22 @@ public class SpinBracket : BasePlugin
             if (p.Team != want) { p.ChangeTeam(want); Log($"{p.SteamID} moved to {want}"); }
         }
         if (live && !paused && m != null) EnsureBots(m);
+        if (live && !paused && m != null) BreakBotStall(m);
+    }
+
+    // Two bots can stand and wait for each other forever (they hold positions they cannot path out of).
+    // When both seats of the running match are bots and a round passes 30 seconds, one of them, picked by a
+    // coin flip, dies and the other side takes the round. A human player is never touched.
+    void BreakBotStall(Match m)
+    {
+        if (awaitRoundStart || stallBroken || !botIds.Contains(m.A) || !botIds.Contains(m.B)) return;
+        if (DateTime.UtcNow - roundStartedAt < TimeSpan.FromSeconds(30)) return;
+        var loser = FindIn(m, Coin.Next(2) == 0 ? m.A : m.B);
+        var pawn = loser?.PlayerPawn.Value;
+        if (pawn == null || !pawn.IsValid || pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE) return;
+        stallBroken = true;
+        Log($"{m.Name}: bots stalled for 30 s, ending the round with a coin flip");
+        pawn.CommitSuicide(false, true);
     }
 
     HookResult OnJoinTeam(CCSPlayerController? p, CommandInfo info) =>
