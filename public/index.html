@@ -44,6 +44,12 @@
    <p>1v1 to 5v5. Pick a format and an entry, take a seat, and play when every seat is ready.</p>
   </section>
 
+  <!-- someone who opened a shared table link sees that table first -->
+  <section id="invite" class="invite" aria-labelledby="inviteTitle" hidden>
+   <div class="section-head"><h2 id="inviteTitle">Shared table</h2></div>
+   <div class="board card"><ul class="rows" id="inviteRows"></ul></div>
+  </section>
+
   <section class="play card" id="play" aria-label="Quick play">
    <div class="play-form">
     <div class="duel" id="duel" aria-hidden="true">
@@ -167,6 +173,7 @@
    <div class="room-title">
     <h1 id="tvLabel">1v1</h1>
     <ul class="tv-meta" id="tvMeta"></ul>
+    <div class="room-tools"><button id="shareTable" type="button" class="link" hidden>Copy table link</button><span class="muted small" id="shareFeedback" role="status"></span></div>
    </div>
    <span class="badge" id="tvBadge">Waiting</span>
   </header>

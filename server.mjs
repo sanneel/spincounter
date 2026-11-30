@@ -130,6 +130,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
     if(!/^text\//.test(type))res.setHeader('Cache-Control','public, max-age=604800');res.writeHead(200,{'Content-Type':type});return res.end(data)}
    if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
    if(method==='GET'&&p==='/api/state')return sendState(req,res,id);
+   const sharedTable=p.match(/^\/api\/table\/([\w-]{8,64})$/);
+   if(method==='GET'&&sharedTable){const t=lobby.peek(sharedTable[1],id);if(!t)throw fail(404,'That table has started or no longer exists');return reply(res,200,{table:t});}
    if(method==='GET'&&p==='/api/profile'){
     if(!id)throw fail(401,'Sign in with Steam first');
     return reply(res,200,{stats:store.stats(id),matches:store.history(id,30).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,score:r.score,at:r.finishedAt}))});

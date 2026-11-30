@@ -207,6 +207,43 @@
 
   /* ---------- profile and matches ---------- */
   const routeName=()=>({"#/matches":"matches","#/profile":"profile"})[location.hash]||"play";
+  // A table has its own link, #/table/<id>, so it can be shared and the back button means "back to tables".
+  const hashTable=()=>location.hash.match(/^#\/table\/([\w-]{8,64})$/)?.[1]||null;
+  let seatedIn=null;
+  function syncTableHash(t,route){
+    if(route!=="play"||busy)return;
+    const h=hashTable();
+    if(t){
+      // a new seat during this visit adds a history step; a reload or a shared link only rewrites the address
+      if(h!==t.id)history[seatedIn===null&&!firstRender&&!h?"pushState":"replaceState"](null,"","#/table/"+t.id);
+      seatedIn=t.id;
+    }else{
+      if(seatedIn&&h===seatedIn)history.replaceState(null,"","#/");
+      seatedIn=null;
+    }
+  }
+  let invite={id:null,at:0,data:undefined,loading:false};
+  async function loadInvite(id){
+    if(invite.loading||(invite.id===id&&Date.now()-invite.at<4000))return;
+    invite={id,at:Date.now(),data:invite.id===id?invite.data:undefined,loading:true};
+    try{const r=await fetch("/api/table/"+encodeURIComponent(id),{credentials:"same-origin",cache:"no-store"});invite.data=r.ok?(await r.json()).table:null;}
+    catch{invite.data=invite.data??null;}
+    finally{invite.loading=false;render();}
+  }
+  function renderInvite(t){
+    const id=!t&&hashTable();
+    show("invite",Boolean(id));
+    if(!id)return;
+    loadInvite(id);
+    const box=by("inviteRows");
+    if(invite.id!==id||invite.data===undefined){box.replaceChildren(el("li","Loading the table…","empty"));return;}
+    if(!invite.data){
+      const li=el("li",undefined,"empty");li.append(el("span","This table has started or no longer exists. "));
+      const go=el("a","See open tables","link");go.href="#/";li.append(go);
+      box.replaceChildren(li);return;
+    }
+    box.replaceChildren(tableRow(invite.data));
+  }
   let profile=null,profileAt=0,profileLoading=false;
   async function loadProfile(force){
     if(!state?.me||profileLoading||(!force&&Date.now()-profileAt<20000))return;
@@ -365,6 +402,7 @@
   function renderTable(t){
     const fmt=state.formats[t.format].label;
     set("tvLabel",KIND_TEXT[t.kind]+" "+fmt);
+    show("shareTable",t.phase==="open");if(t.phase!=="open")set("shareFeedback","");
     by("tvMeta").replaceChildren(...[money(t.stake)+" entry",t.taken+" of "+t.total+" players",t.map&&"Map: "+t.map,t.levels&&levelText(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map(x=>el("li",x)));
     const cur=t.current;
     let status=PHASE_TEXT[t.phase]||"";
@@ -419,7 +457,8 @@
       li.classList.toggle("current",s===step);li.classList.toggle("done",order.indexOf(s)<order.indexOf(step)||(step==="result"&&s==="result"&&t.phase==="complete"));
     }
     const badge=drawing?["Prize draw","live"]:{open:["Waiting",""],waiting:["In queue",""],playing:["Live","live"],complete:["Finished","ok"],error:["Stopped","bad"]}[t.phase]||["",""];
-    set("tvBadge",badge[0]);by("tvBadge").className="badge "+badge[1];
+    // while seats fill, the step bar and the panel heading already say "waiting"
+    set("tvBadge",badge[0]);by("tvBadge").className="badge "+badge[1];show("tvBadge",t.phase!=="open");
     by("ready").disabled=by("leave").disabled=busy;
     const active=["waiting","playing","complete","error"].includes(t.phase);
     show("matchBox",active);
@@ -488,6 +527,7 @@
     show("balanceBox",Boolean(me));show("meChip",Boolean(me));show("logout",Boolean(me));show("loginTop",!me);
     if(me){set("balance",money(me.balance));set("meName",me.name||"Player");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
     const t=state.table,route=routeName();
+    syncTableHash(t,route);
     show("nav",Boolean(me));show("tabs",Boolean(me));document.body.classList.toggle("has-tabs",Boolean(me));
     for(const link of document.querySelectorAll("[data-route]")){
       if(link.dataset.route===route)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
@@ -496,7 +536,7 @@
     show("home",play&&!t);show("tableView",play&&Boolean(t));
     show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play);
     if(play){
-      if(t)renderTable(t);else{if(wheel.landedFor)resetWheel();renderPlay();renderLists();renderFeed();if(by("createDialog").open)renderCreate();}
+      if(t)renderTable(t);else{if(wheel.landedFor)resetWheel();renderInvite(t);renderPlay();renderLists();renderFeed();if(by("createDialog").open)renderCreate();}
     }else if(me){renderAccount(route);loadProfile();}
     // a match that just ended changes the profile
     if(t?.phase==="complete"&&lastPhase!=="complete")profileAt=0;
@@ -547,7 +587,23 @@
   });
   by("ready").addEventListener("click",()=>act("ready"));
   by("leave").addEventListener("click",()=>act("leave"));
-  by("back").addEventListener("click",()=>{const t=state?.table;if(!t)return;if(t.phase==="open")act("leave");else if(["complete","error"].includes(t.phase))act("dismiss");else actionError="The match is in progress. You can return to the tables when it ends.",render();});
+  function backToTables(){
+    const t=state?.table;if(!t)return;
+    if(t.phase==="open")act("leave");
+    else if(["complete","error"].includes(t.phase))act("dismiss");
+    else{
+      // a running match cannot be left: put the table back in the address bar
+      if(hashTable()!==t.id)history.pushState(null,"","#/table/"+t.id);
+      actionError="The match is in progress. You can return to the tables when it ends.";render();
+    }
+  }
+  by("back").addEventListener("click",backToTables);
+  by("shareTable").addEventListener("click",async()=>{
+    const t=state?.table;if(!t)return;
+    const link=location.origin+"/#/table/"+t.id;
+    try{await navigator.clipboard.writeText(link);set("shareFeedback","Link copied. Anyone with it can join this table.");}
+    catch{set("shareFeedback",link);}
+  });
   by("dismiss").addEventListener("click",()=>act("dismiss"));
   by("cancel").addEventListener("click",()=>{if(confirm("Cancel the match? The server stops and everyone gets their entry back."))act("cancel");});
   by("logout").addEventListener("click",()=>act("logout"));
@@ -578,7 +634,16 @@
   }
   by("theme").addEventListener("click",()=>{setTheme(root.dataset.theme==="dark"?"light":"dark");render();});
   by("pfLogout").addEventListener("click",async()=>{await act("logout");profile=null;location.hash="#/";});
-  window.addEventListener("hashchange",()=>{window.scrollTo(0,0);render();});
+  window.addEventListener("hashchange",e=>{
+    // Back (or Play) from a table returns to the tables. A seat is only given up after a yes.
+    const t=state?.table,from=new URL(e.oldURL).hash;
+    if(t&&routeName()==="play"&&hashTable()!==t.id&&from==="#/table/"+t.id){
+      if(t.phase==="open"&&!confirm("Leave this table? Your entry comes back."))history.pushState(null,"","#/table/"+t.id);
+      else backToTables();
+      return;
+    }
+    window.scrollTo(0,0);render();
+  });
   showTheme();
   // Hidden tabs do not poll. A seated player is refreshed every 2s, the list every
   // 4s, with jitter so browsers do not arrive together, and backing off on errors.

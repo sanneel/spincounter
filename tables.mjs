@@ -480,5 +480,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    servers:{total:slots.length,busy:slots.filter(s=>s.busy).length,warm:slots.filter(s=>s.warm&&!s.busy).length},
   };
  }
- return {addBot,removeBot,create,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
+ // One open table for a shared link: what the lobby list shows, for this viewer.
+ function peek(tableId,viewer){const t=tables.get(tableId);return t&&t.phase==='open'?summary(t,viewer||null):null;}
+ return {peek,addBot,removeBot,create,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
 }
