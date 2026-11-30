@@ -50,7 +50,7 @@ class Match
 public class SpinBracket : BasePlugin
 {
     public override string ModuleName => "SpinBracket";
-    public override string ModuleVersion => "0.3.2";
+    public override string ModuleVersion => "0.3.4";
     public override string ModuleAuthor => "SpinCounter";
     public override string ModuleDescription => "4-player bracket (two semifinals and a final) on one server";
 
@@ -63,7 +63,7 @@ public class SpinBracket : BasePlugin
     bool live;                            // the current match is being played
     bool paused;                          // a player of the current match is away
     bool waitingForMap;                   // a map change was requested; resume on map start
-    DateTime ignoreRoundsUntil = DateTime.MinValue;
+    bool awaitRoundStart;                 // after a (re)start, the round that ends before the next round start is not a real one
     readonly Dictionary<ulong, Timer> disconnectTimers = new();
     HashSet<ulong> roster = new();
     HashSet<ulong> botIds = new();        // seats played by CS2 bots
@@ -84,6 +84,8 @@ public class SpinBracket : BasePlugin
         ["mp_freezetime"] = "2", ["mp_round_restart_delay"] = "2", ["mp_team_intro_time"] = "0",
         ["mp_respawn_on_death_t"] = "0", ["mp_respawn_on_death_ct"] = "0", ["mp_death_drop_gun"] = "0",
         ["mp_match_end_restart"] = "0", ["mp_warmup_pausetimer"] = "1",
+        // keep the guns that aim maps place on the floor; CS2 deletes them when the match starts otherwise
+        ["mp_weapons_allow_map_placed"] = "1",
         // bots only when the plugin adds them for a bot seat, and then they play even with humans watching
         ["bot_quota_mode"] = "normal", ["bot_join_after_player"] = "0", ["bot_auto_vacate"] = "0", ["bot_chatter"] = "off",
     };
@@ -97,6 +99,7 @@ public class SpinBracket : BasePlugin
         RegisterEventHandler<EventPlayerConnectFull>(OnConnectFull);
         RegisterEventHandler<EventPlayerDisconnect>(OnDisconnect);
         RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
+        RegisterEventHandler<EventRoundStart>((ev, info) => { awaitRoundStart = false; return HookResult.Continue; });
         RegisterEventHandler<EventCsWinPanelMatch>(OnGameOver);
         AddTimer(2f, Enforce, TimerFlags.REPEAT);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
@@ -244,7 +247,7 @@ public class SpinBracket : BasePlugin
     {
         if (cfg == null) return HookResult.Continue;
         Log("CS2 ended the game; restarting it, the score is kept");
-        ignoreRoundsUntil = DateTime.UtcNow.AddSeconds(6);
+        awaitRoundStart = true;
         AddTimer(1f, () => { if (cfg != null) Server.ExecuteCommand("mp_restartgame 1"); });
         return HookResult.Continue;
     }
@@ -320,7 +323,7 @@ public class SpinBracket : BasePlugin
     void Resume()
     {
         paused = false;
-        ignoreRoundsUntil = DateTime.UtcNow.AddSeconds(4);
+        awaitRoundStart = true;
         Server.ExecuteCommand("mp_warmup_end");   // the score is kept by the plugin
     }
 
@@ -344,7 +347,7 @@ public class SpinBracket : BasePlugin
         m.WinsA = m.WinsB = 0;
         live = true;
         Log($"{m.Name} starts: {m.A} vs {m.B}, first to {cfg.FirstTo}");
-        ignoreRoundsUntil = DateTime.UtcNow.AddSeconds(4);   // ending warmup ends a round; do not count it
+        awaitRoundStart = true;   // ending warmup ends a round; only rounds after the next round start count
         Server.ExecuteCommand("mp_warmup_end");
         Server.PrintToChatAll($" \x04[SpinCounter]\x01 {Label(m)}: {a.PlayerName} vs {b.PlayerName}, first to {cfg.FirstTo}");
         Send(new { @event = "spin_match_start", match = m.Name, players = new[] { m.A.ToString(), m.B.ToString() } });
@@ -355,7 +358,7 @@ public class SpinBracket : BasePlugin
     HookResult OnRoundEnd(EventRoundEnd ev, GameEventInfo info)
     {
         var m = Current();
-        if (cfg == null || m == null || !live || paused || DateTime.UtcNow < ignoreRoundsUntil) return HookResult.Continue;
+        if (cfg == null || m == null || !live || paused || awaitRoundStart) return HookResult.Continue;
         if (FindIn(m, m.A) == null || FindIn(m, m.B) == null) return HookResult.Continue;
         // A leaving player "dies" and ends the round before we hear about the disconnect, so decide one second later.
         var winnerSide = ev.Winner;
