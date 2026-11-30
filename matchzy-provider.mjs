@@ -73,10 +73,12 @@ export function parseMatchZyCvars(raw, base = DEFAULT_1V1_CVARS) {
 
 // Duels skip the long waits: 2 s freeze time, 2 s between rounds, no team intro.
 const QUICK_ROUNDS = { mp_freezetime: '2', mp_round_restart_delay: '2', mp_team_intro_time: '0' };
+const DUEL_LOADOUT = { mp_free_armor: '2', mp_t_default_primary: 'weapon_ak47', mp_ct_default_primary: 'weapon_ak47' };
 // Per-format extras. AWP: everyone spawns with an AWP and buying is off.
 export const FORMAT_CVARS = Object.freeze({
-  '1v1': { ...QUICK_ROUNDS },
-  '2v2': { ...QUICK_ROUNDS },
+  // duels: kevlar and helmet every round, both sides start with an AK (CS2 removes map-placed guns at the match start)
+  '1v1': { ...QUICK_ROUNDS, ...DUEL_LOADOUT },
+  '2v2': { ...QUICK_ROUNDS, ...DUEL_LOADOUT },
   '5v5': { mp_maxrounds: '24' },
   '1v1awp': { ...QUICK_ROUNDS, mp_ct_default_primary: 'weapon_awp', mp_t_default_primary: 'weapon_awp', mp_buytime: '0', mp_free_armor: '2', mp_startmoney: '0' },
 });

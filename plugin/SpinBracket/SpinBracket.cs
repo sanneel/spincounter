@@ -50,7 +50,7 @@ class Match
 public class SpinBracket : BasePlugin
 {
     public override string ModuleName => "SpinBracket";
-    public override string ModuleVersion => "0.3.5";
+    public override string ModuleVersion => "0.3.6";
     public override string ModuleAuthor => "SpinCounter";
     public override string ModuleDescription => "4-player bracket (two semifinals and a final) on one server";
 
@@ -68,6 +68,12 @@ public class SpinBracket : BasePlugin
     static readonly Random Coin = new();
     bool awaitRoundStart;                 // after a (re)start, the round that ends before the next round start is not a real one
     readonly Dictionary<ulong, Timer> disconnectTimers = new();
+    // Rifle each player spawns with; chosen in chat with !ak, !m4 (M4A4) or !m4s (M4A1-S). AK until they choose.
+    readonly Dictionary<ulong, string> rifles = new();
+    static readonly Dictionary<string, (string Item, string Name)> RifleCommands = new()
+    {
+        ["ak"] = ("weapon_ak47", "AK-47"), ["m4"] = ("weapon_m4a1", "M4A4"), ["m4s"] = ("weapon_m4a1_silencer", "M4A1-S"),
+    };
     HashSet<ulong> roster = new();
     HashSet<ulong> botIds = new();        // seats played by CS2 bots
     DateTime botsRequestedAt = DateTime.MinValue;
@@ -88,7 +94,7 @@ public class SpinBracket : BasePlugin
         ["mp_respawn_on_death_t"] = "0", ["mp_respawn_on_death_ct"] = "0", ["mp_death_drop_gun"] = "0",
         ["mp_match_end_restart"] = "0", ["mp_warmup_pausetimer"] = "1",
         // keep the guns that aim maps place on the floor; CS2 deletes them when the match starts otherwise
-        ["mp_weapons_allow_map_placed"] = "1",
+        ["mp_weapons_allow_map_placed"] = "1", ["mp_free_armor"] = "2",
         // bots only when the plugin adds them for a bot seat, and then they play even with humans watching
         ["bot_quota_mode"] = "normal", ["bot_join_after_player"] = "0", ["bot_auto_vacate"] = "0", ["bot_chatter"] = "off",
     };
@@ -100,6 +106,9 @@ public class SpinBracket : BasePlugin
         AddCommandListener("jointeam", OnJoinTeam);
         AddCommand("spin_bracket_status", "Show the bracket state", (caller, info) => { if (caller == null) Console.WriteLine(StatusLine()); });
         RegisterEventHandler<EventPlayerConnectFull>(OnConnectFull);
+        RegisterEventHandler<EventPlayerSpawn>(OnSpawn);
+        foreach (var (cmd, rifle) in RifleCommands)
+            AddCommand("css_" + cmd, "Spawn with the " + rifle.Name, (caller, info) => ChooseRifle(caller, rifle.Item, rifle.Name));
         RegisterEventHandler<EventPlayerDisconnect>(OnDisconnect);
         RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
         RegisterEventHandler<EventRoundStart>((ev, info) => { awaitRoundStart = false; roundStartedAt = DateTime.UtcNow; stallBroken = false; return HookResult.Continue; });
@@ -116,6 +125,39 @@ public class SpinBracket : BasePlugin
     }
 
     void Log(string msg) => Console.WriteLine($"[SpinBracket] {msg}");
+
+    // AWP tables keep the AWP the bracket config sets; every other table gets the player's rifle.
+    bool AwpMode => cfg != null && cfg.Cvars.TryGetValue("mp_t_default_primary", out var w) && w == "weapon_awp";
+
+    void ChooseRifle(CCSPlayerController? p, string item, string name)
+    {
+        if (p == null || !p.IsValid || cfg == null) return;
+        if (AwpMode) { p.PrintToChat(" \x04[SpinCounter]\x01 This table is AWP only."); return; }
+        rifles[p.SteamID] = item;
+        p.PrintToChat($" \x04[SpinCounter]\x01 You now spawn with the {name}.");
+        if (p.PawnIsAlive) Equip(p);
+    }
+
+    HookResult OnSpawn(EventPlayerSpawn ev, GameEventInfo info)
+    {
+        var p = ev.Userid;
+        if (cfg == null || p == null || !p.IsValid) return HookResult.Continue;
+        // the pawn is not ready during the event itself
+        AddTimer(0.1f, () => { if (cfg != null && p.IsValid && p.PawnIsAlive) Equip(p); });
+        return HookResult.Continue;
+    }
+
+    // Knife, the side's pistol, kevlar and helmet, and the chosen rifle (or the AWP), the same every round.
+    void Equip(CCSPlayerController p)
+    {
+        if (p.Team != CsTeam.Terrorist && p.Team != CsTeam.CounterTerrorist) return;
+        var rifle = AwpMode ? "weapon_awp" : !p.IsBot && rifles.TryGetValue(p.SteamID, out var r) ? r : "weapon_ak47";
+        p.RemoveWeapons();
+        p.GiveNamedItem("weapon_knife");
+        p.GiveNamedItem(p.Team == CsTeam.Terrorist ? "weapon_glock" : "weapon_hkp2000");
+        p.GiveNamedItem("item_assaultsuit");
+        p.GiveNamedItem(rifle);
+    }
 
     void OnMapStart(string name)
     {
@@ -369,6 +411,7 @@ public class SpinBracket : BasePlugin
         awaitRoundStart = true;   // ending warmup ends a round; only rounds after the next round start count
         Server.ExecuteCommand("mp_warmup_end");
         Server.PrintToChatAll($" \x04[SpinCounter]\x01 {Label(m)}: {a.PlayerName} vs {b.PlayerName}, first to {cfg.FirstTo}");
+        if (!AwpMode) Server.PrintToChatAll(" \x04[SpinCounter]\x01 Rifle: type !ak, !m4 (M4A4) or !m4s (M4A1-S) in chat.");
         Send(new { @event = "spin_match_start", match = m.Name, players = new[] { m.A.ToString(), m.B.ToString() } });
     }
 
@@ -444,7 +487,7 @@ public class SpinBracket : BasePlugin
         noShowTimer?.Kill(); noShowTimer = null;
         cfg = null; matches.Clear(); current = -1; live = false; paused = false; waitingForMap = false; roster.Clear();
         if (botIds.Count > 0) Server.ExecuteCommand("bot_kick");
-        botIds.Clear(); botsRequestedAt = DateTime.MinValue; botTries = 0;
+        botIds.Clear(); botsRequestedAt = DateTime.MinValue; botTries = 0; rifles.Clear();
         Server.ExecuteCommand("css_plugins load MatchZy");
         Log("bracket finished");
     }
