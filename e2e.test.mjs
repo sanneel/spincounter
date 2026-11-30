@@ -1,10 +1,13 @@
 // Real website + real DatHost/MatchZy adapter; only DatHost itself and the game server are faked.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {build} from './server.mjs';
 import {makeMatchZyProvider} from './matchzy-provider.mjs';
 
 const IDS=Array.from({length:10},(_,i)=>'765611980000001'+String(i+1).padStart(2,'0'));
+// the 1v1 default map is whatever maps.json lists first for 1v1
+const AIM_MAP=JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8')).maps.find(m=>m.formats.includes('1v1')).map;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(check,what,ms=15000){const end=Date.now()+ms;for(;;){const v=await check();if(v)return v;if(Date.now()>end)throw new Error('timed out: '+what);await sleep(150);}}
 
@@ -19,7 +22,7 @@ test('one-server bracket end to end, then the same server takes a normal match; 
   if(op==='console')lines.push(opt.body.get('line'));
   return new Response(null,{status:200});
  };
- const env={MATCHZY_ACK_DEDICATED_TEST:'yes',DATHOST_EMAIL:'t@example.com',DATHOST_PASSWORD:'fixture',DATHOST_SERVER_1_ID:'a',SPIN_BRACKET_ONE_SERVER:'yes'};
+ const env={MATCHZY_ACK_DEDICATED_TEST:'yes',DATHOST_EMAIL:'t@example.com',DATHOST_PASSWORD:'fixture',DATHOST_SERVER_1_ID:'a',SPIN_BRACKET_ONE_SERVER:'yes',SPIN_FIRST_TO:'3'};
  const provider=makeMatchZyProvider({env,origin:'https://example.test',fetcher:dathost});
  const app=build({LOCAL_TEST_LOGIN:'yes',PROVIDER_MODE:'matchzy'},{provider});
  await new Promise(r=>app.server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+app.server.address().port;
@@ -51,7 +54,7 @@ test('one-server bracket end to end, then the same server takes a normal match; 
 
  await until(()=>lines.length===1,'bracket console command');
  const {command,config:cfg}=await load(lines[0]);
- assert.equal(command,'spin_bracket_load_url');assert.equal(cfg.players.length,4);assert.equal(cfg.map,'3084291314');assert.equal(cfg.first_to,3);
+ assert.equal(command,'spin_bracket_load_url');assert.equal(cfg.players.length,4);assert.equal(cfg.map,AIM_MAP);assert.equal(cfg.first_to,3);
  assert.equal((await state(a)).table.server.address,null,'no address before the plugin reports in');
  const P=cfg.players;
  assert.equal((await send(cfg,{event:'spin_bracket_loaded',players:P})).status,200);

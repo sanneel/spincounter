@@ -54,6 +54,8 @@ export function parseMatchZyMap(env = {}) {
 export const DEFAULT_1V1_CVARS = Object.freeze({
   mp_maxrounds: '16', mp_overtime_enable: '1', mp_halftime: '1',
   bot_quota: '0', mp_autoteambalance: '0', mp_limitteams: '0',
+  // keep the guns that aim maps place on the floor; CS2 deletes them when the match starts otherwise
+  mp_weapons_allow_map_placed: '1',
 });
 const BLOCKED_CVAR = /^(?:rcon_|sv_password$|.*password.*|matchzy_remote_log_|matchzy_loadmatch|matchzy_everyone_is_admin$|get5_|exec$|quit$|changelevel$|map$|host_workshop_map$)/i;
 export function parseMatchZyCvars(raw, base = DEFAULT_1V1_CVARS) {
@@ -78,10 +80,17 @@ export const FORMAT_CVARS = Object.freeze({
   '5v5': { mp_maxrounds: '24' },
   '1v1awp': { ...QUICK_ROUNDS, mp_ct_default_primary: 'weapon_awp', mp_t_default_primary: 'weapon_awp', mp_buytime: '0', mp_free_armor: '2', mp_startmoney: '0' },
 });
-// Spin Counter tables are short: first to 3 round wins, no halftime or overtime.
-export const KIND_CVARS = Object.freeze({
-  spin: { mp_maxrounds: '5', mp_match_can_clinch: '1', mp_halftime: '0', mp_overtime_enable: '0' },
-});
+// Spin Counter matches are first to N round wins (SPIN_FIRST_TO, default 13), no halftime or overtime.
+export const SPIN_FIRST_TO_DEFAULT = 13;
+export function parseSpinFirstTo(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return SPIN_FIRST_TO_DEFAULT;
+  const n = Number(raw);
+  // the SpinBracket plugin accepts 1 to 16
+  if (!Number.isInteger(n) || n < 1 || n > 16) throw new Error('SPIN_FIRST_TO must be a whole number from 1 to 16.');
+  return n;
+}
+const kindCvars = (kind, firstTo) => kind === 'spin'
+  ? { mp_maxrounds: String(firstTo * 2 - 1), mp_match_can_clinch: '1', mp_halftime: '0', mp_overtime_enable: '0' } : {};
 
 export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin } = {}) {
   if (env.MATCHZY_ACK_DEDICATED_TEST !== 'yes') throw new Error('MatchZy needs explicit dedicated-server test configuration.');
@@ -113,6 +122,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   parseMatchZyCvars(env.MATCHZY_CVARS); // validates at startup
   // Settings typed into MATCHZY_CVARS win over the built-in format and Spin Counter rules.
   const envCvars = parseMatchZyCvars(env.MATCHZY_CVARS, {});
+  const firstTo = parseSpinFirstTo(env.SPIN_FIRST_TO);
   const mapFor = format => format === '1v1awp' ? awpMap : map;
   const auth = 'Basic ' + Buffer.from(email + ':' + password).toString('base64');
   const claims = new Map();
@@ -150,7 +160,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       cvars: {
         ...DEFAULT_1V1_CVARS,
         ...(FORMAT_CVARS[c.format] || {}),
-        ...(KIND_CVARS[c.kind] || {}),
+        ...kindCvars(c.kind, firstTo),
         ...envCvars,
         matchzy_remote_log_url: publicOrigin + MATCHZY_WEBHOOK_PATH,
         matchzy_remote_log_header_key: 'Authorization',
@@ -160,7 +170,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   }
   function bracketConfig(c) {
     return {
-      bracketid: Number(c.providerId), map: c.map, first_to: 3, loser_action: 'spectate',
+      bracketid: Number(c.providerId), map: c.map, first_to: firstTo, loser_action: 'spectate',
       players: [...c.bracketPlayers],
       bots: c.bracketPlayers.filter(isBotId),
       events_url: publicOrigin + MATCHZY_WEBHOOK_PATH, events_auth: 'Bearer ' + c.eventToken,
@@ -206,7 +216,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
         if (!pair || c.stage !== body.match || !pair.includes(body.winner) || body.loser !== pair.find(x => x !== body.winner) ||
             !Array.isArray(sc) || sc.length !== 2 || !sc.every(score)) return no;
         const wi = pair.indexOf(body.winner);
-        if (body.forfeit !== true && (sc[wi] !== 3 || sc[1 - wi] >= 3)) return no;
+        if (body.forfeit !== true && (sc[wi] !== firstTo || sc[1 - wi] >= firstTo)) return no;
         if (body.match === 'semi_a') c.semiA = body.winner;
         if (body.match === 'semi_b') c.semiB = body.winner;
         if (c.semiA && c.semiB && !c.finalPair) c.finalPair = [c.semiA, c.semiB];

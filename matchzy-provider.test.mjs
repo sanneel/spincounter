@@ -183,9 +183,10 @@ test('the table map goes into the MatchZy config instead of the env default',asy
   await assert.rejects(p.start({slot:1,matchId:'m-2',teams:[[players[0]],[players[1]]],map:'../evil',webhookToken:eventsToken}));
 });
 
-test('Spin Counter plays first to 3 with short freeze times; MATCHZY_CVARS still wins',async()=>{
-  for(const [extra,kind,format,expect] of [[{},'spin','1v1',{mp_maxrounds:'5',mp_halftime:'0',mp_freezetime:'2',mp_round_restart_delay:'2'}],
-    [{},'classic','5v5',{mp_maxrounds:'24'}],[{MATCHZY_CVARS:'mp_freezetime 5'},'spin','1v1awp',{mp_maxrounds:'5',mp_freezetime:'5',mp_ct_default_primary:'weapon_awp'}]]){
+test('Spin Counter plays first to 13 by default (SPIN_FIRST_TO changes it) with short freeze times; MATCHZY_CVARS still wins',async()=>{
+  assert.throws(()=>fixture({SPIN_FIRST_TO:'17'}),/SPIN_FIRST_TO/);
+  for(const [extra,kind,format,expect] of [[{},'spin','1v1',{mp_maxrounds:'25',mp_halftime:'0',mp_freezetime:'2',mp_round_restart_delay:'2'}],
+    [{},'classic','5v5',{mp_maxrounds:'24'}],[{MATCHZY_CVARS:'mp_freezetime 5',SPIN_FIRST_TO:'3'},'spin','1v1awp',{mp_maxrounds:'5',mp_freezetime:'5',mp_ct_default_primary:'weapon_awp'}]]){
     const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes',...extra}),p=f.provider;let c;
     f.loader((id,key)=>{c=p.getConfig({providerId:id,authorization:'Bearer '+key});});
     const a=await p.start({slot:1,matchId:'k-1',teams:[[players[0]],[players[1]]],format,kind,webhookToken:eventsToken});
@@ -196,7 +197,7 @@ test('Spin Counter plays first to 3 with short freeze times; MATCHZY_CVARS still
 });
 
 test('bracket run: the plugin gets a load command and a bracket config; reports must follow the bracket',async()=>{
-  const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes',SPIN_BRACKET_ONE_SERVER:'yes'}),p=f.provider;let conf,lines=[];
+  const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes',SPIN_BRACKET_ONE_SERVER:'yes',SPIN_FIRST_TO:'3'}),p=f.provider;let conf,lines=[];
   assert.equal(p.bracketOnOneServer,true);
   const four=['76561198000000101','76561198000000102','76561198000000103','76561198000000104'];
   f.loader((id,key)=>{conf=p.getConfig({providerId:id,authorization:'Bearer '+key});});

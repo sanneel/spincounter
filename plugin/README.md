@@ -4,7 +4,7 @@ Runs a 4-player Spin Counter 1v1 bracket on **one** CS2 server, back to back, wi
 
 1. All 4 players join the same server. Semifinal A (player 1 vs 2) plays; the others watch as spectators.
 2. The loser goes to spectators. Semifinal B (3 vs 4) plays.
-3. Final between the two winners. Every match is first to 3 rounds.
+3. Final between the two winners. Every match is first to N round wins; the site sends N (SPIN_FIRST_TO, default 13).
 
 The website boots the server, then sends `spin_bracket_load_url "<config url>" "Authorization" "Bearer <token>"` to the
 console. The plugin fetches the bracket (players, map, rules), changes to the table's map (e.g. aim_map,
