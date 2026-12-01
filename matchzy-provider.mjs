@@ -54,8 +54,8 @@ export function parseMatchZyMap(env = {}) {
 export const DEFAULT_1V1_CVARS = Object.freeze({
   mp_maxrounds: '16', mp_overtime_enable: '1', mp_halftime: '1',
   bot_quota: '0', mp_autoteambalance: '0', mp_limitteams: '0',
-  // keep the guns that aim maps place on the floor; CS2 deletes them when the match starts otherwise
-  mp_weapons_allow_map_placed: '1',
+  // no floor guns from the map: duels hand out armor and a rifle every round
+  mp_weapons_allow_map_placed: '0',
 });
 const BLOCKED_CVAR = /^(?:rcon_|sv_password$|.*password.*|matchzy_remote_log_|matchzy_loadmatch|matchzy_everyone_is_admin$|get5_|exec$|quit$|changelevel$|map$|host_workshop_map$)/i;
 export function parseMatchZyCvars(raw, base = DEFAULT_1V1_CVARS) {

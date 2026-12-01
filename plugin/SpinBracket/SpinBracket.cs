@@ -50,7 +50,7 @@ class Match
 public class SpinBracket : BasePlugin
 {
     public override string ModuleName => "SpinBracket";
-    public override string ModuleVersion => "0.3.6";
+    public override string ModuleVersion => "0.3.7";
     public override string ModuleAuthor => "SpinCounter";
     public override string ModuleDescription => "4-player bracket (two semifinals and a final) on one server";
 
@@ -93,8 +93,8 @@ public class SpinBracket : BasePlugin
         ["mp_freezetime"] = "2", ["mp_round_restart_delay"] = "2", ["mp_team_intro_time"] = "0",
         ["mp_respawn_on_death_t"] = "0", ["mp_respawn_on_death_ct"] = "0", ["mp_death_drop_gun"] = "0",
         ["mp_match_end_restart"] = "0", ["mp_warmup_pausetimer"] = "1",
-        // keep the guns that aim maps place on the floor; CS2 deletes them when the match starts otherwise
-        ["mp_weapons_allow_map_placed"] = "1", ["mp_free_armor"] = "2",
+        // the plugin hands out the loadout every spawn: no floor guns from the map, no buying (bots bought M4s)
+        ["mp_weapons_allow_map_placed"] = "0", ["mp_buytime"] = "0", ["mp_free_armor"] = "2",
         // bots only when the plugin adds them for a bot seat, and then they play even with humans watching
         ["bot_quota_mode"] = "normal", ["bot_join_after_player"] = "0", ["bot_auto_vacate"] = "0", ["bot_chatter"] = "off",
     };
