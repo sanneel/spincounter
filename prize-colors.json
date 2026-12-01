@@ -1,0 +1,6 @@
+{
+  "help": "Colour a new SpinCounter table gets. Colours: green (3x), blue (4x), yellow (10x), purple (40x). The first schedule rule that matches the opening time wins, else default. days: 0 = Sunday ... 6 = Saturday, leave out for every day. from/to are HH:MM in the time zone utcOffsetHours; a rule may cross midnight. The host can also pick a colour when creating a table. Example rule: { \"days\": [5, 6], \"from\": \"20:00\", \"to\": \"22:00\", \"color\": \"blue\" }",
+  "default": "green",
+  "utcOffsetHours": 4,
+  "schedule": []
+}

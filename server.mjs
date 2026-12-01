@@ -5,7 +5,8 @@ import {readFile} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {SPIN_PRIZES,makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX} from './tables.mjs';
+import {PRIZE_COLORS,parseColorConfig,colorAt} from './prize-colors.mjs';
+import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX} from './tables.mjs';
 import {makeMatchZyProvider} from './matchzy-provider.mjs';
 import {makeFaceit,fixtureFaceit} from './faceit.mjs';
 import {parseServers,REGION_NAMES} from './servers.mjs';
@@ -71,8 +72,12 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  admin??=store.meta('admin');
  const mapPool=parseMapPool(JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8')));
  const allowCustomMap=env.MAPS_ALLOW_CUSTOM!=='no';
+ const colorConfig=parseColorConfig(JSON.parse(readFileSync(new URL('./prize-colors.json',import.meta.url),'utf8')));
+ const prizeColor=ms=>colorAt(colorConfig,ms);
+ // For the colour guide: what each colour pays.
+ const colors=Object.entries(PRIZE_COLORS).map(([key,c])=>({key,label:c.label,times:c.times}));
  const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,faceit,ledger,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
-  maxOpen:Number(env.MAX_OPEN_TABLES||5000),onResult:saveResult,bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
+  maxOpen:Number(env.MAX_OPEN_TABLES||5000),onResult:saveResult,prizeColor,bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
  // Entries of one map share a lifetime, so the oldest are first: stop at the first one to keep.
@@ -109,9 +114,9 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  function snapshot(id){
   const f=id?faceit?.peek(id):null;
   return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),host:id===admin}:null,
-   canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,spinPrizes:SPIN_PRIZES,stake:{min:STAKE_MIN,max:STAKE_MAX},
+   canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,colors,nextColor:prizeColor(Date.now()),stake:{min:STAKE_MIN,max:STAKE_MAX},
    maps,allowCustomMap,...lobby.view(id),
-   recent:recent.map(r=>({kind:r.kind,format:r.format,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(person)}))};
+   recent:recent.map(r=>({kind:r.kind,format:r.format,color:r.color,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(person)}))};
  }
  async function body(req){
   const chunks=[];let bytes=0;
@@ -183,7 +188,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
     const b=['/api/tables','/api/join','/api/play','/api/mock-result','/api/remove-bot'].includes(p)?await body(req):{};
     // A level limit is checked against a fresh (cached 10 min) FACEIT answer.
     if(faceit&&(p==='/api/tables'||p==='/api/join'||p==='/api/play'))await faceit.get(id);
-    if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined});
+    if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined,color:typeof b.color==='string'?b.color:undefined});
     else if(p==='/api/play')lobby.play(id,{kind:b.kind,format:b.format,stake:b.stake});
     else if(p==='/api/join')lobby.join(id,String(b.tableId||''),b.team===0||b.team===1?b.team:undefined);
     else if(p==='/api/leave')lobby.leave(id);

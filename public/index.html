@@ -85,7 +85,7 @@
     <div class="choice seg" id="filters" role="group" aria-label="Filter by format"></div>
    </div>
    <div class="board card">
-    <div class="board-cols" id="boardCols" aria-hidden="true"><span>Match</span><span>Entry</span><span>Prize</span><span>Seats</span><span></span></div>
+    <div class="board-cols" id="boardCols" aria-hidden="true"><span>Match</span><span>Entry</span><span>Seats</span><span></span></div>
     <ul class="rows" id="rows"></ul>
    </div>
   </section>
@@ -100,7 +100,7 @@
    <div class="card faq">
     <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
     <details><summary>What are test points?</summary><p>Test points have no cash value and no payments are processed. Every player starts with $1000 in test points.</p></details>
-    <details><summary>How is the SpinCounter prize decided?</summary><p>When every seat is ready, the server draws the prize on the wheel before the match starts: from 3× to 40× the entry. The winner of the final takes it.</p></details>
+    <details><summary>How is the SpinCounter prize decided?</summary><p>Every SpinCounter table has a colour, and the colour is the prize. It is set when the table opens and never changes, so you see it before you sit down. Nothing is drawn at random. The winner of the final takes it.</p><ul class="legend" id="colorLegend" aria-label="What each colour pays"></ul></details>
     <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
     <details><summary>When do I get my entry back?</summary><p>If you leave a table before the match starts, if the server fails to start, or if the match is cancelled. A match that runs past the time limit is cancelled and refunded too.</p></details>
     <details><summary>What if a player never joins the server?</summary><p>The player who created the table can cancel the running match, and every entry goes back.</p></details>
@@ -120,6 +120,7 @@
      <div><dt>Pot</dt><dd id="sumPot">—</dd></div>
     </dl>
     <div class="field" id="levelField" hidden><div class="field-label">FACEIT level allowed</div><div class="choice" id="levelPick"></div></div>
+    <div class="field" id="colorField" hidden><div class="field-label">Table colour (operator)</div><div class="choice" id="colorPick"></div></div>
     <div class="field" id="regionField" hidden><div class="field-label">Server region</div><div class="choice" id="regionPick"></div></div>
     <div class="win-box"><div class="win-label" id="winLabel">Winner takes</div><div class="win-value" id="winValue">—</div></div>
     <p id="createError" class="error" role="alert" hidden></p>
@@ -179,7 +180,6 @@
   </header>
   <ol class="steps" id="steps" aria-label="Match progress">
    <li data-step="lobby">Lobby</li>
-   <li data-step="draw">Prize draw</li>
    <li data-step="match">Match</li>
    <li data-step="result">Result</li>
   </ol>
@@ -187,18 +187,6 @@
   <div class="room-grid">
    <div class="room-main">
     <p class="tv-status" id="tvStatus" role="status"></p>
-
-    <div class="card stage" id="stage" hidden>
-     <p class="stage-title" id="stageTitle" role="status">Everyone is ready</p>
-     <div class="stage-box">
-      <span class="count" id="count" aria-hidden="true"></span>
-      <div class="wheel-stage">
-       <svg class="pointer" id="pointer" viewBox="0 0 40 46" aria-hidden="true"><path d="M20 44 L4 8 Q20 -4 36 8 Z" /></svg>
-       <div class="wheel" id="wheel" aria-hidden="true"></div>
-       <output id="prize" class="hub-value" aria-live="polite"></output>
-      </div>
-     </div>
-    </div>
 
     <div class="card panel" id="waitPanel" hidden>
      <h2 id="waitTitle">Waiting for players</h2>
@@ -250,7 +238,7 @@
    </div>
 
    <aside class="room-side">
-    <div class="card pot">
+    <div class="card pot" id="potCard">
      <div class="pot-label" id="potLabel">Pot</div>
      <div class="pot-value" id="potValue">—</div>
      <div class="pot-note" id="potNote"></div>

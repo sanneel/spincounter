@@ -9,7 +9,7 @@
   const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",provisioning:"Preparing the server…",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
   let state = null, busy = false, pollError = "", refreshing = false, filter = "all", kindFilter = "all";
   let actionError = loginState==="denied" ? "This account does not have access." : loginState==="failed" ? "Sign-in failed. Try again." : "";
-  const pick = {kind:"spin", format:"1v1", stake:10, levels:"", region:""};
+  const pick = {kind:"spin", format:"1v1", stake:10, levels:"", region:"", color:""};
   // FACEIT level limits offered in the create popup: "min-max", "" = anyone.
   const LEVELS = [["","Anyone"],["1-3","1–3"],["4-7","4–7"],["6-10","6–10"],["8-10","8–10"]];
   // Not offered in the create popup.
@@ -56,87 +56,27 @@
     return a;
   }
 
-  /* ---------- wheel (Spin Counter) ---------- */
-  const wheelNode = by("wheel"), pointerNode = by("pointer");
-  // The draw takes over the screen: a countdown, the spin, the prize, then it goes.
-  const COUNT_STEP = 700, WHEEL_LINGER = 2500, STAGE_FADE = 350;
-  const NS = "http://www.w3.org/2000/svg";
-  let segNodes = [], wheel = {rotated:0, landedFor:null, timeout:null, hide:null, done:false}, tickRaf = 0, lastSeg = null;
-  function svg(tag,attrs,parent){const n=document.createElementNS(NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(parent)parent.append(n);return n;}
-  function pt(r,deg){const a=deg*Math.PI/180;return [(r*Math.sin(a)).toFixed(2),(-r*Math.cos(a)).toFixed(2)];}
-  // Colours come from the stylesheet so both themes work.
-  function buildWheel(values){
-    const key=values.join(",");
-    if(wheelNode.dataset.key===key)return;
-    wheelNode.dataset.key=key;
-    const root=svg("svg",{viewBox:"-120 -120 240 240"});
-    svg("circle",{r:"112",class:"rim"},root);
-    const step=360/values.length;
-    segNodes=values.map((n,i)=>{
-      const [x0,y0]=pt(104,i*step-step/2),[x1,y1]=pt(104,i*step+step/2);
-      const g=svg("g",{class:"seg "+(i===values.length-1?"top":i%2?"b":"a")},root);
-      svg("path",{d:"M0 0 L"+x0+" "+y0+" A104 104 0 0 1 "+x1+" "+y1+" Z"},g);
-      const t=svg("text",{class:"num",x:"0",y:"-72","text-anchor":"middle","dominant-baseline":"middle",transform:"rotate("+i*step+")"},g);
-      t.textContent=n>=1000?Math.round(n/100)/10+"k":String(n);
-      return g;
-    });
-    svg("circle",{r:"36",class:"hub"},root);
-    wheelNode.replaceChildren(root);
+  /* ---------- table colours ---------- */
+  // The colour list comes from the server (prize-colors.mjs); the shades live in the stylesheet.
+  const colorLabel=key=>state.colors.find(c=>c.key===key)?.label||key;
+  // A swatch with its name, so a colour never has to be told apart by eye alone.
+  function prizeTag(key,big){
+    const n=el("span",undefined,"prize-tag"+(big?" big":""));
+    n.dataset.color=key;n.append(el("i"),el("span",colorLabel(key)));
+    return n;
   }
-  function currentAngle(){
-    const m=getComputedStyle(wheelNode).transform;if(!m||m==="none")return 0;
-    const v=m.match(/matrix\(([^)]+)\)/);if(!v)return 0;
-    const [a,b]=v[1].split(",").map(Number);return (Math.atan2(b,a)*180/Math.PI+360)%360;
+  function setTag(id,key,big){
+    const box=by(id);
+    if(box.dataset.color===key&&box.firstChild)return;
+    box.dataset.color=key;box.replaceChildren(prizeTag(key,big));
   }
-  function tickLoop(){
-    const seg=Math.floor(((currentAngle()+30)%360)/60);
-    if(lastSeg!==null&&seg!==lastSeg){pointerNode.classList.remove("tick");void pointerNode.getBoundingClientRect();pointerNode.classList.add("tick");}
-    lastSeg=seg;tickRaf=requestAnimationFrame(tickLoop);
-  }
-  function resetWheel(){
-    clearTimeout(wheel.timeout);clearTimeout(wheel.hide);cancelAnimationFrame(tickRaf);
-    wheel={rotated:0,landedFor:null,timeout:null,hide:null,done:false};
-    by("stage").classList.remove("counting","leaving");
-    wheelNode.classList.remove("landed");segNodes.forEach(g=>g.classList.remove("win"));
-    wheelNode.style.transition="none";wheelNode.style.transform="rotate(0deg)";void wheelNode.getBoundingClientRect();wheelNode.style.transition="";
-    set("prize","");
-  }
-  function spinTo(t,instant){
-    const key=t.id+":"+t.prizeIndex;if(wheel.landedFor===key)return;
-    wheel.landedFor=key;clearTimeout(wheel.hide);wheel.done=false;
-    const step=360/t.wheel.length,target=(360-t.prizeIndex*step)%360,jitter=Math.random()*step*0.5-step*0.25;
-    const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;instant=instant||reduced;
-    wheel.rotated=wheel.rotated+(instant?0:360*7)+((target-(wheel.rotated%360))+360)%360+jitter;
-    const stage=by("stage");
-    stage.classList.remove("leaving");
-    wheelNode.classList.remove("landed");segNodes.forEach(g=>g.classList.remove("win"));
-    const land=()=>{
-      cancelAnimationFrame(tickRaf);
-      if(instant){void wheelNode.getBoundingClientRect();wheelNode.style.transition="";}
-      wheel.timeout=null;wheelNode.classList.add("landed");segNodes[t.prizeIndex]?.classList.add("win");
-      set("prize",money(t.prize));set("stageTitle","Prize: "+money(t.prize));
-      // a page opened after the draw skips it altogether
-      if(instant)wheel.done=true;
-      else wheel.hide=setTimeout(()=>{
-        stage.classList.add("leaving");
-        wheel.hide=setTimeout(()=>{wheel.done=true;render();},STAGE_FADE);
-      },WHEEL_LINGER);
-      render();
-    };
-    const spin=()=>{
-      stage.classList.remove("counting");set("stageTitle","Drawing the prize");
-      if(instant)wheelNode.style.transition="none";
-      wheelNode.style.transform="rotate("+wheel.rotated+"deg)";set("prize","?");
-      if(!instant){lastSeg=null;cancelAnimationFrame(tickRaf);tickRaf=requestAnimationFrame(tickLoop);}
-      wheel.timeout=setTimeout(land,instant?30:5700);
-    };
-    if(instant){spin();return;}
-    stage.classList.add("counting");set("stageTitle","Everyone is ready");
-    const count=left=>{
-      if(!left){spin();return;}
-      set("count",left);wheel.timeout=setTimeout(()=>count(left-1),COUNT_STEP);
-    };
-    count(3);
+  let legendKey="";
+  function renderLegend(){
+    const key=JSON.stringify(state.colors);if(key===legendKey)return;legendKey=key;
+    by("colorLegend").replaceChildren(...state.colors.map(c=>{
+      const li=el("li");li.append(prizeTag(c.key),el("span",c.times+"× the entry ("+money(c.times*10)+" on a "+money(10)+" entry)"));
+      return li;
+    }));
   }
 
   /* ---------- quick play ---------- */
@@ -167,10 +107,10 @@
     show("qHint",Boolean(found));
     if(found)set("qHint",found.taken+(found.taken===1?" player is":" players are")+" waiting, "+(found.total-found.taken)+" more to start.");
     set("qPlayers",players);set("qEntry",money(stake));
-    set("qWinLabel",spin?"Prize, drawn before the match":size>1?"Winning team takes":"Winner takes");
-    const low=state.spinPrizes[0][0],high=state.spinPrizes[state.spinPrizes.length-1][0];
-    set("qWin",spin?money(stake*low)+" to "+money(stake*high):money(stake*size*2));
-    set("qWinNote",!spin&&size>1?money(stake*2)+" each":"");
+    set("qWinLabel",spin?"Prize colour":size>1?"Winning team takes":"Winner takes");
+    // the table you would join keeps its colour; a new one gets the scheduled colour
+    if(spin)setTag("qWin",found?.color||state.nextColor,true);else{by("qWin").dataset.color="";set("qWin",money(stake*size*2));}
+    set("qWinNote",spin?"Set when the table opens. What each colour pays is under Questions.":size>1?money(stake*2)+" each":"");
   }
 
   /* ---------- recent results ---------- */
@@ -196,10 +136,9 @@
       meta.append(el("span",KIND_TEXT[r.kind]+" "+state.formats[r.format].label,"chip"),el("span",ago(r.at),"win-time"+(Date.now()-r.at<600000?" fresh":"")));
       body.append(meta);
       const amount=el("div",undefined,"win-amt");
-      amount.append(el("b","+"+money(r.each)));
-      const x=Math.round(r.prize/r.stake);
-      amount.append(el("small",r.kind==="spin"?x+"× on "+money(r.stake):money(r.stake)+" entry"+(r.winners.length>1?", each":"")));
-      if(r.kind==="spin"&&x>=10)li.classList.add("jackpot");
+      // a SpinCounter win shows its colour, never the amount
+      if(r.kind==="spin"){amount.append(el("small","Won the")); if(r.color)amount.append(prizeTag(r.color,true));else amount.append(el("b","prize"));}
+      else amount.append(el("b","+"+money(r.each)),el("small",money(r.stake)+" entry"+(r.winners.length>1?", each":"")));
       li.append(faces,body,amount);
       return li;
     }));
@@ -325,10 +264,11 @@
     }
     game.append(info);
     const entry=el("div",money(t.stake),"c-entry");entry.dataset.label="Entry";
-    const prize=el("div",t.kind==="spin"?"up to "+money(t.wheel[t.wheel.length-1]):money(t.pot),"c-prize");prize.dataset.label="Prize";
+    // no prize on the list: a SpinCounter row is tinted with its colour; the name is there for screen readers and on hover
+    if(t.kind==="spin"&&t.color){row.dataset.color=t.color;row.title=colorLabel(t.color)+" table";game.prepend(el("span",colorLabel(t.color)+" table","sr-only"));}
     const seats=el("div",undefined,"c-seats");seats.append(seatDots(t));
     const go=el("div",undefined,"c-go");go.append(joinButton(t));
-    row.append(game,entry,prize,seats,go);
+    row.append(game,entry,seats,go);
     return row;
   }
   let rowsKey="";
@@ -366,10 +306,12 @@
     const stake=pick.stake,seats=seatCount(pick.kind,pick.format),pot=stake*seats;
     set("sumSeats",bracket?"4 (2 semifinals + final)":seats+" ("+formats[pick.format].size+" per team)");
     set("sumPot",money(pot));
-    const low=state.spinPrizes[0][0],high=state.spinPrizes[state.spinPrizes.length-1][0];
-    set("winLabel",pick.kind==="spin"?(bracket?"Final winner takes":"Winning team takes")+" "+low+"× to "+high+"× the entry":"Winning team takes");
-    set("winValue",pick.kind==="spin"?money(stake*low)+" – "+money(stake*high):money(pot));
-    const me=state.me;
+    const me=state.me,spin=pick.kind==="spin";
+    // only the operator chooses; everyone else gets the scheduled colour
+    show("colorField",spin&&Boolean(me?.host));
+    if(spin&&me?.host)choices("colorPick",[["","Scheduled: "+colorLabel(state.nextColor)],...state.colors.map(c=>[c.key,c.label])],pick.color,v=>{pick.color=v;});
+    set("winLabel",spin?"Table colour":"Winning team takes");
+    if(spin)setTag("winValue",(me?.host&&pick.color)||state.nextColor,true);else{by("winValue").dataset.color="";set("winValue",money(pot));}
     show("createBtn",Boolean(me));show("createLogin",!me);
     const outside=Boolean(me&&range&&!levelOk({levels:range}));
     by("createBtn").disabled=busy||Boolean(state.table)||(me&&me.balance<stake)||outside;
@@ -424,20 +366,10 @@
     renderBracket(t);
     set("tvStatus",status);by("tvStatus").classList.toggle("bad",t.phase==="error");
     for(const side of [0,1])by(side?"rosterB":"rosterA").replaceChildren(...Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i],t)));
-    const spinning=Boolean(wheel.timeout);
     if(t.kind==="spin"){
-      set("potLabel",t.prize!=null&&!spinning?"Prize":"Prize from");
-      set("potValue",t.prize!=null&&!spinning?money(t.prize):money(t.wheel[0])+"+");
-      set("potNote",t.prize!=null?"Picked by the wheel":"The wheel spins when everyone is ready");
-    }else{set("potLabel","Pot");set("potValue",money(t.pot));set("potNote","Split by the winning team");}
-    // wheel
-    const started=t.prizeIndex!=null;
-    // The wheel panel is hidden until the spin; force a layout after showing it, or the browser skips the spin transition.
-    const wasHidden=by("stage").hidden;
-    const still=(firstRender&&t.phase!=="waiting")||window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if(still&&started)by("stage").classList.add("leaving");
-    show("stage",t.kind==="spin"&&started&&!still&&!(wheel.done&&wheel.landedFor===t.id+":"+t.prizeIndex));
-    if(t.kind==="spin"&&t.wheel){buildWheel(t.wheel);if(started){if(wasHidden)void wheelNode.getBoundingClientRect();spinTo(t,firstRender&&t.phase!=="waiting");}else if(wheel.landedFor)resetWheel();}
+      set("potLabel","Prize");setTag("potValue",t.color,true);by("potCard").dataset.color=t.color;
+      set("potNote","Fixed when the table opened. The winner of the final takes it.");
+    }else{set("potLabel","Pot");by("potValue").dataset.color="";set("potValue",money(t.pot));delete by("potCard").dataset.color;set("potNote","Split by the winning team");}
     const seat=t.teams.flat().find(s=>s.me),seated=t.teams.flat(),readyN=seated.filter(s=>s.ready).length;
     show("waitPanel",t.phase==="open");
     if(t.phase==="open"){
@@ -448,22 +380,20 @@
     show("ready",t.phase==="open"&&seat&&!seat.ready);
     show("leave",t.phase==="open");
     // where the match is, for the step bar and the badge
-    const drawing=t.kind==="spin"&&started&&!by("stage").hidden;
-    if(drawing)set("tvStatus","");
-    const step=t.phase==="open"?"lobby":drawing?"draw":["complete","error"].includes(t.phase)?"result":"match";
-    const order=["lobby","draw","match","result"];
+    const step=t.phase==="open"?"lobby":["complete","error"].includes(t.phase)?"result":"match";
+    const order=["lobby","match","result"];
     for(const li of by("steps").children){
-      const s=li.dataset.step;li.hidden=s==="draw"&&t.kind!=="spin";
+      const s=li.dataset.step;
       li.classList.toggle("current",s===step);li.classList.toggle("done",order.indexOf(s)<order.indexOf(step)||(step==="result"&&s==="result"&&t.phase==="complete"));
     }
-    const badge=drawing?["Prize draw","live"]:{open:["Waiting",""],waiting:["In queue",""],playing:["Live","live"],complete:["Finished","ok"],error:["Stopped","bad"]}[t.phase]||["",""];
+    const badge={open:["Waiting",""],waiting:["In queue",""],playing:["Live","live"],complete:["Finished","ok"],error:["Stopped","bad"]}[t.phase]||["",""];
     // while seats fill, the step bar and the panel heading already say "waiting"
     set("tvBadge",badge[0]);by("tvBadge").className="badge "+badge[1];show("tvBadge",t.phase!=="open");
     by("ready").disabled=by("leave").disabled=busy;
     const active=["waiting","playing","complete","error"].includes(t.phase);
     show("matchBox",active);
     // in a one-server bracket everyone joins the same server right away (spectators watch until their match)
-    const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&validAddress(address)&&!spinning&&!drawing;
+    const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&validAddress(address);
     show("connection",connectable);
     if(connectable){
       set("ip","connect "+address);
@@ -476,7 +406,7 @@
       by("resultBox").className="card panel result"+(won?" win":"");
       set("resultBadge",won?"You won":"Match finished");by("resultBadge").className="badge "+(won?"ok":"");
       set("resultTitle",won?"You won the "+(t.bracket?"tournament":"match"):r.winners.join(", ")+" won");
-      set("resultAmount",won?"+"+money(r.each)+" added to your balance":seat?"Your "+money(t.stake)+" entry went to the winner":"");
+      set("resultAmount",won?(t.kind==="spin"?"The "+colorLabel(t.color).toLowerCase()+" prize was added to your balance":"+"+money(r.each)+" added to your balance"):seat?"Your "+money(t.stake)+" entry went to the winner":"");
       set("resultScore",r.score||"—");
       set("resultFormat",KIND_TEXT[t.kind]+" "+fmt);
       set("resultRef",t.id.slice(0,8).toUpperCase());
@@ -484,7 +414,7 @@
     show("dismiss",["complete","error"].includes(t.phase));
     show("cancel",Boolean(t.canCancel));
     by("dismiss").disabled=by("cancel").disabled=busy;
-    show("sim",state.mode==="mock"&&cur?.state==="live"&&!spinning);
+    show("sim",state.mode==="mock"&&cur?.state==="live");
     by("sim").querySelectorAll("button").forEach(b=>{
       b.disabled=busy;
       const side=cur?.teams?.[Number(b.dataset.team)];
@@ -536,7 +466,8 @@
     show("home",play&&!t);show("tableView",play&&Boolean(t));
     show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play);
     if(play){
-      if(t)renderTable(t);else{if(wheel.landedFor)resetWheel();renderInvite(t);renderPlay();renderLists();renderFeed();if(by("createDialog").open)renderCreate();}
+      renderLegend();
+      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();if(by("createDialog").open)renderCreate();}
     }else if(me){renderAccount(route);loadProfile();}
     // a match that just ended changes the profile
     if(t?.phase==="complete"&&lastPhase!=="complete")profileAt=0;
@@ -581,7 +512,7 @@
   by("createBtn").addEventListener("click",async()=>{
     const stake=pick.stake;
     const range=pickedLevels();
-    await act("tables",{kind:pick.kind,format:pick.format,stake,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined});
+    await act("tables",{kind:pick.kind,format:pick.format,stake,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined,color:pick.kind==="spin"&&state.me?.host&&pick.color?pick.color:undefined});
     if(state?.table)dialog.close();
     else if(actionError){set("createError",actionError);show("createError",true);}
   });

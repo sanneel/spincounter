@@ -1,4 +1,4 @@
-// Many tables at once. Each table has a kind (spin = wheel multiplies the pot,
+// Many tables at once. Each table has a kind (spin = its colour sets the prize,
 // classic = winners split the pot), a format (1v1, 2v2, 5v5, 1v1 AWP) and a
 // stake in test points. Stakes are held when a player sits down and returned
 // on leave, cancel or a failed start.
@@ -10,6 +10,7 @@
 // slot is free, so with one server the semifinals play one after the other and
 // with two servers they play at the same time.
 import {randomBytes,randomInt} from 'node:crypto';
+import {PRIZE_COLORS,isPrizeColor} from './prize-colors.mjs';
 
 const random=()=>randomBytes(18).toString('base64url');
 export const FORMATS=Object.freeze({
@@ -22,15 +23,7 @@ export const KINDS=Object.freeze({
  spin:{label:'Spin Counter',formats:['1v1','2v2','1v1awp'],bracket:['1v1','1v1awp']},
  classic:{label:'Table',formats:['1v1','2v2','5v5','1v1awp'],bracket:[]},
 });
-// Spin Counter wheel: [prize as a multiple of one entry, chances in 1000].
-// Four entries go into every spin game, so the average prize must stay below 4.
-// It is 3.5 entries: 87.5% paid back, 12.5% kept by the house.
-export const SPIN_PRIZES=Object.freeze([[3,800],[4,150],[6,30],[10,12],[20,6],[40,2]].map(Object.freeze));
-const SPIN_CHANCES=SPIN_PRIZES.reduce((sum,[,chance])=>sum+chance,0);
-// Weighted pick: the index of the prize whose slice of the chances holds the roll.
-export function spinIndex(roll=randomInt(SPIN_CHANCES)){
- return SPIN_PRIZES.findIndex(([,chance])=>(roll-=chance)<0);
-}
+// A Spin Counter table's prize is fixed by its colour (prize-colors.mjs), set when the table opens.
 export const STAKE_MIN=1, STAKE_MAX=1000, START_BALANCE=1000;
 const OFFICIAL_MAP=/^(?:de|cs|aim|awp|fy|ar|dz|gd)_[a-z0-9_]{1,24}$/, WORKSHOP_ID=/^\d{6,20}$/;
 // Map list from maps.json: [{name, map, formats}]. map is an official map name or a workshop ID.
@@ -81,7 +74,7 @@ export function memoryLedger(balances){
 }
 
 // bots: 'any' = any table (simulation), 'bracket' = Spin brackets run by the SpinBracket plugin, null = off.
-export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,bots=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000,onResult=()=>{}}){
+export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,bots=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000,onResult=()=>{},prizeColor=()=>'green'}){
  const tables=new Map(), byUser=new Map();
  // The open-table list is the same for every viewer, so it is built once and
  // reused until a table changes (or for a second, so names and levels catch up).
@@ -153,8 +146,14 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(name){const m=options.find(x=>x.name===name);if(!m)throw fail(400,'This map is not available for this format');return {name:m.name,map:m.map};}
   return options[0]?{name:options[0].name,map:options[0].map}:null;
  }
- function create(uid,{kind,format,stake,map,customMap,minLevel,maxLevel,region}){
+ function create(uid,{kind,format,stake,map,customMap,minLevel,maxLevel,region,color}){
   stake=Number(stake);check(kind,format,stake);
+  // The operator may choose the colour; everyone else gets the scheduled one.
+  if(color!==undefined&&color!==null&&color!==''){
+   if(kind!=='spin')throw fail(400,'Only SpinCounter tables have a colour');
+   if(uid!==admin())throw fail(403,'Only the operator chooses a table colour');
+   if(!isPrizeColor(color))throw fail(400,'Unknown table colour');
+  }else color=kind==='spin'?prizeColor(now()):null;
   const levels=levelRange(minLevel,maxLevel);
   if(region&&!regions.includes(region))throw fail(400,'There is no server in that region');
   // One region in the pool: every table is there, nothing to choose.
@@ -165,7 +164,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(openCount>=maxOpen)throw fail(429,'Too many open tables');
   const size=groupSize(kind,format);
   const t={id:random(),kind,format,size,bracket:isBracket(kind,format),stake,map:chosen,levels,region:where,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
-   wheel:kind==='spin'?SPIN_PRIZES.map(([times])=>stake*times):null,prizeIndex:null,prize:null,
+   color,prize:null,
    matches:[],error:null,result:null,finishedAt:0};
   if(!slots.some(s=>fits(s,t)))throw fail(409,'No server '+(t.region?'in this region ':'')+'is big enough for '+FORMATS[format].label);
   sit(t,uid,0);tables.set(t.id,t);changed();warmUp(t);return t;
@@ -233,7 +232,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  function startIfReady(t){
   if(isFull(t)&&seats(t).every(s=>s.ready)){
    t.phase='waiting';
-   if(t.wheel){t.prizeIndex=spinIndex();t.prize=t.wheel[t.prizeIndex];}else t.prize=pot(t);
+   t.prize=t.color?t.stake*PRIZE_COLORS[t.color].times:pot(t);
    const ids=t.teams.map(x=>x.map(s=>s.id));
    if(t.bracket){
     addMatch(t,'Semifinal A',[[ids[0][0]],[ids[0][1]]]);
@@ -335,7 +334,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const winners=m.teams[team],each=Math.floor(t.prize/winners.length);
   ledger.settle(t.id,humans(winners).map(id=>[id,each]));
   t.phase='complete';t.finishedAt=now();t.result={winners,each,score:m.score};
-  try{onResult({tableId:t.id,kind:t.kind,format:t.format,stake:t.stake,prize:t.prize,each,winners:humans(winners),players:humans(seats(t).map(s=>s.id)),score:m.score,finishedAt:t.finishedAt});}
+  try{onResult({tableId:t.id,kind:t.kind,format:t.format,color:t.color,stake:t.stake,prize:t.prize,each,winners:humans(winners),players:humans(seats(t).map(s=>s.id)),score:m.score,finishedAt:t.finishedAt});}
   catch(e){log.error('[result] could not save:',String(e?.message||e).slice(0,200));}
   return true;
  }
@@ -418,7 +417,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  function summary(t,viewer){
   const taken=seats(t).length;
   return {id:t.id,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),map:t.map?.name||null,levels:t.levels,region:t.region,
-   wheel:t.wheel,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
+   color:t.color,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
    teams:viewer?t.teams.map(x=>x.map(s=>seatView(s,viewer))):null};
  }
  function matchView(t,m,viewer,queue){
@@ -441,7 +440,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    waiting+=seats(x).length;
    const key=x.kind+'|'+x.format,count=perFormat.get(key)||0;
    if(count<LIST_PER_FORMAT){shown.add(x);perFormat.set(key,count+1);}
-   if(!x.levels&&!isFull(x)&&QUICK_STAKES.has(x.stake))quick[key+'|'+x.stake]??={taken:seats(x).length,total:x.size*2};
+   if(!x.levels&&!isFull(x)&&QUICK_STAKES.has(x.stake))quick[key+'|'+x.stake]??={taken:seats(x).length,total:x.size*2,color:x.color};
   }
   return listCache={at:started,cost:performance.now()-started,shown:open.filter(x=>shown.has(x)),anon:null,member:null,stats:{tables:open.length,waiting,quick}};
  }
@@ -458,7 +457,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(mine){
    const matches=mine.matches.map(m=>matchView(mine,m,viewer,queue));
    const current=matches.find(m=>m.mine&&m.state!=='done')||null;
-   table={...summary(mine,viewer),creator:mine.creator===viewer,prizeIndex:mine.prizeIndex,prize:mine.prize,error:mine.error,
+   table={...summary(mine,viewer),creator:mine.creator===viewer,prize:mine.prize,error:mine.error,
     canCancel:ACTIVE.includes(mine.phase)&&(mine.creator===viewer||admin()===viewer),
     canAddBot:mine.phase==='open'&&admin()===viewer&&botsAllowed(mine)&&!isFull(mine),
     canRemoveBot:mine.phase==='open'&&admin()===viewer,

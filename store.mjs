@@ -25,6 +25,8 @@ export function openStore(path=':memory:',{log=console}={}){
   CREATE INDEX IF NOT EXISTS results_finished ON results(finished DESC);
   CREATE TABLE IF NOT EXISTS player_results(user TEXT NOT NULL,result_id TEXT NOT NULL,won INTEGER NOT NULL,delta INTEGER NOT NULL,finished INTEGER NOT NULL,PRIMARY KEY(user,result_id));
   CREATE INDEX IF NOT EXISTS player_results_user ON player_results(user,finished DESC);`);
+ // databases made before table colours existed
+ if(!db.prepare('PRAGMA table_info(results)').all().some(c=>c.name==='color'))db.exec('ALTER TABLE results ADD COLUMN color TEXT');
 
  const q={
   balance:db.prepare('SELECT balance FROM balances WHERE user=?'),
@@ -44,13 +46,13 @@ export function openStore(path=':memory:',{log=console}={}){
   profiles:db.prepare('SELECT user,name,avatar FROM profiles'),
   meta:db.prepare('SELECT value FROM meta WHERE key=?'),
   setMeta:db.prepare('INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)'),
-  result:db.prepare('INSERT OR IGNORE INTO results(id,kind,format,stake,prize,each_amount,winners,score,finished) VALUES(?,?,?,?,?,?,?,?,?)'),
+  result:db.prepare('INSERT OR IGNORE INTO results(id,kind,format,stake,prize,each_amount,winners,score,finished,color) VALUES(?,?,?,?,?,?,?,?,?,?)'),
   playerResult:db.prepare('INSERT OR IGNORE INTO player_results(user,result_id,won,delta,finished) VALUES(?,?,?,?,?)'),
   recent:db.prepare('SELECT * FROM results ORDER BY finished DESC LIMIT ?'),
   history:db.prepare('SELECT r.*,p.won,p.delta FROM player_results p JOIN results r ON r.id=p.result_id WHERE p.user=? ORDER BY p.finished DESC LIMIT ?'),
   stats:db.prepare('SELECT COUNT(*) AS played,COALESCE(SUM(won),0) AS wins,COALESCE(SUM(delta),0) AS net FROM player_results WHERE user=?'),
  };
- const resultRow=r=>({tableId:r.id,kind:r.kind,format:r.format,stake:r.stake,prize:r.prize,each:r.each_amount,winners:JSON.parse(r.winners),score:r.score,finishedAt:r.finished});
+ const resultRow=r=>({tableId:r.id,kind:r.kind,format:r.format,color:r.color??null,stake:r.stake,prize:r.prize,each:r.each_amount,winners:JSON.parse(r.winners),score:r.score,finishedAt:r.finished});
  // Every money change is all or nothing.
  function tx(work){
   db.exec('BEGIN IMMEDIATE');
@@ -89,7 +91,7 @@ export function openStore(path=':memory:',{log=console}={}){
   setMeta:(key,value)=>{q.setMeta.run(key,value);},
   // A paid-out match: what each player won or lost against their entry.
   saveResult:r=>tx(()=>{
-   q.result.run(r.tableId,r.kind,r.format,r.stake,r.prize,r.each,JSON.stringify(r.winners),r.score??null,r.finishedAt);
+   q.result.run(r.tableId,r.kind,r.format,r.stake,r.prize,r.each,JSON.stringify(r.winners),r.score??null,r.finishedAt,r.color??null);
    for(const user of r.players){const won=r.winners.includes(user);q.playerResult.run(user,r.tableId,won?1:0,(won?r.each:0)-r.stake,r.finishedAt);}
   }),
   recentResults:n=>q.recent.all(n).map(resultRow),

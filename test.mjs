@@ -93,16 +93,16 @@ test('classic 1v1: create a table with any stake, a second player joins, both re
  assert.equal((await post('/api/dismiss',b)).status,200);
 });
 
-test('spin 2v2: four seats, the wheel picks the prize from the stake, the winning side splits it',async t=>{
+test('spin 2v2: four seats, the table colour fixes the prize, the winning side splits it',async t=>{
  const {post,state,users}=await lobbyApp(t);const [a,b,c,d]=users;
  await post('/api/tables',a,{kind:'spin',format:'2v2',stake:10});
- const tb=(await state(b)).tables[0];assert.equal(tb.label,'Spin Counter 2v2');assert.deepEqual(tb.wheel,[30,40,60,100,200,400]);assert.equal(tb.total,4);
+ const tb=(await state(b)).tables[0];assert.equal(tb.label,'Spin Counter 2v2');assert.equal(tb.color,'green');assert.equal(tb.wheel,undefined);assert.equal(tb.total,4);
  await post('/api/join',b,{tableId:tb.id,team:0});await post('/api/join',c,{tableId:tb.id});await post('/api/join',d,{tableId:tb.id});
  const teams=(await state(a)).table.teams;assert.equal(teams[0].length,2);assert.equal(teams[1].length,2);
  for(const u of [a,b,c])await post('/api/ready',u);
  assert.equal((await state(a)).table.phase,'open');
  await post('/api/ready',d);await tick();
- const s=await state(a);assert.equal(s.table.phase,'playing');assert.ok(tb.wheel.includes(s.table.prize));assert.equal(s.table.wheel[s.table.prizeIndex],s.table.prize);
+ const s=await state(a);assert.equal(s.table.phase,'playing');assert.equal(s.table.prize,30);
  await post('/api/mock-result',c,{team:0});
  for(const [u,won] of [[a,true],[b,true],[c,false],[d,false]])assert.equal((await state(u)).me.balance,won?990+s.table.prize/2:990);
 });
@@ -169,7 +169,7 @@ test('Spin Counter 1v1 is a 4-player bracket: two semifinals queue for servers, 
   async poll(){return {ready:true,address:'192.0.2.70:27015',status:'ready'}},async stop(){return {stopped:true}}};
  const {post,state,users}=await lobbyApp(t,{},{provider});const [a,b,c,d]=users;
  await post('/api/tables',a,{kind:'spin',format:'1v1',stake:10});
- const tb=(await state(b)).tables[0];assert.equal(tb.bracket,true);assert.equal(tb.total,4);assert.deepEqual(tb.wheel,[30,40,60,100,200,400]);
+ const tb=(await state(b)).tables[0];assert.equal(tb.bracket,true);assert.equal(tb.total,4);assert.equal(tb.color,'green');
  for(const u of [b,c,d])assert.equal((await post('/api/join',u,{tableId:tb.id})).status,200);
  for(const u of [a,b,c,d])await post('/api/ready',u);await tick();
  let s=await state(a);assert.equal(s.table.phase,'playing');assert.deepEqual(s.table.matches.map(m=>m.state),['live','queued']);
