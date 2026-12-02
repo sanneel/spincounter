@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ექვსი ჭიქა</title>
+<link rel="stylesheet" href="/cups.css">
+
+</head>
+<body>
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+ <linearGradient id="cupBody" x1="0" x2="1"><stop offset="0" stop-color="#5e1a03"/><stop offset=".22" stop-color="#b8380a"/><stop offset=".42" stop-color="#ff7a3d"/><stop offset=".6" stop-color="#d9480f"/><stop offset="1" stop-color="#4a1402"/></linearGradient>
+ <linearGradient id="cupRim" x1="0" x2="1"><stop offset="0" stop-color="#3d1001"/><stop offset=".4" stop-color="#a8320a"/><stop offset=".6" stop-color="#8a2906"/><stop offset="1" stop-color="#2f0c01"/></linearGradient>
+ <radialGradient id="cupTop" cx=".42" cy=".4" r=".7"><stop offset="0" stop-color="#ff9a66"/><stop offset="1" stop-color="#b8380a"/></radialGradient>
+ <radialGradient id="cupShade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs></svg>
+<main>
+ <div class="top">
+  <div>
+   <h1>ექვსი ჭიქა</h1>
+   <p class="muted">აირჩიე ჭიქა. თუ ფინალს მოიგებ, რაც შენს ჭიქაშია, ის არის შენი პრიზი.</p>
+  </div>
+  <div class="entry" id="entry" role="group" aria-label="შესვლის თანხა"></div>
+ </div>
+ <div class="prizes" id="prizes" aria-label="რა დევს ჭიქებში"></div>
+ <div class="table"><div class="slots" id="slots"></div></div>
+ <div class="panel">
+  <p class="status" id="status" role="status"></p>
+  <div class="actions" id="actions"></div>
+  <details class="fair"><summary>სამართლიანობის შემოწმება</summary>
+   <p>არჩევამდე ნაჩვენები თითის ანაბეჭდი (SHA-256): <code id="commit"></code></p>
+   <p>საიდუმლო, რომლითაც ჭიქები დალაგდა: <code id="seed">გაიხსნება არჩევის შემდეგ</code></p>
+   <p>საიდუმლოს SHA-256 ანაბეჭდს უდრის, ანუ ჭიქების შიგთავსი არჩევამდე იყო დადგენილი და არ შეცვლილა. არევა მხოლოდ ანიმაციაა.</p>
+  </details>
+ </div>
+</main>
+<script src="/cups.js"></script>
+</body>
+</html>
