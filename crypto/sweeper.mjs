@@ -23,7 +23,7 @@ import {fileURLToPath} from 'node:url';
 import {encodeFunctionData,erc20Abi,getAddress,parseUnits,formatUnits} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
 import {readKeyFile,checkKeyNetwork,chainFor,server} from './tools.mjs';
-import {makeJournal} from './journal.mjs';
+import {openRequiredJournal} from './journal.mjs';
 import {makeAlerts} from './alerts.mjs';
 import {txLink} from './signer.mjs';
 import {depositAccount,addressOfKey} from './hd.mjs';
@@ -121,8 +121,7 @@ export async function sweepChain({chain,keys,api,journal,alert=async()=>{},env=p
 
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
  const keys=readKeyFile(process.env.WALLET_FILE),api=server();
- if(!process.env.SIGNER_LOG)throw new Error('Set SIGNER_LOG to the payout and sweep log file');
- const journal=makeJournal(process.env.SIGNER_LOG),alerts=makeAlerts(process.env);
+ const alerts=makeAlerts(process.env),journal=await openRequiredJournal(process.env.SIGNER_LOG,{alert:alerts.send});
  for(const key of String(process.env.CRYPTO_CHAINS||'').split(/[ ,]+/).filter(Boolean)){
   try{
    const r=await sweepChain({chain:chainFor(key),keys,api,journal,alert:alerts.send});

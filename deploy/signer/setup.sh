@@ -62,6 +62,18 @@ ask_passphrase(){
 }
 # in memory only (/run is tmpfs): gone after a reboot
 remember_passphrase(){ install -d -m 700 "$RUN"; (umask 077; printf '%s' "$REPLY_PASS" >"$PASS"); }
+# The payout and sweep log counts the 24-hour cap. It is made here, by root, and
+# made append-only: the signer can add lines but not shorten, rename or delete it
+# (only root can, with chattr -a). The signer refuses to pay when it is missing.
+protect_log(){
+ install -d -m 700 -o "$SVC" -g "$SVC" "$LOGDIR"
+ if [ ! -e "$JOURNAL" ]; then
+  [ -s "$KEY" ] && echo "WARNING: the payout log was missing. A new, empty one is made: the 24-hour cap counts from zero again."
+  install -m 600 -o "$SVC" -g "$SVC" /dev/null "$JOURNAL"
+ fi
+ chattr +a "$JOURNAL" 2>/dev/null || echo "WARNING: could not make $JOURNAL append-only (chattr +a): the signer could shorten it."
+}
+log_protected(){ lsattr "$JOURNAL" 2>/dev/null | awk '{print $1}' | grep -q a; }
 
 check_ssh_key(){
  local f ok=0 files=(/root/.ssh/authorized_keys)
@@ -78,7 +90,7 @@ system_setup(){
  local o=(-y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
  apt-get update -q
  apt-get "${o[@]}" upgrade
- apt-get "${o[@]}" install ca-certificates curl xz-utils ufw unattended-upgrades util-linux
+ apt-get "${o[@]}" install ca-certificates curl xz-utils ufw unattended-upgrades util-linux e2fsprogs
  printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
  # TRON transactions expire after 10 minutes: the clock must be right
  timedatectl set-ntp true 2>/dev/null || true
@@ -137,6 +149,7 @@ install_code(){
  install -d -m 700 -o "$SVC" -g "$SVC" "$DATA"
  install -d -m 755 "$APP" "$APP/releases"
  install -d -m 700 "$CONF"
+ protect_log
  rel="$APP/releases/$(date -u +%Y%m%d-%H%M%S)"
  mkdir "$rel"
  tar -xzf "$bundle" -C "$rel" --no-same-owner
@@ -320,6 +333,8 @@ cmd_lock(){ rm -f "$PASS"; echo "Locked: nothing is signed or swept until spinco
 cmd_start(){
  configured || die "not ready: make the keys (spincounter-signer keygen) and fill every CHANGE_ME in $ENVF"
  unlocked || die "locked: spincounter-signer unlock"
+ [ -e "$JOURNAL" ] || die "the payout log $JOURNAL is missing; nothing would be paid. Run: spincounter-signer update <bundle>"
+ log_protected || echo "WARNING: $JOURNAL is not append-only. Fix: chattr +a $JOURNAL"
  if [ -z "$(setting ALERT_TELEGRAM_BOT_TOKEN)$(setting ALERT_WEBHOOK_URL)" ]; then echo "WARNING: no alert channel in $ENVF: payouts and sweeps are only logged."; fi
  if [ -z "$(grep -E '^COLD_WALLET_[A-Z0-9_]+=.+' "$ENVF" || true)" ]; then echo "WARNING: no COLD_WALLET_ address in $ENVF: nothing above the float leaves the hot wallet."; fi
  systemctl enable --now spincounter-signer.timer spincounter-sweeper.timer
@@ -337,6 +352,7 @@ cmd_stop(){
 
 cmd_status(){
  if unlocked; then echo "Key file: unlocked"; else echo "Key file: LOCKED (nothing is signed or swept): spincounter-signer unlock"; fi
+ if [ ! -e "$JOURNAL" ]; then echo "Payout log: MISSING (nothing is paid or swept)"; elif log_protected; then echo "Payout log: append-only"; else echo "Payout log: NOT append-only (chattr +a $JOURNAL)"; fi
  systemctl list-timers 'spincounter-*' --all --no-pager
  echo
  if [ -s "$JOURNAL" ]; then echo "Latest payouts and sweeps ($JOURNAL):"; tail -n 8 "$JOURNAL"; echo; fi

@@ -5,7 +5,7 @@
 // one cold wallet address.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,writeFileSync,rmSync,existsSync,mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -20,7 +20,7 @@ import {runOnce} from './crypto/signer.mjs';
 import {coldSweep,sweepChain} from './crypto/sweeper.mjs';
 import {checkKeyNetwork} from './crypto/tools.mjs';
 import {encryptKeys,decryptKeys,openKeyFile} from './crypto/keyfile.mjs';
-import {makeJournal} from './crypto/journal.mjs';
+import {makeJournal,openRequiredJournal} from './crypto/journal.mjs';
 import {makeAlerts} from './crypto/alerts.mjs';
 import {outScript} from './crypto/utxo.mjs';
 import {compressedOf,tronAddress,decodeSigned} from './crypto/tron.mjs';
@@ -286,4 +286,32 @@ test('the log is one JSON line per event, the cap counts 24 hours; alerts go to 
  await makeAlerts({ALERT_WEBHOOK_URL:'https://fail.test/hook'},{fetcher,log:quiet}).send('x');
  assert.throws(()=>makeAlerts({ALERT_WEBHOOK_URL:'http://example.test/hook'}),/https/);
  assert.equal(makeAlerts({}).configured,false);
+});
+
+test('a missing payout log stops payouts and sweeps (one alert), and so does one deleted while running',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'spin-req-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const path=join(dir,'payouts.jsonl'),sent=[],alert=async x=>{sent.push(x);};
+ await assert.rejects(openRequiredJournal(path,{alert}),/payout log .* is missing\. Nothing is paid or swept/);
+ await assert.rejects(openRequiredJournal(path,{alert}),/missing/);
+ assert.equal(sent.length,1,'one alert, not one a minute');
+ assert.ok(!existsSync(path),'never made by the signer itself');
+ await assert.rejects(openRequiredJournal('',{alert}),/Set SIGNER_LOG/);
+
+ writeFileSync(path,'');           // setup.sh makes it (append-only)
+ const j=await openRequiredJournal(path,{alert});
+ assert.ok(!existsSync(join(dir,'.log-missing-alerted')),'back: the next loss alerts again');
+ j.add('payout',{id:'w1',coin:'USD',raw:'18000000'});
+ assert.equal(j.paidToday('USD'),18_000_000n);
+ rmSync(path);
+ assert.throws(()=>j.paidToday('USD'),/disappeared/,'no fresh count from zero');
+ assert.throws(()=>j.add('payout',{id:'w2',coin:'USD',raw:'1'}),/disappeared/);
+ assert.ok(!existsSync(path));
+
+ // the signer, opened on a log that is then deleted, holds the withdrawal instead of paying it
+ writeFileSync(path,'');
+ const jr=await openRequiredJournal(path,{alert});rmSync(path);
+ let signed=0;
+ await assert.rejects(runOnce({api:{get:async()=>({withdrawals:[{id:'w3',chain:'tronNile',family:'tron',token:'USDT',tokenAddress:NILE.tokens.USDT.address,to:TRON_TO,raw:'1000000',units:3}],hot:{tronNile:tronAddress(HOT_PUB)}})},
+  account:privateKeyToAccount(HOT_KEY),privateKey:HOT_KEY,chains:()=>({...NILE,api:{post:async()=>{signed++;return {};}}}),log:quiet,journal:jr,dailyMax:{USD:'100'}}),/disappeared/);
+ assert.equal(signed,0);
 });

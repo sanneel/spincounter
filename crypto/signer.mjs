@@ -23,7 +23,7 @@ import {fileURLToPath} from 'node:url';
 import {encodeFunctionData,erc20Abi,getAddress,isAddress,parseUnits,formatUnits} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
 import {readKeyFile,checkKeyNetwork,chainFor,server,sleep} from './tools.mjs';
-import {makeJournal} from './journal.mjs';
+import {makeJournal,openRequiredJournal} from './journal.mjs';
 import {makeAlerts} from './alerts.mjs';
 import {addressOfKey} from './hd.mjs';
 import {signUtxoWithdrawal} from './utxo.mjs';
@@ -102,8 +102,7 @@ if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.ar
  const keys=readKeyFile(process.env.WALLET_FILE);
  const account=privateKeyToAccount(keys.hotPrivateKey),api=server(),cache={};
  const chains=key=>{if(!cache[key]){const c=chainFor(key);checkKeyNetwork(keys,c);cache[key]=c;}return cache[key];};
- if(!process.env.SIGNER_LOG)throw new Error('Set SIGNER_LOG to the payout log file: the daily cap is counted from it');
- const journal=makeJournal(process.env.SIGNER_LOG),alerts=makeAlerts(process.env);
+ const alerts=makeAlerts(process.env),journal=await openRequiredJournal(process.env.SIGNER_LOG,{alert:alerts.send});
  const dailyMax={USD:process.env.SIGNER_DAILY_MAX_USD||'1000',BTC:process.env.SIGNER_DAILY_MAX_BTC||'0.02',LTC:process.env.SIGNER_DAILY_MAX_LTC||'20'};
  const maxAmount=process.env.SIGNER_MAX_AMOUNT||'500',maxCoin={BTC:process.env.SIGNER_MAX_BTC||'0.01',LTC:process.env.SIGNER_MAX_LTC||'10'};
  const quiet=process.argv.includes('--quiet');
