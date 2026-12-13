@@ -158,7 +158,9 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(region&&!regions.includes(region))throw fail(400,'There is no server in that region');
   // One region in the pool: every table is there, nothing to choose.
   const where=region||(regions.length===1?regions[0]:null);
-  const chosen=chooseMap(format,map,customMap);
+  // SpinCounter and 1v1 always play on their format's default map: a map or workshop link sent in is ignored.
+  const fixedMap=kind==='spin'||format==='1v1';
+  const chosen=fixedMap?chooseMap(format):chooseMap(format,map,customMap);
   if(byUser.has(uid))throw fail(409,'You are already at another table');
   let openCount=0;for(const x of tables.values())if(x.phase==='open')openCount++;
   if(openCount>=maxOpen)throw fail(429,'Too many open tables');

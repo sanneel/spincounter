@@ -3,17 +3,19 @@
   const by = id => document.getElementById(id);
   const loginState = new URLSearchParams(location.search).get("login");
   const STAKES = [5,10,25,50,100];
-  const FILTERS = [["all","All formats"],["1v1","1v1"],["1v1awp","1v1 AWP"],["2v2","2v2"],["5v5","5v5"]];
-  const KIND_FILTERS = [["all","All modes"],["spin","SpinCounter"],["classic","Classic"]];
-  const KIND_TEXT = {spin:"SpinCounter",classic:"Classic"};
+  // The three modes: SpinCounter (a 1v1 bracket on its own map), 1v1 (always aim_map) and 5v5 (the creator picks the map).
+  const MODES = [["spin","1v1","SpinCounter"],["classic","1v1","1v1"],["classic","5v5","5v5"]];
+  // Open matches start on the SpinCounter tab.
+  const LOBBY_TABS = [["spin","SpinCounter"],["1v1","1v1"],["5v5","5v5"],["all","All"]];
+  const inTab = (t,tab) => tab==="all"||(tab==="spin"?t.kind==="spin":t.kind==="classic"&&t.format===tab);
+  // Map photos shipped with the site, by map name. Other maps get a plain plate.
+  const PHOTO = {"Dust II":"dust2","Mirage":"mirage","Inferno":"inferno","Nuke":"nuke","Ancient":"ancient"};
   const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",provisioning:"Preparing the server…",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
-  let state = null, busy = false, pollError = "", refreshing = false, filter = "all", kindFilter = "all";
+  let state = null, busy = false, pollError = "", refreshing = false, kindFilter = "spin";
   let actionError = loginState==="denied" ? "This account does not have access." : loginState==="failed" ? "Sign-in failed. Try again." : "";
-  const pick = {kind:"spin", format:"1v1", stake:10, levels:"", region:"", color:""};
+  const pick = {kind:"spin", format:"1v1", stake:10, levels:"", region:"", color:"", map:""};
   // FACEIT level limits offered in the create popup: "min-max", "" = anyone.
   const LEVELS = [["","Anyone"],["1-3","1–3"],["4-7","4–7"],["6-10","6–10"],["8-10","8–10"]];
-  // Not offered in the create popup.
-  const HIDDEN_FORMATS = {spin:["2v2"]};
 
   const set = (id,text) => { by(id).textContent = text; };
   const show = (id,visible) => { by(id).hidden = !visible; };
@@ -29,7 +31,8 @@
   // Can this viewer sit at a table with this level limit?
   const levelOk = t => !t.levels||Boolean(state.me?.faceit&&state.me.faceit.level>=t.levels.min&&state.me.faceit.level<=t.levels.max);
   const lvlTag = level => el("span",level,"lvl"+(level>=8?" high":level>=4?" mid":""));
-  const tableTags = t => [t.levels&&levelText(t.levels),t.region&&state.regions.length>1&&regionName(t.region),t.map].filter(Boolean);
+  const tableTags = t => [t.kind!=="spin"&&state.formats[t.format].label,t.levels&&levelText(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean);
+  const modeName = (kind,format) => kind==="spin"?"SpinCounter"+(format==="1v1"?"":" "+state.formats[format].label):state.formats[format]?.label||format;
 
   // A row of toggle buttons. Buttons are only rebuilt when the options change,
   // so the 2-second refresh does not steal keyboard focus.
@@ -80,25 +83,31 @@
   }
 
   /* ---------- quick play ---------- */
-  const offeredFormats = kind => state.kinds[kind].formats.filter(f=>!HIDDEN_FORMATS[kind]?.includes(f));
   const isBracket = (kind,format) => (state.kinds[kind].bracket||[]).includes(format);
   const seatCount = (kind,format) => isBracket(kind,format)?4:state.formats[format].size*2;
-  function renderPickers(kindId,formatId,stakeId){
-    if(!offeredFormats(pick.kind).includes(pick.format))pick.format=offeredFormats(pick.kind)[0];
-    choices(kindId,Object.keys(state.kinds).map(k=>[k,KIND_TEXT[k]]),pick.kind,v=>{pick.kind=v;});
-    choices(formatId,offeredFormats(pick.kind).map(f=>[f,state.formats[f].label,seatCount(pick.kind,f)+" players"]),pick.format,v=>{pick.format=v;});
+  const isFive = () => pick.kind==="classic"&&pick.format==="5v5";
+  function modeSub(kind,format){
+    const n=seatCount(kind,format)+" players";
+    if(kind==="spin")return n+" · bracket · own map";
+    if(format==="5v5")return n+" · "+(state.maps?.["5v5"]?.length||0)+" maps";
+    return n+" · "+(state.maps?.[format]?.[0]?.name||"own map");
+  }
+  function renderPickers(kindId,stakeId){
+    const modes=MODES.filter(([k,f])=>state.kinds[k]?.formats.includes(f));
+    if(!modes.some(([k,f])=>k===pick.kind&&f===pick.format))[pick.kind,pick.format]=modes[0];
+    choices(kindId,modes.map(([k,f,label])=>[k+"|"+f,label,modeSub(k,f)]),pick.kind+"|"+pick.format,v=>{[pick.kind,pick.format]=v.split("|");});
     choices(stakeId,STAKES.map(n=>[n,money(n)]),pick.stake,v=>{pick.stake=v;});
   }
   function renderPlay(){
-    renderPickers("qKind","qFormat","qStake");
+    renderPickers("qKind","qStake");
     const me=state.me,stake=pick.stake,spin=pick.kind==="spin";
     const found=state.lobby.quick[pick.kind+"|"+pick.format+"|"+stake];
     const players=seatCount(pick.kind,pick.format),size=state.formats[pick.format].size;
     show("intro",!me);
-    show("formatField",offeredFormats(pick.kind).length>1);
     show("qPlay",Boolean(me));show("qLogin",!me);
-    // the dialog only adds something when there is a level or region to choose
-    show("openCreate",Boolean(me)&&(state.faceit||state.regions.length>1));
+    // the dialog only adds something when there is a map, a level or a region to choose
+    show("openCreate",Boolean(me)&&(isFive()||state.faceit||state.regions.length>1));
+    set("openCreate",isFive()?"Choose the map":"Choose level or region");
     if(me){
       const poor=me.balance<stake;
       by("qPlay").disabled=busy||poor;
@@ -110,7 +119,7 @@
     set("qWinLabel",spin?"Prize colour":size>1?"Winning team takes":"Winner takes");
     // the table you would join keeps its colour; a new one gets the scheduled colour
     if(spin)setTag("qWin",found?.color||state.nextColor,true);else{by("qWin").dataset.color="";set("qWin",money(stake*size*2));}
-    set("qWinNote",spin?"Set when the table opens. What each colour pays is under Questions.":size>1?money(stake*2)+" each":"");
+    set("qWinNote",spin?"Set when the match opens. What each colour pays is under Questions.":size>1?money(stake*2)+" each":"");
   }
 
   /* ---------- recent results ---------- */
@@ -133,7 +142,7 @@
       const body=el("div",undefined,"win-body");
       body.append(el("strong",r.winners.map(w=>w.name).join(" & "),"win-name"));
       const meta=el("span",undefined,"win-meta");
-      meta.append(el("span",KIND_TEXT[r.kind]+" "+state.formats[r.format].label,"chip"),el("span",ago(r.at),"win-time"+(Date.now()-r.at<600000?" fresh":"")));
+      meta.append(el("span",modeName(r.kind,r.format),"chip"),el("span",ago(r.at),"win-time"+(Date.now()-r.at<600000?" fresh":"")));
       body.append(meta);
       const amount=el("div",undefined,"win-amt");
       // a SpinCounter win shows its colour, never the amount
@@ -175,10 +184,10 @@
     if(!id)return;
     loadInvite(id);
     const box=by("inviteRows");
-    if(invite.id!==id||invite.data===undefined){box.replaceChildren(el("li","Loading the table…","empty"));return;}
+    if(invite.id!==id||invite.data===undefined){box.replaceChildren(el("li","Loading the match…","empty"));return;}
     if(!invite.data){
-      const li=el("li",undefined,"empty");li.append(el("span","This table has started or no longer exists. "));
-      const go=el("a","See open tables","link");go.href="#/";li.append(go);
+      const li=el("li",undefined,"empty");li.append(el("span","This match has started or no longer exists. "));
+      const go=el("a","See open matches","link");go.href="#/";li.append(go);
       box.replaceChildren(li);return;
     }
     box.replaceChildren(tableRow(invite.data));
@@ -197,7 +206,7 @@
     const li=el("li",undefined,"hist");
     li.append(el("span",m.won?"Won":"Lost","badge "+(m.won?"ok":"")));
     const mid=el("div",undefined,"hist-mid");
-    mid.append(el("strong",KIND_TEXT[m.kind]+" "+(state.formats[m.format]?.label||m.format)),el("small",[when(m.at),m.score&&"Score "+m.score].filter(Boolean).join(", ")));
+    mid.append(el("strong",modeName(m.kind,m.format)),el("small",[when(m.at),m.score&&"Score "+m.score].filter(Boolean).join(", ")));
     li.append(mid,el("span",money(m.stake)+" entry","hist-entry"),el("b",signed(m.delta),"delta "+(m.delta>0?"pos":m.delta<0?"neg":"")));
     return li;
   }
@@ -250,10 +259,20 @@
     b.addEventListener("click",()=>act("join",{tableId:t.id}));
     return b;
   }
+  // The picture on top of a match card: the map photo, or for SpinCounter its prize colour and the mark.
+  function ticketArt(t){
+    const spin=t.kind==="spin",photo=!spin&&PHOTO[t.map];
+    const art=el("div",undefined,"art"+(spin?" spin":photo?" ph":""));
+    art.setAttribute("aria-hidden","true");
+    if(photo){const img=document.createElement("img");img.alt="";img.loading="lazy";img.src="/assets/maps/"+photo+".jpg";art.append(img);}
+    else art.append(el("i",undefined,"ic"));
+    art.append(el("span",spin?modeName(t.kind,t.format):state.formats[t.format].label,"tag"),el("b",spin?"Spin":t.map||state.formats[t.format].label,"x"));
+    return art;
+  }
   function tableRow(t){
     const row=el("li",undefined,"row "+t.kind+(t.mine?" mine":""));
     const game=el("div",undefined,"c-game");
-    game.append(el("strong",KIND_TEXT[t.kind]+" "+state.formats[t.format].label));
+    game.append(el("strong",t.kind==="spin"?modeName(t.kind,t.format):t.map||modeName(t.kind,t.format)));
     const info=el("span",undefined,"tags");
     for(const tag of tableTags(t))info.append(el("span",tag));
     // signed-in viewers see who is already sitting
@@ -265,39 +284,39 @@
     game.append(info);
     const entry=el("div",money(t.stake),"c-entry");entry.dataset.label="Entry";
     // no prize on the list: a SpinCounter row is tinted with its colour; the name is there for screen readers and on hover
-    if(t.kind==="spin"&&t.color){row.dataset.color=t.color;row.title=colorLabel(t.color)+" table";game.prepend(el("span",colorLabel(t.color)+" table","sr-only"));}
+    if(t.kind==="spin"&&t.color){row.dataset.color=t.color;row.title=colorLabel(t.color)+" match";game.prepend(el("span",colorLabel(t.color)+" match","sr-only"));}
     const seats=el("div",undefined,"c-seats");seats.append(seatDots(t));
     const go=el("div",undefined,"c-go");go.append(joinButton(t));
-    row.append(game,entry,seats,go);
+    row.append(ticketArt(t),game,entry,seats,go);
     return row;
   }
   let rowsKey="";
   function renderLists(){
     const all=state.tables||[];
-    // Filters appear only when there is something to tell apart.
-    const kinds=KIND_FILTERS.filter(([k])=>k==="all"||all.some(t=>t.kind===k));
-    const formats=FILTERS.filter(([f])=>f==="all"||all.some(t=>t.format===f));
-    if(!kinds.some(([k])=>k===kindFilter))kindFilter="all";
-    if(!formats.some(([f])=>f===filter))filter="all";
-    show("kindFilter",kinds.length>2);show("filters",formats.length>2);
-    show("filterBar",kinds.length>2||formats.length>2);
-    if(kinds.length>2)choices("kindFilter",kinds,kindFilter,v=>{kindFilter=v;});else kindFilter="all";
-    if(formats.length>2)choices("filters",formats,filter,v=>{filter=v;});else filter="all";
+    // one tab per mode, SpinCounter first; each shows how many are open
+    const count=tab=>all.filter(t=>inTab(t,tab)).length;
+    choices("kindFilter",LOBBY_TABS.map(([v,label])=>[v,label+" · "+count(v)]),kindFilter,v=>{kindFilter=v;});
     const {tables:total,waiting}=state.lobby;
-    set("lobbyCount",total?total+(total===1?" table, ":" tables, ")+waiting+(waiting===1?" player waiting":" players waiting"):"");
+    set("lobbyCount",total?total+(total===1?" match, ":" matches, ")+waiting+(waiting===1?" player waiting":" players waiting"):"");
     // closest to starting first
-    const list=all.filter(t=>(kindFilter==="all"||t.kind===kindFilter)&&(filter==="all"||t.format===filter))
-      .sort((a,b)=>(a.total-a.taken)-(b.total-b.taken));
-    const key=JSON.stringify([list,all.length,total,state.me&&[state.me.balance,state.me.faceit?.level],Boolean(state.table),busy]);
+    const list=all.filter(t=>inTab(t,kindFilter)).sort((a,b)=>(a.total-a.taken)-(b.total-b.taken));
+    const key=JSON.stringify([kindFilter,list,all.length,total,state.me&&[state.me.balance,state.me.faceit?.level],Boolean(state.table),busy]);
     if(key===rowsKey)return;rowsKey=key;
-    show("boardCols",list.length>0);
-    by("rows").replaceChildren(...(list.length?list.map(tableRow):[el("li",all.length?"No open tables match these filters.":"No one is waiting right now.","empty")]));
-    if(total>all.length)by("rows").append(el("li","Showing the "+all.length+" tables closest to starting. Play above searches all "+total+".","empty"));
+    const tabName=LOBBY_TABS.find(([v])=>v===kindFilter)[1];
+    by("rows").replaceChildren(...(list.length?list.map(tableRow):[el("li",kindFilter==="all"?"No one is waiting right now.":"No "+tabName+" matches are open right now.","empty")]));
+    if(total>all.length)by("rows").append(el("li","Showing the "+all.length+" matches closest to starting. Play above searches all "+total+".","empty"));
   }
   function renderCreate(){
     const formats=state.formats;
-    set("rvMode",KIND_TEXT[pick.kind]);set("rvFormat",formats[pick.format].label);set("rvEntry",money(pick.stake));
+    set("rvMode",modeName(pick.kind,pick.format));set("rvFormat",formats[pick.format].label);set("rvEntry",money(pick.stake));
     show("levelField",Boolean(state.faceit));show("regionField",state.regions.length>1);
+    // only 5v5 chooses a map; SpinCounter and 1v1 always use their own
+    show("mapField",isFive());
+    if(isFive()){
+      const names=(state.maps?.["5v5"]||[]).map(m=>m.name);
+      if(!names.includes(pick.map))pick.map=names[0]||"";
+      choices("mapPick",names.map(n=>[n,n]),pick.map,v=>{pick.map=v;});
+    }
     choices("levelPick",LEVELS,pick.levels,v=>{pick.levels=v;});
     if(!state.regions.includes(pick.region))pick.region=state.regions[0]||"";
     choices("regionPick",state.regions.map(code=>[code,regionName(code)]),pick.region,v=>{pick.region=v;});
@@ -310,12 +329,12 @@
     // only the operator chooses; everyone else gets the scheduled colour
     show("colorField",spin&&Boolean(me?.host));
     if(spin&&me?.host)choices("colorPick",[["","Scheduled: "+colorLabel(state.nextColor)],...state.colors.map(c=>[c.key,c.label])],pick.color,v=>{pick.color=v;});
-    set("winLabel",spin?"Table colour":"Winning team takes");
+    set("winLabel",spin?"Match colour":"Winning team takes");
     if(spin)setTag("winValue",(me?.host&&pick.color)||state.nextColor,true);else{by("winValue").dataset.color="";set("winValue",money(pot));}
     show("createBtn",Boolean(me));show("createLogin",!me);
     const outside=Boolean(me&&range&&!levelOk({levels:range}));
     by("createBtn").disabled=busy||Boolean(state.table)||(me&&me.balance<stake)||outside;
-    set("createBtn",state.table?"Finish your current table first":me&&me.balance<stake?"Not enough balance":outside?(me.faceit?"Your level is "+me.faceit.level:"No FACEIT profile found"):"Open table");
+    set("createBtn",state.table?"Finish your current match first":me&&me.balance<stake?"Not enough balance":outside?(me.faceit?"Your level is "+me.faceit.level:"No FACEIT profile found"):"Open match");
   }
   function pickedLevels(){
     if(!state.faceit||!pick.levels)return null;
@@ -343,7 +362,7 @@
   }
   function renderTable(t){
     const fmt=state.formats[t.format].label;
-    set("tvLabel",KIND_TEXT[t.kind]+" "+fmt);
+    set("tvLabel",modeName(t.kind,t.format));
     show("shareTable",t.phase==="open");if(t.phase!=="open")set("shareFeedback","");
     by("tvMeta").replaceChildren(...[money(t.stake)+" entry",t.taken+" of "+t.total+" players",t.map&&"Map: "+t.map,t.levels&&levelText(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map(x=>el("li",x)));
     const cur=t.current;
@@ -368,7 +387,7 @@
     for(const side of [0,1])by(side?"rosterB":"rosterA").replaceChildren(...Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i],t)));
     if(t.kind==="spin"){
       set("potLabel","Prize");setTag("potValue",t.color,true);by("potCard").dataset.color=t.color;
-      set("potNote","Fixed when the table opened. The winner of the final takes it.");
+      set("potNote","Fixed when the match opened. The winner of the final takes it.");
     }else{set("potLabel","Pot");by("potValue").dataset.color="";set("potValue",money(t.pot));delete by("potCard").dataset.color;set("potNote","Split by the winning team");}
     const seat=t.teams.flat().find(s=>s.me),seated=t.teams.flat(),readyN=seated.filter(s=>s.ready).length;
     show("waitPanel",t.phase==="open");
@@ -408,7 +427,7 @@
       set("resultTitle",won?"You won the "+(t.bracket?"tournament":"match"):r.winners.join(", ")+" won");
       set("resultAmount",won?(t.kind==="spin"?"The "+colorLabel(t.color).toLowerCase()+" prize was added to your balance":"+"+money(r.each)+" added to your balance"):seat?"Your "+money(t.stake)+" entry went to the winner":"");
       set("resultScore",r.score||"—");
-      set("resultFormat",KIND_TEXT[t.kind]+" "+fmt);
+      set("resultFormat",modeName(t.kind,t.format));
       set("resultRef",t.id.slice(0,8).toUpperCase());
     }
     show("dismiss",["complete","error"].includes(t.phase));
@@ -513,7 +532,7 @@
   by("createBtn").addEventListener("click",async()=>{
     const stake=pick.stake;
     const range=pickedLevels();
-    await act("tables",{kind:pick.kind,format:pick.format,stake,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined,color:pick.kind==="spin"&&state.me?.host&&pick.color?pick.color:undefined});
+    await act("tables",{kind:pick.kind,format:pick.format,stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined,color:pick.kind==="spin"&&state.me?.host&&pick.color?pick.color:undefined});
     if(state?.table)dialog.close();
     else if(actionError){set("createError",actionError);show("createError",true);}
   });
@@ -526,14 +545,14 @@
     else{
       // a running match cannot be left: put the table back in the address bar
       if(hashTable()!==t.id)history.pushState(null,"","#/table/"+t.id);
-      actionError="The match is in progress. You can return to the tables when it ends.";render();
+      actionError="The match is in progress. You can return to the list when it ends.";render();
     }
   }
   by("back").addEventListener("click",backToTables);
   by("shareTable").addEventListener("click",async()=>{
     const t=state?.table;if(!t)return;
     const link=location.origin+"/#/table/"+t.id;
-    try{await navigator.clipboard.writeText(link);set("shareFeedback","Link copied. Anyone with it can join this table.");}
+    try{await navigator.clipboard.writeText(link);set("shareFeedback","Link copied. Anyone with it can join this match.");}
     catch{set("shareFeedback",link);}
   });
   by("dismiss").addEventListener("click",()=>act("dismiss"));
@@ -545,19 +564,13 @@
     const a=state?.table?.current?.address||state?.table?.server?.address;if(!validAddress(a))return;
     try{await navigator.clipboard.writeText("connect "+a);set("copyFeedback","Copied: connect "+a+". Open the console (~) in CS2 and paste it.");}catch{set("copyFeedback","Could not copy. Select the text and copy it yourself.");}
   });
-  // The two agents beside the controls.
-  for(const [box,file] of [["duelCt","/hero-ct.webp?v=5"],["duelT","/hero-t.webp?v=5"]]){
-    const img=new Image();img.alt="";img.className="fighter";
-    img.onload=()=>by(box).replaceChildren(img);
-    img.src=file;
-  }
   // theme.js picked the theme before the page was drawn; this only switches it.
   const root=document.documentElement;
   function showTheme(){
     const dark=root.dataset.theme==="dark";
     const label=dark?"Switch to light theme":"Switch to dark theme";
     by("theme").setAttribute("aria-label",label);by("theme").title=label;
-    document.querySelector('meta[name="theme-color"]').content=dark?"#14161a":"#ffffff";
+    document.querySelector('meta[name="theme-color"]').content=dark?"#0b0b0b":"#efeae2";
   }
   function setTheme(value){
     root.dataset.theme=value;
@@ -570,7 +583,7 @@
     // Back (or Play) from a table returns to the tables. A seat is only given up after a yes.
     const t=state?.table,from=new URL(e.oldURL).hash;
     if(t&&routeName()==="play"&&hashTable()!==t.id&&from==="#/table/"+t.id){
-      if(t.phase==="open"&&!confirm("Leave this table? Your entry comes back."))history.pushState(null,"","#/table/"+t.id);
+      if(t.phase==="open"&&!confirm("Leave this match? Your entry comes back."))history.pushState(null,"","#/table/"+t.id);
       else backToTables();
       return;
     }
