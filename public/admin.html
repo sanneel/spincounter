@@ -25,12 +25,22 @@
   <a href="#log" data-tab="log">Log</a>
   <a href="/wallet" id="navWallet" hidden>Wallet approvals</a>
  </nav>
+ <button class="bo-lock" id="lockNow" type="button" hidden>Lock now</button>
  <a class="bo-back" href="/">Back to the site</a>
 </aside>
 
 <main class="bo-main">
  <p id="error" class="error" role="alert" hidden></p>
- <section id="denied" class="bo-denied" hidden><h1>Host only</h1><p class="muted">Sign in with the host's Steam account to use the back office.</p><a class="btn primary" href="/auth/steam">Sign in with Steam</a></section>
+ <section id="denied" class="bo-denied" hidden><h1>Signed out</h1><p class="muted">Sign in again with the host's Steam account to use the back office.</p><a class="btn primary" href="/auth/steam">Sign in with Steam</a></section>
+ <section id="unlock" class="bo-denied" hidden>
+  <h1>Unlock the back office</h1>
+  <p class="muted">Enter the 6-digit code from your authenticator app. The back office stays open while you use it and locks after <span id="unlockMin">30</span> idle minutes.</p>
+  <form id="unlockForm" class="unlock-form">
+   <input id="unlockCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="Authenticator code" required>
+   <button class="btn primary" type="submit">Unlock</button>
+  </form>
+  <p id="unlockErr" class="error" role="alert" hidden></p>
+ </section>
 
  <!-- Overview -->
  <section id="tab-overview" class="bo-tab" hidden>

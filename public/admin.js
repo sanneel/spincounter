@@ -15,17 +15,21 @@
   const MODE = (kind,format) => kind==="spin"?"SpinCounter":format==="1v1"?"1v1":format==="5v5"?"5v5":format;
   const PHASE = {open:"Waiting for players",waiting:"In queue",playing:"Playing",complete:"Finished",error:"Stopped"};
 
-  let data=null,period="today",liveFilter="active",tab="overview",plFilter="all",wheelDraft=null,rulesDraft=null;
+  let locked=false,data=null,period="today",liveFilter="active",tab="overview",plFilter="all",wheelDraft=null,rulesDraft=null;
 
   async function get(path){
     const r=await fetch(path,{credentials:"same-origin",cache:"no-store"});
-    if(r.status===403||r.status===401){show("denied",true);throw new Error("denied");}
-    if(!r.ok)throw new Error((await r.json().catch(()=>null))?.error||"Request failed");
-    return r.json();
+    if(r.status===401){setLocked(true);throw new Error("denied");}
+    const out=await r.json().catch(()=>null);
+    // signed out (or no longer the host): the server answers as if the page did not exist
+    if(r.status===404&&out?.error==="not found"){show("denied",true);throw new Error("denied");}
+    if(!r.ok)throw new Error(out?.error||"Request failed");
+    return out;
   }
   async function post(path,payload){
     const r=await fetch(path,{method:"POST",credentials:"same-origin",headers:{"X-Spin-Action":"1","Content-Type":"application/json"},body:JSON.stringify(payload||{})});
     const out=await r.json().catch(()=>null);
+    if(r.status===401&&path!=="/api/admin/unlock"){setLocked(true);throw new Error("denied");}
     if(!r.ok)throw new Error(out?.error||"That did not work");
     return out;
   }
@@ -254,11 +258,26 @@
     }catch(e){failNote(e);}
   }
 
+  /* ---------- unlock (authenticator code) ---------- */
+  function setLocked(on){
+    locked=on;show("unlock",on);document.body.classList.toggle("locked",on);
+    if(on){data=null;for(const s of document.querySelectorAll(".bo-tab"))s.hidden=true;show("lockNow",false);setTimeout(()=>by("unlockCode").focus(),0);}
+  }
+  by("unlockForm").addEventListener("submit",async e=>{
+    e.preventDefault();show("unlockErr",false);
+    const btn=e.submitter||by("unlockForm").querySelector("button");btn.disabled=true;
+    try{const r=await post("/api/admin/unlock",{code:by("unlockCode").value});set("unlockMin",r.minutes);by("unlockCode").value="";setLocked(false);await refresh();route();}
+    catch(err){set("unlockErr",err.message);show("unlockErr",true);by("unlockCode").select();}
+    finally{btn.disabled=false;}
+  });
+  by("lockNow").addEventListener("click",async()=>{try{await post("/api/admin/lock");}catch{}setLocked(true);});
+
   /* ---------- shell ---------- */
   async function act(path,payload,msg){try{await post(path,payload);await refresh();}catch(e){failNote(e);}}
   function route(){
     tab=(location.hash.slice(1)||"overview");if(!by("tab-"+(tab==="watch"?"players":tab)))tab="overview";
-    for(const s of document.querySelectorAll(".bo-tab"))s.hidden=s.id!=="tab-"+(tab==="watch"?"players":tab);
+    for(const s of document.querySelectorAll(".bo-tab"))s.hidden=locked||s.id!=="tab-"+(tab==="watch"?"players":tab);
+    if(locked)return;
     for(const a of document.querySelectorAll("[data-tab]"))a.setAttribute("aria-current",String(a.dataset.tab===tab));
     if(tab==="players"||tab==="watch"){if(tab==="watch"&&plFilter==="all")plFilter="flagged";loadPlayers();}
     if(tab==="log")loadLog();
@@ -266,6 +285,7 @@
   }
   function render(){
     if(!data)return;
+    show("lockNow",data.codeRequired);set("unlockMin",data.unlockMinutes);
     const live=data.lobby.tables.filter(t=>["open","waiting","playing"].includes(t.phase)).length;
     show("navLive",live>0);set("navLive",live);
     const watch=data.flags.flagged;show("navWatch",watch>0);set("navWatch",watch);
@@ -280,6 +300,6 @@
   }
   window.addEventListener("hashchange",route);
   // Overview and Live refresh on their own; editors do not, so typing is never overwritten.
-  setInterval(()=>{if(!document.hidden&&(tab==="overview"||tab==="live"))refresh();},5000);
+  setInterval(()=>{if(!locked&&!document.hidden&&(tab==="overview"||tab==="live"))refresh();},5000);
   refresh().then(route);
 })();

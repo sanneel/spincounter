@@ -4,7 +4,7 @@ import {build} from './server.mjs';
 const IDS=Array.from({length:4},(_,i)=>'7656119800000010'+(i+1));
 const start=async app=>{await new Promise(r=>app.server.listen(0,'127.0.0.1',r)); return 'http://127.0.0.1:'+app.server.address().port};
 test('real Steam route redirects only to Steam, validates signed approved ID, replay denied',async t=>{
- const app=build({APP_ORIGIN:'https://example.test',STEAM_ALLOWLIST:IDS.join(','),LOCAL_TEST_LOGIN:'yes'},{fetcher:async(url,opt)=>{
+ const app=build({APP_ORIGIN:'https://example.test',STEAM_ALLOWLIST:IDS.join(','),ADMIN_STEAMID:IDS[0],LOCAL_TEST_LOGIN:'yes'},{fetcher:async(url,opt)=>{
   if(url==='https://steamcommunity.com/profiles/'+IDS[0]+'/?xml=1')return new Response('<profile><steamID><![CDATA[Zura <b>]]></steamID><avatarMedium><![CDATA[https://avatars.akamai.steamstatic.com/abc_medium.jpg]]></avatarMedium></profile>');
   assert.equal(url,'https://steamcommunity.com/openid/login');assert.equal(opt.body.get('openid.mode'),'check_authentication');return new Response('ns:http://specs.openid.net/auth/2.0\nis_valid:true\n');
  }}),base=await start(app);t.after(()=>app.server.close());
@@ -33,7 +33,7 @@ test('MatchZy config and webhook routes authenticate before returning any match 
    return {accepted:authorization==='Bearer fixture-event'&&body.event==='series_start',providerId:'123'};
   },
  };
- const app=build({APP_ORIGIN:'https://example.test',PROVIDER_MODE:'matchzy',STEAM_ALLOWLIST:IDS.join(',')},{provider}),base=await start(app);
+ const app=build({APP_ORIGIN:'https://example.test',PROVIDER_MODE:'matchzy',STEAM_ALLOWLIST:IDS.join(','),ADMIN_STEAMID:IDS[0]},{provider}),base=await start(app);
  t.after(()=>app.server.close());
  const route=base+'/api/matchzy/config/123.json';
  const no=await fetch(route);assert.equal(no.status,404);
@@ -41,9 +41,10 @@ test('MatchZy config and webhook routes authenticate before returning any match 
  const send=authorization=>fetch(base+'/api/matchzy/webhook',{method:'POST',headers:{authorization,'Content-Type':'application/json'},body:JSON.stringify({event:'series_start'})});
  assert.equal((await send('Bearer fixture-config')).status,401);assert.equal((await send('Bearer fixture-event')).status,200);
 });
-test('without STEAM_ALLOWLIST any Steam account signs in and the first one becomes host',async t=>{
+test('without STEAM_ALLOWLIST any Steam account signs in; only ADMIN_STEAMID is host, and the live site needs it',async t=>{
  const anyId='76561198123456789';
- const app=build({APP_ORIGIN:'https://example.test'},{fetcher:async url=>url.startsWith('https://steamcommunity.com/profiles/')?new Response('',{status:404}):new Response('ns:http://specs.openid.net/auth/2.0\nis_valid:true\n')}),base=await start(app);
+ assert.throws(()=>build({APP_ORIGIN:'https://example.test'}),/ADMIN_STEAMID is required/,'a live site never picks its host by itself');
+ const app=build({APP_ORIGIN:'https://example.test',ADMIN_STEAMID:'76561198000000999'},{fetcher:async url=>url.startsWith('https://steamcommunity.com/profiles/')?new Response('',{status:404}):new Response('ns:http://specs.openid.net/auth/2.0\nis_valid:true\n')}),base=await start(app);
  t.after(()=>app.server.close());
  const sign=await fetch(base+'/auth/steam',{redirect:'manual'}),dest=new URL(sign.headers.get('location'));
  const cookie=sign.headers.getSetCookie()[0].split(';')[0],ret=new URL(dest.searchParams.get('openid.return_to'));
@@ -53,7 +54,8 @@ test('without STEAM_ALLOWLIST any Steam account signs in and the first one becom
  const ok=await fetch(base+ret.pathname+ret.search,{redirect:'manual',headers:{cookie}});assert.equal(ok.headers.get('location'),'/');
  const session=ok.headers.getSetCookie()[0].split(';')[0];
  const st=await (await fetch(base+'/api/state',{headers:{cookie:session}})).json();
- assert.equal(st.me.id,anyId);assert.equal(st.canSimulate,true);
+ assert.equal(st.me.id,anyId);assert.equal(st.me.host,false,'signing in first does not make you host');
+ assert.equal((await fetch(base+'/admin',{headers:{cookie:session}})).status,404);
  assert.throws(()=>build({APP_ORIGIN:'https://example.test',STEAM_ALLOWLIST:'not-an-id'}));
 });
 

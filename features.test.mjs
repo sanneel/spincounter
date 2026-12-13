@@ -7,6 +7,7 @@ import {DEFAULT_WHEEL,parseWheel,wheelMath,spin,newSeed,seedHash} from './wheel.
 import {assess,levelAverages,parseRisk,DEFAULT_RISK} from './risk.mjs';
 import {readProfile} from './leetify.mjs';
 import {makeLobby} from './tables.mjs';
+import {codeAt,counterAt,verify,parseSecret,base32Encode,base32Decode,newSecret} from './totp.mjs';
 
 const quiet={error(){},log(){}};
 const IDS=Array.from({length:10},(_,i)=>'765611980000001'+String(i+1).padStart(2,'0'));
@@ -78,8 +79,8 @@ test('ready check: a full table gives players a time limit, then removes whoever
  assert.equal(lobby.tableOf(IDS[0]),null);assert.equal(balances.get(IDS[0]),1000);
 });
 
-async function site(t){
- const app=build({LOCAL_TEST_LOGIN:'yes'});
+async function site(t,env={}){
+ const app=build({LOCAL_TEST_LOGIN:'yes',...env});
  await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+app.server.address().port;
  t.after(()=>app.server.close());
  const post=(p,cookie,payload)=>fetch(base+p,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',cookie:cookie??'','Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
@@ -99,12 +100,12 @@ test('players see their FACEIT level and stats; the smurf test login is warned a
 
 test('back office: host only; ban stops a player from playing and unban lets them back',async t=>{
  const {get,post,users}=await site(t);const [host,b]=users;
- assert.equal((await get('/api/admin/overview',b)).status,403);
+ assert.equal((await get('/api/admin/overview',b)).status,404,'others are told it does not exist');
  const ov=(await get('/api/admin/overview',host)).body;
  assert.ok(Math.abs(ov.wheel.rtp-0.9)<1e-9);assert.equal(ov.flags.tagged,1);assert.equal(ov.sources.faceit,'fixture');
  const flagged=(await get('/api/admin/players?filter=flagged',host)).body.players;
  assert.deepEqual(flagged.map(p=>p.user),[IDS[5]]);
- assert.equal((await post('/api/admin/ban',b,{user:IDS[2],reason:'x'})).status,403);
+ assert.equal((await post('/api/admin/ban',b,{user:IDS[2],reason:'x'})).status,404);
  assert.equal((await post('/api/admin/ban',host,{user:IDS[2],reason:'Account sharing'})).status,200);
  const r=await post('/api/tables',users[2],{kind:'classic',format:'1v1',stake:10});
  assert.equal(r.status,403);assert.match((await r.json()).error,/banned/);
@@ -144,4 +145,42 @@ test('auto-ban: a flagged account that wins here past the limits is banned and t
  assert.ok(log.some(x=>x.action==='flag'&&x.target==='76561198000000106'),'the first flag is logged too');
  // the other player, who is not flagged, is left alone
  assert.equal((await get('/api/state',other)).body.me.banned,null);
+});
+
+test('authenticator codes match RFC 6238 and each code works once',()=>{
+ const key=Buffer.from('12345678901234567890');
+ assert.equal(codeAt(key,counterAt(59e3)),'287082');assert.equal(codeAt(key,counterAt(1111111109e3)),'081804');
+ assert.equal(verify(key,'287082',{now:59e3}),1);assert.equal(verify(key,'287 082',{now:89e3}),1,'one step late still counts');
+ assert.equal(verify(key,'287082',{now:59e3,after:1}),null,'already used');assert.equal(verify(key,'287082',{now:200e3}),null,'expired');
+ assert.equal(verify(key,'12345',{now:59e3}),null);
+ assert.deepEqual(base32Decode(base32Encode(key)),key);assert.equal(base32Decode(newSecret()).length,20);
+ assert.throws(()=>parseSecret('ABC'),/ADMIN_TOTP_SECRET/);assert.throws(()=>parseSecret('not base32!'),/ADMIN_TOTP_SECRET/);
+});
+
+test('back office: others get 404, the host unlocks with a code, codes cannot be reused, wrong codes lock it',async t=>{
+ const secret=newSecret(),key=parseSecret(secret);
+ const {app,get,post,users}=await site(t,{ADMIN_TOTP_SECRET:secret});const [host,b]=users;
+ const base='http://127.0.0.1:'+app.server.address().port,page=(p,cookie)=>fetch(base+p,{headers:{cookie:cookie??''}});
+ for(const p of ['/admin','/admin.js','/admin.css','/api/admin/overview']){
+  for(const who of [undefined,b]){const r=await page(p,who);assert.equal(r.status,404,p);assert.deepEqual(await r.json(),{error:'not found'},'the same answer as a missing page');}
+ }
+ assert.equal((await post('/api/admin/unlock',b,{code:'123456'})).status,404);
+ const shell=await page('/admin',host);assert.equal(shell.status,200);assert.equal(shell.headers.get('x-robots-tag'),'noindex, nofollow');
+ assert.equal((await get('/api/admin/overview',host)).status,401,'locked until the code');
+ assert.equal((await post('/api/admin/ban',host,{user:IDS[2]})).status,401);
+ const code=step=>codeAt(key,counterAt(Date.now())+step);
+ let r=await post('/api/admin/unlock',host,{code:'000000'===code(0)?'111111':'000000'});assert.equal(r.status,401);assert.match((await r.json()).error,/Wrong/);
+ r=await post('/api/admin/unlock',host,{code:code(0)});assert.equal(r.status,200);assert.equal((await r.json()).minutes,30);
+ const ov=(await get('/api/admin/overview',host)).body;assert.equal(ov.codeRequired,true);
+ await post('/api/admin/lock',host);assert.equal((await get('/api/admin/overview',host)).status,401,'locked again');
+ r=await post('/api/admin/unlock',host,{code:code(0)});assert.equal(r.status,401);assert.match((await r.json()).error,/already used/);
+ assert.equal((await post('/api/admin/unlock',host,{code:code(1)})).status,200,'the next code works');
+ const log=(await get('/api/admin/log',host)).body.log.map(x=>x.action);
+ assert.ok(log.includes('unlock')&&log.includes('code-failed'));
+ // five wrong codes in a row: locked for 15 minutes, even for the right code
+ await post('/api/admin/lock',host);
+ for(let i=0;i<5;i++)assert.equal((await post('/api/admin/unlock',host,{code:'999999'===code(0)?'888888':'999999'})).status,401);
+ r=await post('/api/admin/unlock',host,{code:codeAt(key,counterAt(Date.now())+1)});assert.equal(r.status,429,'after 5 wrong codes even a right one waits');
+ assert.match((await r.json()).error,/Too many wrong codes/);
+ assert.ok((await get('/api/admin/log',host)).status===401);
 });

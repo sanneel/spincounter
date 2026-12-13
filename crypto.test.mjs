@@ -118,7 +118,7 @@ test('testnet flow: deposit is credited once after confirmations, KYC gates with
  const to='0x'+'ab'.repeat(20);
  const ask=units=>call(PLAYER,'/api/withdraw',{chain:'sepolia',token:'USDC',to,units});
  assert.equal((await ask(10)).status,403,'no KYC yet');
- assert.equal((await call(PLAYER,'/api/admin/kyc',{user:PLAYER,status:'approved',docNumber:'01001012345',birthDate:'1995-04-02'})).status,403,'only the host decides KYC');
+ assert.equal((await call(PLAYER,'/api/admin/kyc',{user:PLAYER,status:'approved',docNumber:'01001012345',birthDate:'1995-04-02'})).status,404,'only the host decides KYC, and others are told the page does not exist');
  assert.equal((await call(HOST,'/api/admin/kyc',{user:PLAYER,status:'approved',docNumber:'01001012345',birthDate:new Date(Date.now()-17*365.25*864e5).toISOString().slice(0,10)})).status,403,'under 18');
  assert.equal((await call(HOST,'/api/admin/kyc',{user:PLAYER,status:'approved',docNumber:'01001012345',birthDate:'1995-04-02'})).status,200);
  assert.equal((await call(HOST,'/api/admin/kyc',{user:OTHER,status:'approved',docNumber:'01 001 012345',birthDate:'1990-01-01'})).status,409,'same ID document, second account');
@@ -132,7 +132,7 @@ test('testnet flow: deposit is credited once after confirmations, KYC gates with
 
  // nothing to sign until the host approves; the signer needs its token
  assert.deepEqual((await signerApi.get('/api/signer/withdrawals')).withdrawals,[]);
- assert.equal((await call(PLAYER,'/api/admin/approve',{id})).status,403);
+ assert.equal((await call(PLAYER,'/api/admin/approve',{id})).status,404);
  assert.equal((await call(HOST,'/api/admin/approve',{id})).status,200);
 
  // a transaction that pays someone else, or comes from another key, is refused

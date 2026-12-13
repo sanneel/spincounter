@@ -18,6 +18,7 @@ import {parseServers,REGION_NAMES} from './servers.mjs';
 import {openStore} from './store.mjs';
 import {makeDemo} from './demo.mjs';
 import {makeClips} from './clips.mjs';
+import {parseSecret,verify as verifyCode} from './totp.mjs';
 
 const STEAM='https://steamcommunity.com/openid/login';
 const NS='http://specs.openid.net/auth/2.0';
@@ -56,8 +57,17 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  // Empty STEAM_ALLOWLIST = any Steam account may sign in.
  const open=allowed.size===0;
  if(env.ADMIN_STEAMID&&!isSteamID(env.ADMIN_STEAMID))throw new Error('ADMIN_STEAMID must be a SteamID64');
- // Host: ADMIN_STEAMID, else first allowlisted ID, else the first person who signs in.
- let admin=env.ADMIN_STEAMID||[...allowed][0]||null;
+ // Host: ADMIN_STEAMID. Only a local test run falls back to the first allowlisted ID;
+ // the live site never picks a host by itself (a reset database would hand it to the first visitor).
+ if(!local&&!env.ADMIN_STEAMID)throw new Error('ADMIN_STEAMID is required: the SteamID64 of the host, the only account that can open the back office');
+ const admin=env.ADMIN_STEAMID||[...allowed][0]||null;
+ // Back office second step: a 6-digit authenticator code (ADMIN_TOTP_SECRET, made with node admin-totp.mjs).
+ // Without it the back office opens only on a local test run; on the live site it stays locked.
+ const totpKey=env.ADMIN_TOTP_SECRET?parseSecret(env.ADMIN_TOTP_SECRET):null;
+ const codeFree=!totpKey&&local;
+ const unlockMin=Number(env.ADMIN_UNLOCK_MINUTES||30);
+ if(!Number.isInteger(unlockMin)||unlockMin<5||unlockMin>240)throw new Error('ADMIN_UNLOCK_MINUTES must be 5-240');
+ if(!totpKey&&!local)console.warn('[admin] ADMIN_TOTP_SECRET is not set: the back office stays locked until it is (node admin-totp.mjs)');
  if(admin&&!open&&!allowed.has(admin))throw new Error('ADMIN_STEAMID must be allowlisted');
  const mode=env.PROVIDER_MODE||'mock';
  if(!['mock','matchzy'].includes(mode))throw new Error('Unknown PROVIDER_MODE (use mock or matchzy)');
@@ -85,7 +95,6 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  let recent=store.recentResults(8);
  const saveResult=r=>{store.saveResult(r);recent=[r,...recent].slice(0,8);};
  const person=id=>({name:profiles.get(id)?.name||'Player',avatar:profiles.get(id)?.avatar||null});
- admin??=store.meta('admin');
  const mapPool=parseMapPool(JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8')));
  const allowCustomMap=env.MAPS_ALLOW_CUSTOM!=='no';
  // The wheel and the smurf rules: the operator changes them in the back office; they are kept in the database.
@@ -128,9 +137,34 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  // Entries of one map share a lifetime, so the oldest are first: stop at the first one to keep.
  function capMap(map,max){for(const [k,v] of map){if(v.expires>=Date.now()&&map.size<max)break;map.delete(k)}}
  const sessionKey=req=>hashed(cookie(req,'sc_session'));
- function endSession(req){const key=sessionKey(req);sessions.delete(key);store.dropSession(key);}
+ function endSession(req){const key=sessionKey(req);sessions.delete(key);unlocks.delete(key);store.dropSession(key);}
+ // Unlocked back-office sessions: session key -> when the unlock ends (each admin request moves it on).
+ const unlocks=new Map(),failed={count:0,since:0,until:0};
+ let lastStep=Number(store.meta('totp_last')??-1);
+ function unlocked(req){
+  if(codeFree)return true;
+  const key=sessionKey(req),until=unlocks.get(key);
+  if(!until||until<Date.now()){unlocks.delete(key);return false;}
+  unlocks.set(key,Date.now()+unlockMin*60e3);return true;
+ }
+ // Checks an authenticator code: each code works once; 5 wrong ones in 15 minutes lock the back office for 15 minutes.
+ function checkCode(code,actor,what){
+  if(codeFree)return;
+  if(!totpKey)throw fail(503,'The back office is locked until ADMIN_TOTP_SECRET is set on the server (make one with node admin-totp.mjs).');
+  const now=Date.now();
+  if(failed.until>now)throw fail(429,'Too many wrong codes. Try again in '+Math.ceil((failed.until-now)/60e3)+' min.');
+  const step=verifyCode(totpKey,code,{now,after:lastStep});
+  if(step===null){
+   const reused=verifyCode(totpKey,code,{now})!==null;
+   if(now-failed.since>15*60e3){failed.since=now;failed.count=0;}
+   if(++failed.count>=5){failed.until=now+15*60e3;failed.count=0;store.log('auto','code-lockout',null,'5 wrong codes: back office locked for 15 min');}
+   store.log(actor,'code-failed',null,what);
+   throw fail(401,reused?'That code was already used. Wait for the next one.':'Wrong or expired code');
+  }
+  lastStep=step;store.setMeta('totp_last',String(step));failed.count=0;
+ }
  function session(req){const x=sessions.get(sessionKey(req));return x?.expires>=Date.now()?x.id:null}
- function login(req,res,id){capMap(sessions,MAX_SESSIONS);endSession(req);const token=random(),expires=Date.now()+8*3600e3;sessions.set(hashed(token),{id,expires});store.saveSession(hashed(token),id,expires);ledger.ensure(id);if(!admin){admin=id;store.setMeta('admin',id);}res.setHeader('Set-Cookie',[setCookie('sc_session',token,8*3600),setCookie('sc_openid','',0)])}
+ function login(req,res,id){capMap(sessions,MAX_SESSIONS);endSession(req);const token=random(),expires=Date.now()+8*3600e3;sessions.set(hashed(token),{id,expires});store.saveSession(hashed(token),id,expires);ledger.ensure(id);res.setHeader('Set-Cookie',[setCookie('sc_session',token,8*3600),setCookie('sc_openid','',0)])}
  function reply(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body))}
  function redirect(res,to){res.writeHead(303,{Location:to});res.end()}
  function enforce(req){if(req.headers.origin!==origin||req.headers['x-spin-action']!=='1')throw fail(403,'Request rejected')}
@@ -182,6 +216,13 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.fastly.steamstatic.com https://avatars.cloudflare.steamstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
   try{
    const u=new URL(req.url,origin),p=u.pathname,method=req.method,params=u.searchParams,id=session(req);
+   // The back office: anyone but the signed-in host gets the same answer as a page that does not exist,
+   // so a scan cannot tell it is there. The host then needs an authenticator code (unlock) for the data.
+   if(p==='/admin'||p==='/admin.js'||p==='/admin.css'||p.startsWith('/api/admin/')){
+    if(!id||id!==admin)return reply(res,404,{error:'not found'});
+    res.setHeader('X-Robots-Tag','noindex, nofollow');
+    if(p.startsWith('/api/admin/')&&p!=='/api/admin/unlock'&&p!=='/api/admin/lock'&&!unlocked(req))throw fail(401,'Enter your authenticator code to unlock the back office');
+   }
    if(method==='GET'&&assets[p]){const [file,type]=assets[p];const data=await readFile(new URL('./public/'+file,import.meta.url)).catch(()=>null);
     // a picture that has not been added yet must not be cached as missing
     if(!data)return reply(res,404,{error:'not found'});
@@ -214,7 +255,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
    if(method==='GET'&&p==='/api/admin/wallet'){
     if(!crypto)throw fail(404,'Crypto payments are off');
     if(!id||id!==admin)throw fail(403,'Host only');
-    return reply(res,200,{...crypto.wallet.admin(),hotWallet:cryptoConfig.hotWallet,hot:Object.fromEntries(Object.values(cryptoConfig.chains).map(c=>[c.key,c.hot])),coldWallet:cryptoConfig.coldWallet,
+    return reply(res,200,{...crypto.wallet.admin(),codeRequired:!codeFree,hotWallet:cryptoConfig.hotWallet,hot:Object.fromEntries(Object.values(cryptoConfig.chains).map(c=>[c.key,c.hot])),coldWallet:cryptoConfig.coldWallet,
      networks:crypto.status,prices:crypto.prices.view(),priceError:crypto.priceError()});
    }
    // Back office (host only): money, matches, players and the smurf checks.
@@ -225,7 +266,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      return reply(res,200,{periods:Object.fromEntries(Object.entries(periods).map(([k,since])=>[k,store.overview(since)])),
       wheel:{...wheel,...wheelMath(wheel)},risk:riskConfig,flags:store.flagCounts(),lobby:lobby.adminView(),mode,crypto:Boolean(crypto),
       sources:{faceit:faceit?(env.FACEIT_API_KEY?'live':'fixture'):'off',leetify:leetify?(env.LEETIFY_API_KEY?'live':'fixture'):'off'},
-      averages:avg(),baseline:BASELINE});
+      averages:avg(),baseline:BASELINE,codeRequired:!codeFree,unlockMinutes:unlockMin});
     }
     if(p==='/api/admin/players'){
      const filter=['all','flagged','banned'].includes(params.get('filter'))?params.get('filter'):'all';
@@ -295,6 +336,12 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     if(local&&p==='/api/test-login'){const {id:given}=await body(req);if(!allowed.has(given))throw fail(403,'denied');login(req,res,given);void checkPlayer(given).catch(()=>{});if(!profiles.has(given))setProfile(given,{name:['s1mple_fan','NaVi_Zura','gio.awp','dato_ct','luka_ak','nika.hs','sandro_ct','beka_t','tornike','levani'][Number(given.slice(-2))-1]||'tester',avatar:null});return reply(res,200,snapshot(given))}
     if(!id)throw fail(401,'Sign in with Steam first');
     if(p==='/api/logout'){endSession(req);res.setHeader('Set-Cookie',setCookie('sc_session','',0));return reply(res,200,snapshot(null))}
+    if(p==='/api/admin/unlock'){
+     const b=await body(req);checkCode(b.code,id,'unlock');
+     unlocks.set(sessionKey(req),Date.now()+unlockMin*60e3);store.log(id,'unlock',null,'for '+unlockMin+' min');
+     return reply(res,200,{ok:true,minutes:unlockMin});
+    }
+    if(p==='/api/admin/lock'){unlocks.delete(sessionKey(req));return reply(res,200,{ok:true});}
     if(p.startsWith('/api/admin/')&&!['/api/admin/approve','/api/admin/reject','/api/admin/kyc'].includes(p)){
      if(id!==admin)throw fail(403,'Host only');
      const b=await body(req),user=String(b.user||'');
@@ -318,7 +365,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      if(p==='/api/withdraw'){const w=crypto.wallet.requestWithdrawal(id,{chain:String(b.chain||''),token:String(b.token||''),to:b.to,units:b.units});return reply(res,200,{withdrawal:w,balance:ledger.balance(id)});}
      if(p==='/api/withdraw/cancel'){crypto.wallet.cancelWithdrawal(id,b.id);return reply(res,200,{ok:true,balance:ledger.balance(id)});}
      if(id!==admin)throw fail(403,'Host only');
-     if(p==='/api/admin/approve')crypto.wallet.approve(id,b.id);
+     // money leaves the house: a fresh authenticator code for every approval
+     if(p==='/api/admin/approve'){checkCode(b.code,id,'approve withdrawal');crypto.wallet.approve(id,b.id);}
      else if(p==='/api/admin/reject')crypto.wallet.reject(id,b.id,b.note);
      else if(p==='/api/admin/kyc'){if(!isSteamID(String(b.user||'')))throw fail(400,'user must be a SteamID64');crypto.wallet.setKyc(id,String(b.user),{status:b.status,docNumber:b.docNumber,birthDate:b.birthDate,note:b.note});}
      else throw fail(404,'not found');

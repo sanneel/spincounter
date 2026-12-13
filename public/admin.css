@@ -142,3 +142,13 @@ body.bo{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
  .bo-grid.wide-left{grid-template-columns:1fr}
  .pd-grid.two{grid-template-columns:1fr}
 }
+
+/* Lock and unlock (authenticator code) */
+body.locked .bo-side nav{display:none}
+.bo-lock{margin-top:auto;padding:10px 12px;border:0;background:none;color:var(--muted);font:600 13px var(--text);text-align:left;cursor:pointer}
+.bo-lock:hover{color:var(--ink)}
+.bo-lock:not([hidden])+.bo-back{margin-top:0}
+.bo-denied p{max-width:520px}
+.unlock-form{display:flex;gap:10px;align-items:center}
+.unlock-form input{width:7em;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:700 22px/1 var(--text);letter-spacing:.18em;font-variant-numeric:tabular-nums}
+.unlock-form input:focus{outline:2px solid var(--accent);outline-offset:1px}

@@ -13,6 +13,14 @@ services:
         value: "22"
       - key: PROVIDER_MODE
         value: mock
+      # Required: the host's SteamID64, the only account that can open /admin.
+      # The server refuses to start without it.
+      - key: ADMIN_STEAMID
+        sync: false
+      # The back office's authenticator key (make one with: node admin-totp.mjs).
+      # Without it /admin stays locked. Secret: set it in the dashboard only.
+      - key: ADMIN_TOTP_SECRET
+        sync: false
       # Demo matches (demo.mjs) are on by default on Render in simulation mode:
       # made-up players keep tables open and fill results and the leaderboard.
       # Set DEMO_MATCHES=off to remove them.

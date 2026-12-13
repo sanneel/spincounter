@@ -9,7 +9,7 @@
  const when=ms=>new Date(ms).toLocaleString();
  const link=(href,text)=>{const a=el("a",text);a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;};
  const PLACEHOLDER={evm:"0x…",tron:"T…",bitcoin:"bc1…",btcTestnet4:"tb1…",litecoin:"ltc1…",ltcTestnet:"tltc1…"};
- let data=null;
+ let data=null,codeRequired=false;
 
  function error(msg){const e=by("error");e.textContent=msg||"";e.hidden=!msg;}
  async function get(path){const r=await fetch(path,{headers:{accept:"application/json"}});const b=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(b.error||"HTTP "+r.status),{status:r.status});return b;}
@@ -39,7 +39,11 @@
   if(!admin&&w.status==="requested"){const b=el("button","Cancel","btn");b.type="button";b.onclick=()=>act(()=>post("/api/withdraw/cancel",{id:w.id}));li.append(b);}
   if(admin&&w.status==="requested"){
    const ok=el("button","Approve","btn primary"),no=el("button","Reject","btn");ok.type=no.type="button";
-   ok.onclick=()=>{if(confirm("Approve "+money(w.units)+" → "+payout(w)+" to "+w.to+"? "+(w.payout?"":"The amount is fixed at the price right now. ")+"The signer will send it."))act(()=>post("/api/admin/approve",{id:w.id}));};
+   ok.onclick=()=>{if(confirm("Approve "+money(w.units)+" → "+payout(w)+" to "+w.to+"? "+(w.payout?"":"The amount is fixed at the price right now. ")+"The signer will send it.")){
+    // every approval needs a fresh code from the authenticator app
+    const code=codeRequired?prompt("6-digit code from your authenticator app"):"";
+    if(code!==null)act(()=>post("/api/admin/approve",{id:w.id,code}));
+   }};
    no.onclick=()=>{const note=prompt("Reason (the player sees it)")??"";act(()=>post("/api/admin/reject",{id:w.id,note}));};
    li.append(ok,no);
   }
@@ -89,7 +93,7 @@
   quote();
  }
  function renderAdmin(a){
-  by("admin").hidden=false;
+  by("admin").hidden=false;by("adminLocked").hidden=true;if("codeRequired" in a)codeRequired=Boolean(a.codeRequired);
   by("waiting").replaceChildren(...(a.waiting.length?a.waiting.map(w=>withdrawalItem(w,true)):[el("li","Nothing waiting")]));
   by("recent").replaceChildren(...a.recent.map(w=>withdrawalItem(w,true)));
   by("kycRule").textContent=a.kycThreshold?"Players can withdraw "+money(a.kycThreshold)+" in total without KYC. Set the decision to required to ask a player for KYC before their next withdrawal, whatever the amount.":"KYC is needed before every player's first withdrawal (KYC_THRESHOLD=0).";
@@ -101,7 +105,11 @@
  async function load(){
   try{
    data=await get("/api/wallet");render();
-   if(data.host)renderAdmin(await get("/api/admin/wallet"));
+   if(data.host){
+    // a locked back office: approvals wait until it is unlocked with the authenticator code
+    try{renderAdmin(await get("/api/admin/wallet"));}
+    catch(e){if(e.status!==401)throw e;by("admin").hidden=true;by("adminLocked").hidden=false;}
+   }
    error("");
   }catch(e){if(e.status===401){by("signin").hidden=false;}else error(e.message);}
  }
