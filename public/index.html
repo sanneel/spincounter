@@ -3,30 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b0b0b">
+<meta name="theme-color" content="#111111">
 <meta name="description" content="SpinCounter: CS2 matches on test points. SpinCounter, 1v1 and 5v5.">
 <title>SpinCounter</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/archivo-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
 <script defer src="/app.js"></script>
-<script defer src="/brand.js"></script>
+<link rel="stylesheet" href="/promo.css">
+<script defer src="/promo.js"></script>
 </head>
 <body>
 <header class="top">
 <div class="wrap bar">
  <a href="/" class="brand"><i class="mk" aria-hidden="true"></i><span>SpinCounter</span></a>
- <nav class="nav" id="nav" aria-label="Main" hidden><a href="#/" data-route="play"><span>Play</span></a><a href="#/matches" data-route="matches"><span>Matches</span></a><a href="#/profile" data-route="profile"><span>Profile</span></a></nav>
  <div class="bar-right">
-  <span class="mode" id="mode">Test points</span>
   <div class="account" id="account" hidden>
-   <div class="stat" id="faceitBox" hidden><small>FACEIT</small><b id="faceitValue">—</b></div>
    <div class="stat" id="balanceBox" hidden><small>Balance</small><b id="balance">—</b></div>
   </div>
-  <a class="btn" id="walletLink" href="/wallet" hidden>Wallet</a>
+  <a class="btn primary" id="walletLink" href="/wallet" hidden>Deposit</a>
   <a class="me" id="meChip" href="#/profile" hidden><span class="avatar" id="meAvatar"></span><strong id="meName">—</strong></a>
-  <button id="logout" class="link" hidden>Sign out</button>
   <button id="theme" type="button" class="btn icon" aria-label="Switch theme">
    <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
    <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
@@ -35,31 +32,23 @@
  </div>
 </div>
 </header>
+<div class="subbar">
+ <div class="wrap subbar-in">
+  <nav class="nav" id="nav" aria-label="Main" hidden><a href="#/" data-route="play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg><span>Play</span></a><a href="#/leaderboard" data-route="leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg><span>Leaderboard</span></a><a href="#/matches" data-route="matches"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>My matches</span></a><a href="#/profile" data-route="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4.1-5.5 7.5-5.5s6.3 1.7 7.5 5.5"/></svg><span>Profile</span></a></nav>
+  <div class="sub-right">
+   <span class="mode" id="mode">Test points</span>
+   <div class="stat" id="faceitBox" hidden><small>FACEIT</small><b id="faceitValue">—</b></div>
+   <button id="logout" class="link" hidden>Sign out</button>
+  </div>
+ </div>
+</div>
 
 <main class="wrap">
  <p id="error" class="error" role="alert" hidden></p>
 
  <div id="home">
-  <!-- guests: the brand first -->
-  <section class="intro" id="intro" hidden>
-   <div class="hero">
-    <div class="h-copy">
-     <p class="h-eye">CS2 matches · test points</p>
-     <h1 class="x h-word" id="hWord">SpinCounter</h1>
-     <p class="h-lead">SpinCounter, 1v1 and 5v5. Your own server, every time.</p>
-     <div class="h-btns"><a class="btn primary" href="#play">Play</a><a class="btn ghost" href="#lobby">Open matches</a></div>
-    </div>
-    <div class="h-art" aria-hidden="true">
-     <i class="h-op"></i>
-     <div class="coinbox"><div class="coin" id="coin"><img class="front" src="/assets/mark.svg" alt=""><img class="back" src="/assets/mark.svg" alt=""></div></div>
-    </div>
-   </div>
-   <div class="how">
-    <div><span class="how-n">01</span><h3>Sign in</h3><p>With Steam. Your password stays on Steam.</p></div>
-    <div><span class="how-n">02</span><h3>Pick a mode</h3><p>SpinCounter, 1v1 or 5v5, and an entry. Only 5v5 lets you choose the map.</p></div>
-    <div><span class="how-n">03</span><h3>Ready up</h3><p>When every seat is ready, a CS2 server starts and you get the connect address.</p></div>
-   </div>
-  </section>
+  <!-- promotions: the banner slider (promo.js) -->
+  <div class="promo" id="promo"></div>
 
   <!-- someone who opened a shared match link sees that match first -->
   <section id="invite" class="invite" aria-labelledby="inviteTitle" hidden>
@@ -67,50 +56,42 @@
    <ul class="rows tix" id="inviteRows"></ul>
   </section>
 
-  <section class="section play" id="play" aria-labelledby="playTitle">
-   <div class="section-head"><h2 id="playTitle" class="x">Play</h2><p class="muted">SpinCounter and 1v1 always use their own map and rules. 5v5 lets you choose the map.</p></div>
-   <div class="choice modes" id="qKind" role="group" aria-label="Mode"></div>
-   <div class="play-row card">
-    <div class="play-form">
-     <div class="field"><div class="field-label">Your entry</div><div class="choice stakes" id="qStake" role="group" aria-label="Your entry"></div></div>
-     <dl class="facts">
-      <div><dt>Players</dt><dd id="qPlayers">—</dd></div>
-      <div><dt>Your entry</dt><dd id="qEntry">—</dd></div>
-     </dl>
+  <section class="playbar" id="play" aria-label="Play">
+   <div><span class="pb-label" id="modeLabel">Mode</span><div class="choice modes" id="qKind" role="group" aria-labelledby="modeLabel"></div></div>
+   <div><span class="pb-label" id="entryLabel">Entry</span><div class="choice stakes" id="qStake" role="group" aria-labelledby="entryLabel"></div></div>
+   <div class="pb-go">
+    <button id="qPlay" type="button" class="btn primary big" hidden>Play</button>
+    <a id="qLogin" href="/auth/steam" class="btn primary big" hidden>Sign in with Steam to play</a>
+    <div class="pb-facts">
+     <span>Max loss <b id="qEntry">—</b></span>
+     <span><span id="qWinLabel">Prize</span> <output id="qWin">—</output></span>
+     <span hidden><b id="qPlayers">—</b></span>
+     <a href="#faq">Odds ↗</a>
     </div>
-    <div class="play-sum">
-     <p class="sum-label" id="qWinLabel">Winner takes</p>
-     <output class="sum-win" id="qWin">—</output>
-     <p class="sum-note" id="qWinNote"></p>
-     <button id="qPlay" type="button" class="btn primary big" hidden>Play</button>
-     <a id="qLogin" href="/auth/steam" class="btn primary big" hidden>Sign in with Steam to play</a>
-     <p class="sum-note" id="qHint" role="status" hidden></p>
-     <button id="openCreate" type="button" class="link" hidden>Choose level or region</button>
-    </div>
+    <p class="sum-note" id="qWinNote"></p>
+    <p class="sum-note" id="qHint" role="status" hidden></p>
+    <button id="openCreate" type="button" class="link" hidden>Choose level or region</button>
    </div>
   </section>
 
   <section id="lobby" class="section" aria-labelledby="lobbyTitle">
    <div class="section-head">
-    <h2 id="lobbyTitle" class="x">Open matches</h2>
-    <p id="lobbyCount" class="muted"></p>
-   </div>
-   <div class="filters" id="filterBar">
-    <div class="choice seg" id="kindFilter" role="group" aria-label="Show matches of this mode"></div>
+    <div><h2 id="lobbyTitle" class="x">Open matches</h2><p id="lobbyCount" class="muted small"></p></div>
+    <div class="choice kind-tabs" id="kindFilter" role="group" aria-label="Show matches of this mode"></div>
    </div>
    <ul class="rows tix" id="rows"></ul>
   </section>
 
   <section id="recentSec" class="section" aria-labelledby="recentTitle" hidden>
-   <div class="section-head"><h2 id="recentTitle" class="x">Recent results</h2><p class="muted">Finished matches, newest first</p></div>
+   <div class="section-head"><div><h2 id="recentTitle" class="x">Recent results</h2><p class="muted">Finished matches, newest first</p></div></div>
    <ul class="feed" id="feed"></ul>
   </section>
 
   <section id="faq" class="section" aria-labelledby="faqTitle">
-   <div class="section-head"><h2 id="faqTitle" class="x">Questions</h2></div>
+   <div class="section-head"><div><h2 id="faqTitle" class="x">Questions</h2><p class="muted">Points, matches and the game server</p></div></div>
    <div class="card faq">
     <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
-    <details><summary>What are test points?</summary><p>Test points have no cash value and no payments are processed. Every player starts with $1000 in test points.</p></details>
+    <details><summary>What are test points?</summary><p>Test points have no cash value and no payments are processed. Every player starts with 1,000 test points.</p></details>
     <details><summary>How is the SpinCounter prize decided?</summary><p>Every SpinCounter match has a colour, and the colour is the prize. It is set when the match opens and never changes, so you see it before you sit down. Nothing is drawn at random. The winner of the final takes it.</p><ul class="legend" id="colorLegend" aria-label="What each colour pays"></ul></details>
     <details><summary>Which map do we play?</summary><p>SpinCounter and 1v1 always play on their own map with their own rules. In 5v5 the player who opens the match chooses the map.</p></details>
     <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
@@ -149,6 +130,18 @@
    <p class="muted">Your matches, wins and balance live on your Steam account.</p>
    <a href="/auth/steam" class="btn primary big">Sign in with Steam</a>
   </div>
+ </section>
+
+ <section id="leaderboardView" class="page" hidden>
+  <div class="page-head lb-head">
+   <div><h1 class="x">Leaderboard</h1><p class="muted" id="lbNote">Points won in finished matches</p></div>
+   <div class="lb-filters">
+    <div class="choice seg" id="lbPeriod" role="group" aria-label="Period"></div>
+    <div class="choice kind-tabs" id="lbMode" role="group" aria-label="Mode"></div>
+   </div>
+  </div>
+  <ol class="podium" id="lbPodium"></ol>
+  <ol class="card lb-list" id="lbList"></ol>
  </section>
 
  <section id="matchesView" class="page" hidden>
@@ -265,7 +258,7 @@
  </section>
 </main>
 
-<nav class="tabs" id="tabs" aria-label="Main" hidden><a href="#/" data-route="play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg><span>Play</span></a><a href="#/matches" data-route="matches"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>Matches</span></a><a href="#/profile" data-route="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4.1-5.5 7.5-5.5s6.3 1.7 7.5 5.5"/></svg><span>Profile</span></a></nav>
+<nav class="tabs" id="tabs" aria-label="Main" hidden><a href="#/" data-route="play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg><span>Play</span></a><a href="#/leaderboard" data-route="leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg><span>Leaders</span></a><a href="#/matches" data-route="matches"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>Matches</span></a><a href="#/profile" data-route="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4.1-5.5 7.5-5.5s6.3 1.7 7.5 5.5"/></svg><span>Profile</span></a></nav>
 
 <footer>
  <div class="wrap foot"><span class="foot-brand"><i class="mk" aria-hidden="true"></i>SpinCounter</span><span>Test points have no cash value. No payments are processed.</span><span>Map images © Valve Corporation.</span></div>

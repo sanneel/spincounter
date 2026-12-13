@@ -25,7 +25,8 @@
     if(content!==undefined&&content!==null)n.textContent=String(content);
     return n;
   }
-  const money = n => "$"+(Math.round(n*100)/100);
+  // Test points read "10 pts"; with a wallet switched on, money reads in dollars.
+  const money = n => { const v=(Math.round(n*100)/100).toLocaleString("en-US"); return state?.wallet?"$"+v:v+" pts"; };
   const levelText = l => "FACEIT "+(l.min===l.max?l.min:l.min+"–"+l.max);
   const regionName = code => state.regionNames?.[code]||code.toUpperCase();
   // Can this viewer sit at a table with this level limit?
@@ -88,22 +89,21 @@
   const isFive = () => pick.kind==="classic"&&pick.format==="5v5";
   function modeSub(kind,format){
     const n=seatCount(kind,format)+" players";
-    if(kind==="spin")return n+" · bracket · own map";
-    if(format==="5v5")return n+" · "+(state.maps?.["5v5"]?.length||0)+" maps";
-    return n+" · "+(state.maps?.[format]?.[0]?.name||"own map");
+    if(kind==="spin")return n+" · bracket";
+    if(format==="5v5")return n+" · teams";
+    return n+" · duel";
   }
   function renderPickers(kindId,stakeId){
     const modes=MODES.filter(([k,f])=>state.kinds[k]?.formats.includes(f));
     if(!modes.some(([k,f])=>k===pick.kind&&f===pick.format))[pick.kind,pick.format]=modes[0];
     choices(kindId,modes.map(([k,f,label])=>[k+"|"+f,label,modeSub(k,f)]),pick.kind+"|"+pick.format,v=>{[pick.kind,pick.format]=v.split("|");});
-    choices(stakeId,STAKES.map(n=>[n,money(n)]),pick.stake,v=>{pick.stake=v;});
+    choices(stakeId,STAKES.map(n=>[n,String(n)]),pick.stake,v=>{pick.stake=v;});
   }
   function renderPlay(){
     renderPickers("qKind","qStake");
     const me=state.me,stake=pick.stake,spin=pick.kind==="spin";
     const found=state.lobby.quick[pick.kind+"|"+pick.format+"|"+stake];
     const players=seatCount(pick.kind,pick.format),size=state.formats[pick.format].size;
-    show("intro",!me);
     show("qPlay",Boolean(me));show("qLogin",!me);
     // the dialog only adds something when there is a map, a level or a region to choose
     show("openCreate",Boolean(me)&&(isFive()||state.faceit||state.regions.length>1));
@@ -111,15 +111,15 @@
     if(me){
       const poor=me.balance<stake;
       by("qPlay").disabled=busy||poor;
-      set("qPlay",poor?"Not enough balance":"Play for "+money(stake));
+      set("qPlay",poor?"Not enough balance":"Play · "+money(stake));
     }
     show("qHint",Boolean(found));
     if(found)set("qHint",found.taken+(found.taken===1?" player is":" players are")+" waiting, "+(found.total-found.taken)+" more to start.");
     set("qPlayers",players);set("qEntry",money(stake));
-    set("qWinLabel",spin?"Prize colour":size>1?"Winning team takes":"Winner takes");
+    set("qWinLabel",spin?"Prize":size>1?"Team wins":"Winner takes");
     // the table you would join keeps its colour; a new one gets the scheduled colour
-    if(spin)setTag("qWin",found?.color||state.nextColor,true);else{by("qWin").dataset.color="";set("qWin",money(stake*size*2));}
-    set("qWinNote",spin?"Set when the match opens. What each colour pays is under Questions.":size>1?money(stake*2)+" each":"");
+    if(spin)setTag("qWin",found?.color||state.nextColor);else{by("qWin").dataset.color="";set("qWin",money(stake*size*2));}
+    set("qWinNote",spin?"":size>1?money(stake*2)+" each":"");
   }
 
   /* ---------- recent results ---------- */
@@ -154,7 +154,7 @@
   }
 
   /* ---------- profile and matches ---------- */
-  const routeName=()=>({"#/matches":"matches","#/profile":"profile"})[location.hash]||"play";
+  const routeName=()=>({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile"})[location.hash]||"play";
   // A table has its own link, #/table/<id>, so it can be shared and the back button means "back to tables".
   const hashTable=()=>location.hash.match(/^#\/table\/([\w-]{8,64})$/)?.[1]||null;
   let seatedIn=null;
@@ -200,6 +200,42 @@
     try{const r=await fetch("/api/profile",{credentials:"same-origin",cache:"no-store"});if(r.ok)profile=await r.json();}
     catch{}finally{profileLoading=false;render();}
   }
+  /* ---------- leaderboard ---------- */
+  // Fetched when the page is open, at most every 30 s per period and mode; anyone can see it.
+  const lb={period:"week",mode:"all"},lbData={},lbAt={};let lbLoading=false,lbKey="";
+  async function loadLeaderboard(){
+    const key=lb.period+"|"+lb.mode;
+    if(lbLoading||Date.now()-(lbAt[key]||0)<30000)return;
+    lbLoading=true;lbAt[key]=Date.now();
+    try{const r=await fetch("/api/leaderboard?period="+lb.period+"&mode="+lb.mode,{credentials:"same-origin",cache:"no-store"});if(r.ok)lbData[key]=await r.json();}
+    catch{}finally{lbLoading=false;render();}
+  }
+  function lbName(x){
+    const who=el("span",undefined,"lb-who");
+    who.append(avatarNode(x.name,x.avatar),el("b",x.name+(x.me?" (you)":"")));
+    return who;
+  }
+  function renderLeaderboard(){
+    choices("lbPeriod",[["week","This week"],["all","All time"]],lb.period,v=>{lb.period=v;});
+    choices("lbMode",[["all","All"],["spin","SpinCounter"],["1v1","1v1"],["5v5","5v5"]],lb.mode,v=>{lb.mode=v;});
+    const data=lbData[lb.period+"|"+lb.mode],key=JSON.stringify([lb,data]);
+    if(key===lbKey)return;lbKey=key;
+    set("lbNote",(lb.period==="week"?"The last 7 days":"All time")+" · ranked by points won in finished matches");
+    if(!data){by("lbPodium").replaceChildren();by("lbList").replaceChildren(el("li","Loading…","empty"));return;}
+    const rows=data.rows;
+    by("lbPodium").replaceChildren(...rows.slice(0,3).map(x=>{
+      const li=el("li",undefined,"podium-card r"+x.rank+(x.me?" me":""));
+      li.append(el("span","#"+x.rank,"podium-rank"),lbName(x),el("strong",signed(x.net),"lb-net"+(x.net>0?" pos":x.net<0?" neg":"")),el("small",x.wins+" wins · "+x.played+" matches"));
+      return li;
+    }));
+    const rest=rows.slice(3);
+    by("lbList").replaceChildren(...(!rows.length?[el("li",lb.period==="week"?"No finished matches this week yet.":"No finished matches yet.","empty")]:rest.length?[(()=>{const head=el("li",undefined,"lb-row lb-headrow");head.append(el("span","#"),el("span","Player"),el("span","Matches"),el("span","Wins"),el("span","Win rate"),el("span","Points"));return head;})(),...rest.map(x=>{
+      const li=el("li",undefined,"lb-row"+(x.me?" me":""));
+      li.append(el("span",x.rank,"lb-rank"),lbName(x),el("span",x.played),el("span",x.wins),el("span",Math.round(100*x.wins/x.played)+"%"),el("span",signed(x.net),"lb-net"+(x.net>0?" pos":x.net<0?" neg":"")));
+      return li;
+    })]:[]));
+    show("lbList",rows.length===0||rest.length>0);
+  }
   const signed=n=>(n>0?"+":n<0?"−":"")+money(Math.abs(n));
   const when=at=>new Date(at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
   function historyRow(m){
@@ -244,14 +280,14 @@
   /* ---------- open tables ---------- */
   function seatDots(t){
     const box=el("span",undefined,"seats");
-    const dots=el("span",undefined,"dots");
-    for(let i=0;i<t.total;i++)dots.append(el("i",undefined,i<t.taken?"full":""));
-    box.append(dots,el("span",t.taken+" of "+t.total,"seats-text"));
+    const bar=el("span",undefined,"seat-bar"),fill=el("i");
+    fill.style.width=Math.round(100*t.taken/t.total)+"%";bar.append(fill);
+    box.append(el("span",t.taken+"/"+t.total+" seats","seats-text"),bar);
     return box;
   }
   function joinButton(t){
-    if(!state.me){const a=el("a","Join","btn primary sm");a.href="/auth/steam";return a;}
-    const b=el("button","Join","btn primary sm");b.type="button";
+    if(!state.me){const a=el("a","Join ↗","btn primary");a.href="/auth/steam";return a;}
+    const b=el("button","Join ↗","btn primary");b.type="button";
     const poor=state.me.balance<t.stake,outside=!levelOk(t);
     b.disabled=busy||Boolean(state.table)||t.taken>=t.total||poor||outside;
     if(poor)b.textContent="Low balance";
@@ -259,35 +295,41 @@
     b.addEventListener("click",()=>act("join",{tableId:t.id}));
     return b;
   }
-  // The picture on top of a match card: the map photo, or for SpinCounter its prize colour and the mark.
+  // The picture on top of a match card: the map photo; for SpinCounter the mark and its colour; for 1v1 the two players' initials.
   function ticketArt(t){
-    const spin=t.kind==="spin",photo=!spin&&PHOTO[t.map];
-    const art=el("div",undefined,"art"+(spin?" spin":photo?" ph":""));
+    const spin=t.kind==="spin",photo=!spin&&PHOTO[t.map],duel=!spin&&!photo&&t.format==="1v1";
+    const art=el("div",undefined,"art"+(spin?" spin":photo?" ph":duel?" duel":""));
     art.setAttribute("aria-hidden","true");
     if(photo){const img=document.createElement("img");img.alt="";img.loading="lazy";img.src="/assets/maps/"+photo+".jpg";art.append(img);}
-    else art.append(el("i",undefined,"ic"));
-    art.append(el("span",spin?modeName(t.kind,t.format):state.formats[t.format].label,"tag"),el("b",spin?"Spin":t.map||state.formats[t.format].label,"x"));
+    else if(spin)art.append(el("i",undefined,"ic"));
+    else{
+      const seated=(t.teams||[]).map(team=>team[0]?.label||"");
+      const initials=n=>String(n).trim().split(/[\s._-]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"?";
+      const [a,b]=seated.length===2?seated.map(initials):["1","1"];
+      art.append(el("b",a),el("i"),el("b",b));
+    }
+    if(spin&&t.color)art.append(Object.assign(prizeTag(t.color),{className:"tag prize-tag"}));
+    else art.append(el("span",spin?"SpinCounter":state.formats[t.format].label,"tag"));
     return art;
   }
   function tableRow(t){
     const row=el("li",undefined,"row "+t.kind+(t.mine?" mine":""));
+    const spin=t.kind==="spin";
     const game=el("div",undefined,"c-game");
-    game.append(el("strong",t.kind==="spin"?modeName(t.kind,t.format):t.map||modeName(t.kind,t.format)));
-    const info=el("span",undefined,"tags");
-    for(const tag of tableTags(t))info.append(el("span",tag));
+    game.append(el("strong",spin?modeName(t.kind,t.format):(t.format==="1v1"?"1v1 · "+(t.map||""):state.formats[t.format].label+" · "+(t.map||""))));
+    const info=el("div",undefined,"tags");
+    for(const tag of tableTags(t))if(tag!==state.formats[t.format].label)info.append(el("span",tag));
     // signed-in viewers see who is already sitting
     for(const s of t.teams?.flat()||[]){
       const who=el("span",s.label,"who"+(s.me?" me":""));
       if(s.level)who.prepend(lvlTag(s.level));
       info.append(who);
     }
-    game.append(info);
-    const entry=el("div",money(t.stake),"c-entry");entry.dataset.label="Entry";
-    // no prize on the list: a SpinCounter row is tinted with its colour; the name is there for screen readers and on hover
-    if(t.kind==="spin"&&t.color){row.dataset.color=t.color;row.title=colorLabel(t.color)+" match";game.prepend(el("span",colorLabel(t.color)+" match","sr-only"));}
+    const entry=el("div",money(t.stake),"c-entry");
+    if(spin&&t.color){row.dataset.color=t.color;row.title=colorLabel(t.color)+" match";}
     const seats=el("div",undefined,"c-seats");seats.append(seatDots(t));
     const go=el("div",undefined,"c-go");go.append(joinButton(t));
-    row.append(ticketArt(t),game,entry,seats,go);
+    row.append(ticketArt(t),game,entry,seats,info,go);
     return row;
   }
   let rowsKey="";
@@ -295,7 +337,7 @@
     const all=state.tables||[];
     // one tab per mode, SpinCounter first; each shows how many are open
     const count=tab=>all.filter(t=>inTab(t,tab)).length;
-    choices("kindFilter",LOBBY_TABS.map(([v,label])=>[v,label+" · "+count(v)]),kindFilter,v=>{kindFilter=v;});
+    choices("kindFilter",LOBBY_TABS.map(([v,label])=>[v,label+" "+count(v)]),kindFilter,v=>{kindFilter=v;});
     const {tables:total,waiting}=state.lobby;
     set("lobbyCount",total?total+(total===1?" match, ":" matches, ")+waiting+(waiting===1?" player waiting":" players waiting"):"");
     // closest to starting first
@@ -478,16 +520,17 @@
     if(me){set("balance",money(me.balance));set("meName",me.name||"Player");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
     const t=state.table,route=routeName();
     syncTableHash(t,route);
-    show("nav",Boolean(me));show("tabs",Boolean(me));document.body.classList.toggle("has-tabs",Boolean(me));
+    show("nav",true);show("tabs",true);document.body.classList.add("has-tabs");
     for(const link of document.querySelectorAll("[data-route]")){
       if(link.dataset.route===route)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
     }
     const play=route==="play";
     show("home",play&&!t);show("tableView",play&&Boolean(t));
-    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play);
+    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&route!=="leaderboard");show("leaderboardView",route==="leaderboard");
     if(play){
       renderLegend();
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();if(by("createDialog").open)renderCreate();}
+    }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(me){renderAccount(route);loadProfile();}
     // a match that just ended changes the profile
     if(t?.phase==="complete"&&lastPhase!=="complete")profileAt=0;

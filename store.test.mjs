@@ -62,3 +62,17 @@ test('a refund on start happens once, and a balance cannot go below zero',t=>{
  assert.throws(()=>store.ledger.hold('p','other',1001));
  assert.equal(store.ledger.balance('p'),1000,'nothing half-done');
 });
+
+test('the leaderboard ranks players by points won, per mode and since a time',t=>{
+ const {path,closeLater}=tmp(t);
+ const store=openStore(path,{log:quiet});closeLater(()=>store.close());
+ const save=(id,kind,format,winners,players,finishedAt)=>store.saveResult({tableId:id,kind,format,stake:10,prize:20,each:20,winners,players,finishedAt});
+ store.saveProfile('a',{name:'Ann'});
+ save('t1','classic','1v1',['a'],['a','b'],1000);
+ save('t2','spin','1v1',['b'],['a','b'],2000);
+ save('t3','classic','1v1',['a'],['a','b'],3000);
+ assert.deepEqual(store.leaderboard().map(x=>[x.user,x.name,x.played,x.wins,x.net]),[['a','Ann',3,2,10],['b',null,3,1,-10]]);
+ assert.deepEqual(store.leaderboard({mode:'spin'}).map(x=>x.user),['b','a']);
+ assert.deepEqual(store.leaderboard({mode:'5v5'}),[]);
+ assert.deepEqual(store.leaderboard({since:2500}).map(x=>[x.user,x.net]),[['a',10],['b',-10]],'only matches since the time count');
+});

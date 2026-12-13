@@ -58,6 +58,9 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   recent:db.prepare('SELECT * FROM results ORDER BY finished DESC LIMIT ?'),
   history:db.prepare('SELECT r.*,p.won,p.delta FROM player_results p JOIN results r ON r.id=p.result_id WHERE p.user=? ORDER BY p.finished DESC LIMIT ?'),
   stats:db.prepare('SELECT COUNT(*) AS played,COALESCE(SUM(won),0) AS wins,COALESCE(SUM(delta),0) AS net FROM player_results WHERE user=?'),
+  // Players ranked by points won since a time, for one mode or all: spin, or a classic format (1v1, 5v5).
+  leaderboard:db.prepare(`SELECT p.user,COUNT(*) AS played,SUM(p.won) AS wins,SUM(p.delta) AS net,pr.name,pr.avatar FROM player_results p JOIN results r ON r.id=p.result_id LEFT JOIN profiles pr ON pr.user=p.user
+   WHERE p.finished>=? AND (?='all' OR (?='spin' AND r.kind='spin') OR (r.kind='classic' AND r.format=?)) GROUP BY p.user ORDER BY net DESC,wins DESC,played ASC LIMIT ?`),
   heldTable:db.prepare('SELECT COALESCE(SUM(amount),0) AS total FROM holds WHERE table_id=?'),
   journal:db.prepare('INSERT INTO ledger(user,amount,kind,ref,at) VALUES(?,?,?,?,?)'),
  };
@@ -115,6 +118,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   recentResults:n=>q.recent.all(n).map(resultRow),
   history:(user,n)=>q.history.all(user,n).map(r=>({...resultRow(r),won:Boolean(r.won),delta:r.delta})),
   stats:user=>{const x=q.stats.get(user);return {played:x.played,wins:x.wins,net:x.net};},
+  leaderboard:({since=0,mode='all',limit=50}={})=>q.leaderboard.all(since,mode,mode,mode,limit).map(x=>({user:x.user,name:x.name??null,avatar:x.avatar??null,played:x.played,wins:x.wins,net:x.net})),
   // For crypto/wallet.mjs: its own tables in the same file, and the same all-or-nothing money moves.
   money:{db,tx,credit,ensure},
   close:()=>db.close(),
