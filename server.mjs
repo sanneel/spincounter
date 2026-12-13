@@ -6,7 +6,10 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {PRIZE_COLORS,parseColorConfig,colorAt} from './prize-colors.mjs';
-import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX} from './tables.mjs';
+import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE} from './tables.mjs';
+import {parseCryptoConfig} from './crypto/config.mjs';
+import {makeCryptoService} from './crypto/monitor.mjs';
+import {checkMoneyMode} from './crypto/wallet.mjs';
 import {makeMatchZyProvider} from './matchzy-provider.mjs';
 import {makeFaceit,fixtureFaceit} from './faceit.mjs';
 import {parseServers,REGION_NAMES} from './servers.mjs';
@@ -23,7 +26,7 @@ const hashed=token=>createHash('sha256').update(String(token)).digest('base64url
 const MAX_SESSIONS=200000, MAX_AUTH_FLOWS=20000, MAX_NONCES=100000;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length===y.length&&timingSafeEqual(x,y)};
-const assets={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
+const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
 
 // Network-free stand-in for local tests: the server is "ready" at once, results come from /api/mock-result.
 // GAME_SERVERS shapes the fake pool too; without it there are two servers that take any format.
@@ -38,7 +41,7 @@ function mockProvider(env){
  };
 }
 
-export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={}){
+export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chainClients,cryptoManual=false}={}){
  const origin = new URL(env.APP_ORIGIN||env.RENDER_EXTERNAL_URL||'http://127.0.0.1:3000').origin;
  const secure=origin.startsWith('https:');
  const local=env.LOCAL_TEST_LOGIN==='yes' && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin) && !env.RENDER && !env.RENDER_EXTERNAL_URL;
@@ -60,7 +63,14 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  // FACEIT levels: with FACEIT_API_KEY, or fixed ones for the local test logins; otherwise off.
  const faceit=env.FACEIT_API_KEY?makeFaceit({key:env.FACEIT_API_KEY,fetcher}):local&&mode==='mock'?fixtureFaceit():null;
  // Without DATABASE_PATH (tests) everything lives in memory and ends with the process.
- const store=openStore(env.DATABASE_PATH||':memory:'),ledger=store.ledger;
+ // CRYPTO_PAYMENTS=on: real deposits and withdrawals (crypto/), new accounts start at 0.
+ const cryptoConfig=parseCryptoConfig(env);
+ const store=openStore(env.DATABASE_PATH||':memory:',{startBalance:cryptoConfig?0:START_BALANCE}),ledger=store.ledger;
+ checkMoneyMode(store,{crypto:Boolean(cryptoConfig),reset:env.CRYPTO_RESET_TEST_BALANCES==='yes'});
+ const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients}):null;
+ if(crypto&&!cryptoManual)crypto.start();
+ const signerKey=cryptoConfig?hashed(cryptoConfig.signerToken):null;
+ const fromSigner=req=>Boolean(signerKey)&&eq(hashed(String(req.headers.authorization||'').replace(/^Bearer /,'')),signerKey);
  const sessions=new Map(store.sessions().map(x=>[x.token,{id:x.user,expires:x.expires}]));
  const profiles=new Map(store.profiles().map(x=>[x.user,{name:x.name,avatar:x.avatar}]));
  const authFlows=new Map(), nonces=new Map();
@@ -113,7 +123,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
  }
  function snapshot(id){
   const f=id?faceit?.peek(id):null;
-  return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),host:id===admin}:null,
+  return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,wallet:crypto?{testnet:cryptoConfig.testnet}:null,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),host:id===admin}:null,
    canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,colors,nextColor:prizeColor(Date.now()),stake:{min:STAKE_MIN,max:STAKE_MAX},
    maps,allowCustomMap,...lobby.view(id),
    recent:recent.map(r=>({kind:r.kind,format:r.format,color:r.color,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(person)}))};
@@ -140,6 +150,28 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
    if(method==='GET'&&p==='/api/profile'){
     if(!id)throw fail(401,'Sign in with Steam first');
     return reply(res,200,{stats:store.stats(id),matches:store.history(id,30).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,score:r.score,at:r.finishedAt}))});
+   }
+   // Crypto wallet: the player's deposit address and history; the host's approval queue.
+   if(method==='GET'&&p==='/api/wallet'){
+    if(!crypto)throw fail(404,'Crypto payments are off');
+    if(!id)throw fail(401,'Sign in with Steam first');
+    return reply(res,200,{testnet:cryptoConfig.testnet,unitCents:cryptoConfig.unitCents,limits:cryptoConfig.limits,balance:ledger.balance(id),host:id===admin,
+     chains:Object.values(cryptoConfig.chains).map(c=>({key:c.key,name:c.name,testnet:c.testnet,tokens:Object.keys(c.tokens),explorer:c.explorer,
+      wait:c.finality==='finalized'?'finalized':c.confirmations+' confirmations',error:crypto.status[c.key].error?'Network check failing':null})),
+     ...crypto.wallet.player(id)});
+   }
+   if(method==='GET'&&p==='/api/admin/wallet'){
+    if(!crypto)throw fail(404,'Crypto payments are off');
+    if(!id||id!==admin)throw fail(403,'Host only');
+    return reply(res,200,{...crypto.wallet.admin(),hotWallet:cryptoConfig.hotWallet,coldWallet:cryptoConfig.coldWallet,networks:crypto.status});
+   }
+   // The signer (crypto/signer.mjs) has its own secret, not a player session.
+   if(p.startsWith('/api/signer/')){
+    if(!crypto||!fromSigner(req))throw fail(401,'signer token required');
+    if(method==='GET'&&p==='/api/signer/withdrawals')return reply(res,200,{withdrawals:crypto.wallet.approved(),hotWallet:cryptoConfig.hotWallet});
+    if(method==='GET'&&p==='/api/signer/addresses')return reply(res,200,{addresses:crypto.wallet.addresses(),hotWallet:cryptoConfig.hotWallet});
+    if(method==='POST'&&p==='/api/signer/signed'){const b=await body(req);return reply(res,200,await crypto.signed(String(b.id||''),b.signedTx));}
+    throw fail(404,'not found');
    }
    if(method==='GET'&&p==='/auth/steam'){
     capMap(authFlows,MAX_AUTH_FLOWS);const state=random(),token=random();const callback=`${origin}/auth/steam/callback?state=${state}`;
@@ -185,6 +217,18 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
     if(local&&p==='/api/test-login'){const {id:given}=await body(req);if(!allowed.has(given))throw fail(403,'denied');login(req,res,given);if(!profiles.has(given))setProfile(given,{name:['s1mple_fan','NaVi_Zura','gio.awp','dato_ct','luka_ak','nika.hs','sandro_ct','beka_t','tornike','levani'][Number(given.slice(-2))-1]||'tester',avatar:null});return reply(res,200,snapshot(given))}
     if(!id)throw fail(401,'Sign in with Steam first');
     if(p==='/api/logout'){endSession(req);res.setHeader('Set-Cookie',setCookie('sc_session','',0));return reply(res,200,snapshot(null))}
+    if(p.startsWith('/api/withdraw')||p.startsWith('/api/admin/')){
+     if(!crypto)throw fail(404,'Crypto payments are off');
+     const b=await body(req);
+     if(p==='/api/withdraw'){const w=crypto.wallet.requestWithdrawal(id,{chain:String(b.chain||''),token:String(b.token||''),to:b.to,units:b.units});return reply(res,200,{withdrawal:w,balance:ledger.balance(id)});}
+     if(p==='/api/withdraw/cancel'){crypto.wallet.cancelWithdrawal(id,b.id);return reply(res,200,{ok:true,balance:ledger.balance(id)});}
+     if(id!==admin)throw fail(403,'Host only');
+     if(p==='/api/admin/approve')crypto.wallet.approve(id,b.id);
+     else if(p==='/api/admin/reject')crypto.wallet.reject(id,b.id,b.note);
+     else if(p==='/api/admin/kyc'){if(!isSteamID(String(b.user||'')))throw fail(400,'user must be a SteamID64');crypto.wallet.setKyc(id,String(b.user),{status:b.status,docNumber:b.docNumber,birthDate:b.birthDate,note:b.note});}
+     else throw fail(404,'not found');
+     return reply(res,200,crypto.wallet.admin());
+    }
     const b=['/api/tables','/api/join','/api/play','/api/mock-result','/api/remove-bot'].includes(p)?await body(req):{};
     // A level limit is checked against a fresh (cached 10 min) FACEIT answer.
     if(faceit&&(p==='/api/tables'||p==='/api/join'||p==='/api/play'))await faceit.get(id);
@@ -205,8 +249,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider}={})
   }catch(e){if(!res.headersSent)reply(res,typeof e.code==='number'?e.code:500,{error:typeof e.code==='number'?e.message:'Server error'});else res.end()}
  });
  const sweep=setInterval(()=>store.expireSessions(),3600e3).unref();
- server.on('close',()=>{clearInterval(timer);clearInterval(sweep);});
- return {server,origin,local,store};
+ server.on('close',()=>{clearInterval(timer);clearInterval(sweep);crypto?.stop();});
+ return {server,origin,local,store,crypto};
 }
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
  const {server,local}=build({DATABASE_PATH:fileURLToPath(new URL('./data/spincounter.db',import.meta.url)),...process.env});server.listen(Number(process.env.PORT||3000),local?'127.0.0.1':'0.0.0.0',()=>console.log('SpinCounter test lobby listening'));

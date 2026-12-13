@@ -451,7 +451,8 @@
   function render(){
     if(!state){set("error",pollError);show("error",Boolean(pollError));return;}
     const me=state.me;
-    set("mode",state.mode==="mock"?"Simulation":"Test points");show("account",Boolean(me));
+    set("mode",state.wallet?(state.wallet.testnet?"Testnet USDC":"Real money"):state.mode==="mock"?"Simulation":"Test points");show("account",Boolean(me));
+    show("walletLink",Boolean(me&&state.wallet));
     show("faceitBox",Boolean(me&&state.faceit&&me.faceitStatus));
     if(me&&state.faceit)set("faceitValue",me.faceit?"Level "+me.faceit.level:"Not linked");
     show("balanceBox",Boolean(me));show("meChip",Boolean(me));show("logout",Boolean(me));show("loginTop",!me);

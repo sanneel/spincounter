@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0c0e">
+<title>Wallet · SpinCounter</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/wallet.css">
+<script defer src="/wallet.js"></script>
+</head>
+<body>
+<header class="top">
+<div class="wrap bar">
+ <a href="/" class="brand"><svg viewBox="-16 -16 32 32" width="28" height="28" aria-hidden="true"><circle r="16"/><path d="M0 0-5.5-9.53A11 11 0 0 1 5.5-9.53ZM0 0 11 0A11 11 0 0 1 5.5 9.53ZM0 0-5.5 9.53A11 11 0 0 1-11 0Z"/><circle r="3.4"/></svg><span>SpinCounter</span></a>
+ <div class="bar-right">
+  <span class="mode" id="mode">Wallet</span>
+  <div class="stat"><small>Balance</small><b id="balance">—</b></div>
+  <a class="btn" href="/">Back to the lobby</a>
+ </div>
+</div>
+</header>
+<main class="wrap wallet">
+ <p id="error" class="error" role="alert" hidden></p>
+ <p id="signin" hidden>Sign in first: <a href="/auth/steam">Sign in with Steam</a>.</p>
+ <p id="testnet" class="w-note" hidden>Test networks only. Send test tokens, never real ones: real funds sent here are lost.</p>
+
+ <section id="deposit" class="w-card" hidden>
+  <h2>Deposit</h2>
+  <p>Your deposit address, the same on every network listed. Send only the tokens listed, on those networks.</p>
+  <p class="w-addr"><code id="address">—</code> <button class="btn" id="copy" type="button">Copy</button></p>
+  <ul id="networks" class="w-list"></ul>
+  <p class="muted" id="unitNote"></p>
+  <h3>Recent deposits</h3>
+  <ul id="deposits" class="w-list"></ul>
+ </section>
+
+ <section id="withdraw" class="w-card" hidden>
+  <h2>Withdraw</h2>
+  <p id="kycNote" class="w-note"></p>
+  <form id="wForm" class="w-form">
+   <label>Network and token <select id="wToken"></select></label>
+   <label>Your address <input id="wTo" placeholder="0x…" autocomplete="off" spellcheck="false" required></label>
+   <label>Amount <input id="wUnits" type="number" min="1" step="1" required></label>
+   <button class="btn primary" type="submit">Request withdrawal</button>
+  </form>
+  <p class="muted" id="limits"></p>
+  <h3>Your withdrawals</h3>
+  <ul id="withdrawals" class="w-list"></ul>
+ </section>
+
+ <section id="admin" class="w-card" hidden>
+  <h2>Host: withdrawals waiting</h2>
+  <ul id="waiting" class="w-list"></ul>
+  <h3>KYC decision</h3>
+  <p class="muted">Check the person's ID document yourself first. The document number is stored only as a salted hash, so one document can belong to one account.</p>
+  <form id="kForm" class="w-form">
+   <label>SteamID64 <input id="kUser" inputmode="numeric" required></label>
+   <label>Decision <select id="kStatus"><option value="approved">approved</option><option value="rejected">rejected</option><option value="pending">pending</option></select></label>
+   <label>ID document number <input id="kDoc" autocomplete="off"></label>
+   <label>Date of birth <input id="kBirth" type="date"></label>
+   <label>Note <input id="kNote"></label>
+   <button class="btn" type="submit">Save</button>
+  </form>
+  <ul id="kycList" class="w-list"></ul>
+  <h3>Recent withdrawals</h3>
+  <ul id="recent" class="w-list"></ul>
+  <h3>Networks</h3>
+  <pre id="status" class="w-pre"></pre>
+ </section>
+</main>
+</body>
+</html>

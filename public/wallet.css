@@ -1,0 +1,15 @@
+.wallet{display:grid;gap:20px;padding-block:24px 48px;max-width:860px}
+.w-card{border:1px solid var(--line,#2a2d33);border-radius:12px;padding:20px}
+.w-card h2{margin:0 0 8px}
+.w-card h3{margin:20px 0 8px;font-size:1rem}
+.w-addr{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.w-addr code{font-size:1rem;word-break:break-all;padding:8px 10px;border:1px solid var(--line,#2a2d33);border-radius:8px}
+.w-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.w-list li{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--line,#2a2d33);border-radius:8px}
+.w-list li span{word-break:break-all}
+.w-form{display:grid;gap:10px;max-width:460px}
+.w-form label{display:grid;gap:4px}
+.w-form input,.w-form select{padding:8px 10px;border-radius:8px;border:1px solid var(--line,#2a2d33);background:transparent;color:inherit;font:inherit}
+.w-note{padding:10px 12px;border:1px solid #b8380a;border-radius:8px}
+.w-pre{white-space:pre-wrap;font-size:.85rem}
+.w-status{font-weight:600}

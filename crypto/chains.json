@@ -1,0 +1,13 @@
+{
+  "help": "EVM networks the wallet can watch. CRYPTO_CHAINS picks them by key (comma-separated). RPC_URL_<KEY> (e.g. RPC_URL_SEPOLIA) overrides the public RPC; put a private RPC URL with an API key only in the host's environment, never here. confirmations: blocks after the transfer before it is credited; finality 'finalized' waits for the finalized block instead. Token addresses are checked at start: the server reads symbol() and decimals() and refuses a chain whose token does not match. Mainnet entries: verify each address against the issuer's own page before turning them on.",
+  "sepolia": {"name": "Ethereum Sepolia", "chainId": 11155111, "testnet": true, "rpc": "https://ethereum-sepolia-rpc.publicnode.com", "confirmations": 3, "logRange": 1000, "explorer": "https://sepolia.etherscan.io",
+    "tokens": {"USDC": {"address": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238", "decimals": 6}}},
+  "baseSepolia": {"name": "Base Sepolia", "chainId": 84532, "testnet": true, "rpc": "https://sepolia.base.org", "confirmations": 10, "logRange": 1000, "explorer": "https://sepolia.basescan.org",
+    "tokens": {"USDC": {"address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e", "decimals": 6}}},
+  "base": {"name": "Base", "chainId": 8453, "testnet": false, "rpc": "https://mainnet.base.org", "confirmations": 30, "logRange": 1000, "explorer": "https://basescan.org",
+    "tokens": {"USDC": {"address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "decimals": 6}}},
+  "arbitrum": {"name": "Arbitrum One", "chainId": 42161, "testnet": false, "rpc": "https://arb1.arbitrum.io/rpc", "confirmations": 120, "logRange": 2000, "explorer": "https://arbiscan.io",
+    "tokens": {"USDC": {"address": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", "decimals": 6}, "USDT": {"address": "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", "decimals": 6}}},
+  "polygon": {"name": "Polygon PoS", "chainId": 137, "testnet": false, "rpc": "https://polygon-rpc.com", "finality": "finalized", "logRange": 1000, "explorer": "https://polygonscan.com",
+    "tokens": {"USDC": {"address": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", "decimals": 6}, "USDT": {"address": "0xc2132D05D31c914a87C6611C10748AEb04B58e8F", "decimals": 6}}}
+}
