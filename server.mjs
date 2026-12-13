@@ -14,6 +14,7 @@ import {makeMatchZyProvider} from './matchzy-provider.mjs';
 import {makeFaceit,fixtureFaceit} from './faceit.mjs';
 import {parseServers,REGION_NAMES} from './servers.mjs';
 import {openStore} from './store.mjs';
+import {makeDemo} from './demo.mjs';
 
 const STEAM='https://steamcommunity.com/openid/login';
 const NS='http://specs.openid.net/auth/2.0';
@@ -133,6 +134,11 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   for await(const buf of req){bytes+=buf.length;if(bytes>65536)throw fail(413,'request too large');chunks.push(buf)}
   try{return JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{throw fail(400,'invalid JSON')}
  }
+ // Demo matches (demo.mjs): made-up players keep tables open and fill the results. On by default only on
+ // Render in simulation mode; DEMO_MATCHES=on or off decides elsewhere. Never with real payments.
+ const demoOn=!cryptoConfig&&mode==='mock'&&(env.DEMO_MATCHES==='on'||(env.DEMO_MATCHES!=='off'&&Boolean(env.RENDER)));
+ const demo=demoOn?makeDemo({lobby,store,setProfile,profiles,saveResult}):null;
+ const demoTimer=demo?setInterval(()=>demo.refill(),15000).unref():null;
  let polling=false;
  const timer=setInterval(async()=>{if(polling)return;polling=true;try{await lobby.tick()}finally{polling=false}},4000).unref();
  const server=createServer({requestTimeout:12000,headersTimeout:10000,maxHeaderSize:16384},async(req,res)=>{
@@ -254,8 +260,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   }catch(e){if(!res.headersSent)reply(res,typeof e.code==='number'?e.code:500,{error:typeof e.code==='number'?e.message:'Server error'});else res.end()}
  });
  const sweep=setInterval(()=>store.expireSessions(),3600e3).unref();
- server.on('close',()=>{clearInterval(timer);clearInterval(sweep);crypto?.stop();});
- return {server,origin,local,store,crypto};
+ server.on('close',()=>{clearInterval(timer);clearInterval(sweep);clearInterval(demoTimer);crypto?.stop();});
+ return {server,origin,local,store,crypto,demo};
 }
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
  const {server,local}=build({DATABASE_PATH:fileURLToPath(new URL('./data/spincounter.db',import.meta.url)),...process.env});server.listen(Number(process.env.PORT||3000),local?'127.0.0.1':'0.0.0.0',()=>console.log('SpinCounter test lobby listening'));

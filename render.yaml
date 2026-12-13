@@ -13,6 +13,9 @@ services:
         value: "22"
       - key: PROVIDER_MODE
         value: mock
+      # Demo matches (demo.mjs) are on by default on Render in simulation mode:
+      # made-up players keep tables open and fill results and the leaderboard.
+      # Set DEMO_MATCHES=off to remove them.
       # Balances and sign-ins are kept in a SQLite file. The free plan has no
       # lasting disk, so they are lost on every restart there. To keep them, move
       # to a paid plan, add a disk mounted at /var/data and set:
