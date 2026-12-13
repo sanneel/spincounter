@@ -18,7 +18,7 @@
  --k2:#262626;--k3:#303030;
  --accent:#ff7029;--accent-hover:#ff8546;--on-accent:#110c07;--accent-text:#ff8849;--accent-tint:#2b1a10;
  --ok:#4fc985;--ok-tint:#12261b;--warn:#e7b416;--loss:#ff7d8f;--err-tint:#2e1218;
- --prize-green:#3cc47e;--prize-blue:#6ea8ff;--prize-yellow:#f2c94c;--prize-purple:#9b78f0;
+ --gold:#f2c94c;
  --r:12px;--r-sm:8px;--r-lg:16px;
  --disp:"Barlow Condensed","Glaho",system-ui,sans-serif;
  --text:"Club","Inter","Glaho",system-ui,sans-serif;
@@ -33,7 +33,7 @@
  --k2:#ffffff;--k3:#f7f5f1;
  --accent-hover:#ee4c12;--accent-text:#b23708;--accent-tint:#ffe3d6;
  --ok:#157a42;--ok-tint:#dcefe3;--loss:#b4233b;--err-tint:#f8dfe3;
- --prize-green:#1d8a4b;--prize-blue:#3b7ff2;--prize-yellow:#d9a400;--prize-purple:#5a2db0;
+ --gold:#b58900;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:96px}
@@ -151,7 +151,7 @@ h3{font-size:17px;font-weight:700}
 .podium-card.r1{border-color:var(--line-strong)}
 .podium-card.me{box-shadow:inset 0 0 0 2px var(--accent)}
 .podium-rank{font-size:15px;font-weight:700;color:var(--muted)}
-.podium-card.r1 .podium-rank{color:var(--prize-yellow)}
+.podium-card.r1 .podium-rank{color:var(--gold)}
 .podium-card .avatar{width:44px;height:44px}
 .podium-card .lb-net{font-size:28px;font-weight:800;line-height:1.1;letter-spacing:-.01em}
 .podium-card small{font-size:13px;color:var(--muted)}
@@ -276,7 +276,6 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 14
 .pot-label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;opacity:.7}
 .pot-value{font-size:36px;font-weight:800;line-height:1.1;letter-spacing:-.01em}
 .pot-note{margin-top:6px;font-size:13px;opacity:.7}
-.pot .prize-tag{--ink:#efeae2}
 .players{display:grid;gap:20px;padding:20px}
 .roster-title{margin-bottom:8px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .roster-seats{display:grid;gap:8px}
@@ -307,26 +306,60 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 14
 .bm-state{font-size:13px;color:var(--muted);white-space:nowrap}
 .bm.pending{border-style:dashed;background:none}
 
-/* match colours (SpinCounter prize): one shade per colour, and every mark carries the colour's name */
-[data-color=green]{--prize:var(--prize-green)}
-[data-color=blue]{--prize:var(--prize-blue)}
-[data-color=yellow]{--prize:var(--prize-yellow)}
-[data-color=purple]{--prize:var(--prize-purple)}
-.prize-tag{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 10px 0 8px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--prize);color:var(--ink);font-size:13px;font-weight:800;line-height:1;white-space:nowrap}
-.prize-tag i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--prize)}
-.prize-tag.big{min-height:38px;gap:8px;padding:0 14px 0 12px;font-size:16px}
-.prize-tag.big i{width:12px;height:12px}
-.pot[data-color]{box-shadow:inset 4px 0 0 var(--prize)}
-.pot .prize-tag{margin-top:8px}
-.win-amt .prize-tag{margin-top:2px}
-.legend{display:grid;gap:8px;padding:0 20px 20px}
+.legend{display:grid;gap:8px;padding:0 20px 8px}
 .legend li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:14px;color:var(--muted)}
-.legend .prize-tag{min-width:96px}
+.legend b{min-width:52px;color:var(--ink);font-size:15px;font-weight:800}
+
+/* the SpinCounter wheel */
+.wheel-panel{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:24px 32px;margin-bottom:16px}
+.wheel{position:relative;flex:0 0 auto;width:min(260px,100%);aspect-ratio:1}
+.wheel-info{flex:1 1 260px;min-width:0}
+.wheel svg{display:block;width:100%;height:100%}
+.wheel .pointer{position:absolute;left:50%;top:-6px;width:0;height:0;border:11px solid transparent;border-top:18px solid var(--accent);transform:translateX(-50%);filter:drop-shadow(0 2px 3px #000a)}
+.wheel-rot{transform-origin:0 0}
+.slice{fill:#1b1b1b;stroke:#050505;stroke-width:.8}
+.slice.b{fill:#262626}
+.slice.top{fill:var(--accent)}
+.slice.hit{fill:var(--bone)}
+.slice.top.hit{fill:#ffd2b8}
+.slice.hit+.lab{fill:#111}
+.lab{fill:var(--ink);font:800 11px var(--text);text-anchor:middle;dominant-baseline:middle}
+.lab.top{fill:var(--on-accent)}
+.hub{fill:#050505;stroke:var(--line-strong);stroke-width:1}
+.wheel-panel.landed #wheelTitle{color:var(--accent-text)}
+.wheel-info h2{font-size:30px}
+.odds{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0;padding:0;list-style:none}
+.odds li{display:inline-flex;align-items:baseline;gap:6px;min-height:30px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:999px;font-size:13px;color:var(--muted)}
+.odds li b{color:var(--ink)}
+.odds li.hit{border-color:var(--accent);color:var(--ink)}
+.fair{margin-top:14px;font-size:13px;color:var(--muted)}
+.fair summary{cursor:pointer;font-weight:700}
+.fair code{word-break:break-all;font-size:11px}
+.tv-notice{margin:0 0 12px;padding:10px 14px;border:1px solid var(--line-strong);border-radius:var(--r);font-size:14px}
+.ready-timer{margin-top:6px;color:var(--warn);font-weight:700}
+
+
+/* smurf flags */
+.flag-note{margin:0 0 16px;padding:14px 18px;border:1px solid var(--warn);border-radius:var(--r);background:#2a2208}
+.flag-note.bad{border-color:var(--loss);background:var(--err-tint)}
+.flag-note strong{display:block;font-size:15px}
+.flag-note p{margin:4px 0 0;font-size:14px;color:var(--ink-2)}
+.ptag{margin-left:8px;padding:1px 6px;border-radius:4px;background:#3a2f0c;color:var(--warn);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;vertical-align:1px}
 
 /* FACEIT level */
 .lvl{flex:none;display:inline-grid;place-items:center;min-width:20px;height:18px;padding:0 4px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--ink);font-size:11px;font-weight:800;line-height:1}
-.lvl.mid{background:var(--warn);box-shadow:none;color:#16181c}
-.lvl.high{background:var(--accent);box-shadow:none;color:var(--on-accent)}
+/* FACEIT's level steps: 1 grey, 2-3 green, 4-7 yellow, 8-9 orange, 10 red */
+.l1{--lv:#eeeeee}.l2{--lv:#1ce400}.l4{--lv:#ffc800}.l8{--lv:#ff6309}.l10{--lv:#fe1f00}
+.lvl{background:none;box-shadow:inset 0 0 0 1.5px var(--lv);color:var(--lv);border-radius:50%;min-width:20px;height:20px;padding:0}
+.lvl-top{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px 0 12px;border-radius:999px;background:#161616;color:var(--muted);text-decoration:none;font-size:11px;font-weight:700}
+.lvl-top b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--lv);color:var(--lv);font-size:12px;font-weight:800}
+.lvl-big{display:inline-grid;place-items:center;flex:none;width:56px;height:56px;border-radius:50%;box-shadow:inset 0 0 0 3px var(--lv);color:var(--lv);font-size:24px;font-weight:800}
+.fc-row{display:flex;align-items:center;gap:16px;margin-top:12px}
+.fc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+.fc-stats div{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r)}
+.fc-stats small{font-size:12px;color:var(--muted)}
+.fc-stats b{font-size:20px;font-weight:800}
+@media (max-width:640px){.fc-stats{grid-template-columns:1fr 1fr}}
 
 .error{margin-top:16px;padding:12px 16px;border-left:4px solid var(--loss);background:var(--err-tint);color:var(--loss);font-size:14px;font-weight:600}
 .create .error{margin:0 0 12px}

@@ -32,8 +32,17 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   -- user '#house' records what the house gained (+) or paid in (-) when a table settles.
   CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY,user TEXT NOT NULL,amount INTEGER NOT NULL,kind TEXT NOT NULL,ref TEXT,at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS ledger_user ON ledger(user,id);`);
- // databases made before table colours existed
- if(!db.prepare('PRAGMA table_info(results)').all().some(c=>c.name==='color'))db.exec('ALTER TABLE results ADD COLUMN color TEXT');
+ // columns added after the first release; color is from the old prize colours and is no longer written
+ const cols=new Set(db.prepare('PRAGMA table_info(results)').all().map(c=>c.name));
+ for(const [c,type] of [['color','TEXT'],['multiplier','INTEGER'],['pot','INTEGER']])if(!cols.has(c))db.exec('ALTER TABLE results ADD COLUMN '+c+' '+type);
+ db.exec(`
+  -- The last FACEIT / Leetify look at a player and what the smurf checks made of it.
+  CREATE TABLE IF NOT EXISTS checks(user TEXT PRIMARY KEY,level INTEGER,faceit TEXT,leetify TEXT,warning TEXT,tag TEXT,reviewed INTEGER NOT NULL DEFAULT 0,checked INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS checks_level ON checks(level);
+  CREATE TABLE IF NOT EXISTS bans(user TEXT PRIMARY KEY,reason TEXT NOT NULL,actor TEXT NOT NULL,auto INTEGER NOT NULL,at INTEGER NOT NULL);
+  -- What the operator did, and what the site did on its own (actor 'auto').
+  CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY,at INTEGER NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT,detail TEXT);
+  CREATE INDEX IF NOT EXISTS results_kind ON results(kind,finished);`);
 
  const q={
   balance:db.prepare('SELECT balance FROM balances WHERE user=?'),
@@ -53,7 +62,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   profiles:db.prepare('SELECT user,name,avatar FROM profiles'),
   meta:db.prepare('SELECT value FROM meta WHERE key=?'),
   setMeta:db.prepare('INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)'),
-  result:db.prepare('INSERT OR IGNORE INTO results(id,kind,format,stake,prize,each_amount,winners,score,finished,color) VALUES(?,?,?,?,?,?,?,?,?,?)'),
+  result:db.prepare('INSERT OR IGNORE INTO results(id,kind,format,stake,prize,each_amount,winners,score,finished,multiplier,pot) VALUES(?,?,?,?,?,?,?,?,?,?,?)'),
   playerResult:db.prepare('INSERT OR IGNORE INTO player_results(user,result_id,won,delta,finished) VALUES(?,?,?,?,?)'),
   recent:db.prepare('SELECT * FROM results ORDER BY finished DESC LIMIT ?'),
   history:db.prepare('SELECT r.*,p.won,p.delta FROM player_results p JOIN results r ON r.id=p.result_id WHERE p.user=? ORDER BY p.finished DESC LIMIT ?'),
@@ -63,8 +72,34 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
    WHERE p.finished>=? AND (?='all' OR (?='spin' AND r.kind='spin') OR (r.kind='classic' AND r.format=?)) GROUP BY p.user ORDER BY net DESC,wins DESC,played ASC LIMIT ?`),
   heldTable:db.prepare('SELECT COALESCE(SUM(amount),0) AS total FROM holds WHERE table_id=?'),
   journal:db.prepare('INSERT INTO ledger(user,amount,kind,ref,at) VALUES(?,?,?,?,?)'),
+  check:db.prepare('INSERT OR REPLACE INTO checks(user,level,faceit,leetify,warning,tag,reviewed,checked) VALUES(?,?,?,?,?,?,COALESCE((SELECT reviewed FROM checks WHERE user=?),0),?)'),
+  getCheck:db.prepare('SELECT * FROM checks WHERE user=?'),
+  review:db.prepare('UPDATE checks SET reviewed=? WHERE user=?'),
+  ban:db.prepare('INSERT OR REPLACE INTO bans(user,reason,actor,auto,at) VALUES(?,?,?,?,?)'),
+  unban:db.prepare('DELETE FROM bans WHERE user=?'),
+  bans:db.prepare('SELECT * FROM bans'),
+  log:db.prepare('INSERT INTO admin_log(at,actor,action,target,detail) VALUES(?,?,?,?,?)'),
+  logs:db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?'),
+  logsFor:db.prepare('SELECT * FROM admin_log WHERE target=? ORDER BY id DESC LIMIT ?'),
+  house:db.prepare("SELECT COALESCE(SUM(amount),0) AS net,COUNT(*) AS n FROM ledger WHERE user='#house' AND at>=?"),
+  volume:db.prepare("SELECT COALESCE(SUM(-amount),0) AS staked FROM ledger WHERE kind='stake' AND at>=? AND user NOT LIKE '7656119000001%'"),
+  backs:db.prepare("SELECT COALESCE(SUM(amount),0) AS back FROM ledger WHERE kind='stake_back' AND at>=? AND user NOT LIKE '7656119000001%'"),
+  resultCount:db.prepare("SELECT kind,format,COUNT(*) AS n FROM results WHERE finished>=? AND id NOT LIKE 'demo-%' GROUP BY kind,format"),
+  spins:db.prepare("SELECT multiplier AS times,COUNT(*) AS n,COALESCE(SUM(prize),0) AS paid,COALESCE(SUM(pot),0) AS pot FROM results WHERE kind='spin' AND multiplier IS NOT NULL AND finished>=? AND id NOT LIKE 'demo-%' GROUP BY multiplier ORDER BY multiplier"),
+  activeUsers:db.prepare("SELECT COUNT(DISTINCT user) AS n FROM player_results WHERE finished>=? AND result_id NOT LIKE 'demo-%'"),
+  levelRows:db.prepare("SELECT level,COUNT(*) AS n,AVG(json_extract(faceit,'$.stats.kd')) AS kd,AVG(json_extract(faceit,'$.stats.winRate')) AS winRate,AVG(json_extract(faceit,'$.stats.hs')) AS hs,AVG(json_extract(faceit,'$.stats.adr')) AS adr FROM checks WHERE level IS NOT NULL AND json_extract(faceit,'$.stats.matches')>=? GROUP BY level"),
+  players:db.prepare(`SELECT pr.user,pr.name,pr.avatar,b.balance,c.level,c.warning,c.tag,c.reviewed,c.checked,bn.reason AS banned,bn.auto AS banAuto,
+    (SELECT COUNT(*) FROM player_results p WHERE p.user=pr.user) AS played,(SELECT COALESCE(SUM(won),0) FROM player_results p WHERE p.user=pr.user) AS wins,(SELECT COALESCE(SUM(delta),0) FROM player_results p WHERE p.user=pr.user) AS net,
+    (SELECT MAX(at) FROM ledger l WHERE l.user=pr.user) AS lastSeen
+   FROM profiles pr LEFT JOIN balances b ON b.user=pr.user LEFT JOIN checks c ON c.user=pr.user LEFT JOIN bans bn ON bn.user=pr.user
+   WHERE pr.user NOT LIKE '7656119000001%' AND (?='' OR pr.name LIKE ? OR pr.user=?)
+    AND (?='all' OR (?='flagged' AND (c.warning IS NOT NULL OR c.tag IS NOT NULL) AND bn.user IS NULL) OR (?='banned' AND bn.user IS NOT NULL))
+   ORDER BY bn.user IS NOT NULL DESC,(c.warning IS NOT NULL)+(c.tag IS NOT NULL) DESC,lastSeen DESC NULLS LAST LIMIT ?`),
+  flagCounts:db.prepare("SELECT SUM(warning IS NOT NULL) AS warned,SUM(tag IS NOT NULL) AS tagged,SUM(warning IS NOT NULL OR tag IS NOT NULL) AS flagged FROM checks c WHERE NOT EXISTS(SELECT 1 FROM bans b WHERE b.user=c.user)"),
+  banCount:db.prepare('SELECT COUNT(*) AS n FROM bans'),
+  ledgerFor:db.prepare('SELECT amount,kind,ref,at FROM ledger WHERE user=? ORDER BY id DESC LIMIT ?'),
  };
- const resultRow=r=>({tableId:r.id,kind:r.kind,format:r.format,color:r.color??null,stake:r.stake,prize:r.prize,each:r.each_amount,winners:JSON.parse(r.winners),score:r.score,finishedAt:r.finished});
+ const resultRow=r=>({tableId:r.id,kind:r.kind,format:r.format,times:r.multiplier??null,pot:r.pot??null,stake:r.stake,prize:r.prize,each:r.each_amount,winners:JSON.parse(r.winners),score:r.score,finishedAt:r.finished});
  // Every money change is all or nothing.
  function tx(work){
   db.exec('BEGIN IMMEDIATE');
@@ -112,13 +147,33 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   setMeta:(key,value)=>{q.setMeta.run(key,value);},
   // A paid-out match: what each player won or lost against their entry.
   saveResult:r=>tx(()=>{
-   q.result.run(r.tableId,r.kind,r.format,r.stake,r.prize,r.each,JSON.stringify(r.winners),r.score??null,r.finishedAt,r.color??null);
+   q.result.run(r.tableId,r.kind,r.format,r.stake,r.prize,r.each,JSON.stringify(r.winners),r.score??null,r.finishedAt,r.times??null,r.pot??null);
    for(const user of r.players){const won=r.winners.includes(user);q.playerResult.run(user,r.tableId,won?1:0,(won?r.each:0)-r.stake,r.finishedAt);}
   }),
   recentResults:n=>q.recent.all(n).map(resultRow),
   history:(user,n)=>q.history.all(user,n).map(r=>({...resultRow(r),won:Boolean(r.won),delta:r.delta})),
   stats:user=>{const x=q.stats.get(user);return {played:x.played,wins:x.wins,net:x.net};},
   leaderboard:({since=0,mode='all',limit=50}={})=>q.leaderboard.all(since,mode,mode,mode,limit).map(x=>({user:x.user,name:x.name??null,avatar:x.avatar??null,played:x.played,wins:x.wins,net:x.net})),
+  // Smurf checks, bans and the operator's log.
+  saveCheck:(user,{level,faceit,leetify,warning,tag})=>{q.check.run(user,level??null,faceit?JSON.stringify(faceit):null,leetify?JSON.stringify(leetify):null,warning?JSON.stringify(warning):null,tag??null,user,Date.now());},
+  check:user=>{const c=q.getCheck.get(user);if(!c)return null;return {level:c.level,faceit:c.faceit?JSON.parse(c.faceit):null,leetify:c.leetify?JSON.parse(c.leetify):null,warning:c.warning?JSON.parse(c.warning):null,tag:c.tag,reviewed:Boolean(c.reviewed),checked:c.checked};},
+  setReviewed:(user,on)=>{q.review.run(on?1:0,user);},
+  ban:(user,{reason,actor,auto})=>{q.ban.run(user,String(reason).slice(0,200),actor,auto?1:0,Date.now());},
+  unban:user=>q.unban.run(user).changes>0,
+  bans:()=>q.bans.all().map(b=>({user:b.user,reason:b.reason,actor:b.actor,auto:Boolean(b.auto),at:b.at})),
+  log:(actor,action,target=null,detail=null)=>{q.log.run(Date.now(),actor,action,target,detail===null?null:String(detail).slice(0,500));},
+  logs:(n=100,target=null)=>(target?q.logsFor.all(target,n):q.logs.all(n)).map(x=>({at:x.at,actor:x.actor,action:x.action,target:x.target,detail:x.detail})),
+  levelRows:minMatches=>q.levelRows.all(minMatches),
+  // Back office numbers. Demo players and made-up results are left out.
+  overview:since=>{
+   const house=q.house.get(since),staked=q.volume.get(since).staked-q.backs.get(since).back;
+   return {house:house.net,settled:house.n,staked,players:q.activeUsers.get(since).n,
+    matches:q.resultCount.all(since).map(x=>({kind:x.kind,format:x.format,n:x.n})),
+    spins:q.spins.all(since).map(x=>({times:x.times,n:x.n,paid:x.paid,pot:x.pot}))};
+  },
+  players:({q:term='',filter='all',limit=100}={})=>{const t=String(term).trim();return q.players.all(t,'%'+t+'%',t,filter,filter,filter,limit).map(x=>({user:x.user,name:x.name,avatar:x.avatar,balance:x.balance??0,level:x.level,warning:x.warning?JSON.parse(x.warning):null,tag:x.tag,reviewed:Boolean(x.reviewed),checked:x.checked,banned:x.banned,banAuto:Boolean(x.banAuto),played:x.played,wins:x.wins,net:x.net,lastSeen:x.lastSeen}));},
+  flagCounts:()=>{const f=q.flagCounts.get();return {warned:f.warned??0,tagged:f.tagged??0,flagged:f.flagged??0,banned:q.banCount.get().n};},
+  ledgerFor:(user,n=30)=>q.ledgerFor.all(user,n),
   // For crypto/wallet.mjs: its own tables in the same file, and the same all-or-nothing money moves.
   money:{db,tx,credit,ensure},
   close:()=>db.close(),

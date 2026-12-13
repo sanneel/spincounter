@@ -1,5 +1,5 @@
 {
-  "help": "EVM networks the wallet can watch. CRYPTO_CHAINS picks them by key (comma-separated). RPC_URL_<KEY> (e.g. RPC_URL_SEPOLIA) overrides the public RPC; put a private RPC URL with an API key only in the host's environment, never here. confirmations: blocks after the transfer before it is credited; finality 'finalized' waits for the finalized block instead. Token addresses are checked at start: the server reads symbol() and decimals() and refuses a chain whose token does not match. Mainnet entries: verify each address against the issuer's own page before turning them on.",
+  "help": "Networks the wallet can watch. CRYPTO_CHAINS picks them by key (comma-separated). family: evm (default; ERC-20 stablecoins, one deposit address for all EVM networks, DEPOSIT_XPUB), utxo (BTC/LTC, an Esplora API such as mempool.space or your own electrs) or tron (USDT TRC-20, TronGrid or your own java-tron node). RPC_URL_<KEY> (e.g. RPC_URL_SEPOLIA, RPC_URL_BTC_TESTNET4) overrides the public endpoint; put URLs with API keys only in the host's environment, never here. utxo and tron networks need their own deposit xpub (xpubEnv, made by keygen.mjs from the same seed at path) and HOT_WALLET_PUBKEY. confirmations: blocks before a deposit is credited (evm, utxo); finality 'finalized' waits for the finalized block; tron always waits for solidified blocks. genesis: checked at start, so a wrong API URL cannot pass for this network. withdrawFee: S$ kept from each withdrawal for the network fee. maxFeeSats / maxFeeRate: the most a BTC/LTC withdrawal may pay in fees (the server refuses more). feeLimitSun: the most TRX a TRON withdrawal may burn. Token addresses are checked at start (evm, tron). Mainnet entries: verify each token address against the issuer's own page before turning them on. ltcTestnet: the public litecoinspace testnet API was down when this was written (Dec 2026); point RPC_URL_LTC_TESTNET at your own electrs, and check its genesis hash.",
   "sepolia": {"name": "Ethereum Sepolia", "chainId": 11155111, "testnet": true, "rpc": "https://ethereum-sepolia-rpc.publicnode.com", "confirmations": 3, "logRange": 1000, "explorer": "https://sepolia.etherscan.io",
     "tokens": {"USDC": {"address": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238", "decimals": 6}}},
   "baseSepolia": {"name": "Base Sepolia", "chainId": 84532, "testnet": true, "rpc": "https://sepolia.base.org", "confirmations": 10, "logRange": 1000, "explorer": "https://sepolia.basescan.org",
@@ -9,5 +9,31 @@
   "arbitrum": {"name": "Arbitrum One", "chainId": 42161, "testnet": false, "rpc": "https://arb1.arbitrum.io/rpc", "confirmations": 120, "logRange": 2000, "explorer": "https://arbiscan.io",
     "tokens": {"USDC": {"address": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", "decimals": 6}, "USDT": {"address": "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", "decimals": 6}}},
   "polygon": {"name": "Polygon PoS", "chainId": 137, "testnet": false, "rpc": "https://polygon-rpc.com", "finality": "finalized", "logRange": 1000, "explorer": "https://polygonscan.com",
-    "tokens": {"USDC": {"address": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", "decimals": 6}, "USDT": {"address": "0xc2132D05D31c914a87C6611C10748AEb04B58e8F", "decimals": 6}}}
+    "tokens": {"USDC": {"address": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", "decimals": 6}, "USDT": {"address": "0xc2132D05D31c914a87C6611C10748AEb04B58e8F", "decimals": 6}}},
+
+  "bitcoin": {"family": "utxo", "name": "Bitcoin", "coin": "BTC", "net": "btc", "testnet": false, "rpc": "https://mempool.space/api",
+    "genesis": "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f", "confirmations": 3, "explorer": "https://mempool.space",
+    "path": "m/84'/0'/0'", "xpubEnv": "DEPOSIT_XPUB_BTC", "maxFeeRate": 200, "maxFeeSats": 50000, "withdrawFee": 2, "sweepMin": "0.002",
+    "tokens": {"BTC": {"decimals": 8, "price": "BTC"}}},
+  "litecoin": {"family": "utxo", "name": "Litecoin", "coin": "LTC", "net": "ltc", "testnet": false, "rpc": "https://litecoinspace.org/api",
+    "genesis": "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2", "confirmations": 6, "explorer": "https://litecoinspace.org",
+    "path": "m/84'/2'/0'", "xpubEnv": "DEPOSIT_XPUB_LTC", "maxFeeRate": 100, "maxFeeSats": 100000, "withdrawFee": 0, "sweepMin": "0.5",
+    "tokens": {"LTC": {"decimals": 8, "price": "LTC"}}},
+  "tron": {"family": "tron", "name": "Tron (TRC-20)", "testnet": false, "rpc": "https://api.trongrid.io",
+    "genesis": "00000000000000001ebf88508a03865c71d452e25f4d51194196a1d22b6653dc", "explorer": "https://tronscan.org/#", "txPath": "/transaction/",
+    "path": "m/44'/195'/0'", "xpubEnv": "DEPOSIT_XPUB_TRON", "feeLimitSun": 30000000, "withdrawFee": 2, "sweepMin": "50", "sweepTrx": 20,
+    "tokens": {"USDT": {"address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", "decimals": 6}}},
+
+  "btcTestnet4": {"family": "utxo", "name": "Bitcoin testnet4", "coin": "BTC", "net": "btcTest", "testnet": true, "rpc": "https://mempool.space/testnet4/api",
+    "genesis": "00000000da84f2bafbbc53dee25a72ae507ff4914b867c565be350b0da8bf043", "confirmations": 2, "explorer": "https://mempool.space/testnet4",
+    "path": "m/84'/1'/0'", "xpubEnv": "DEPOSIT_XPUB_BTC_TEST", "maxFeeRate": 50, "maxFeeSats": 50000, "withdrawFee": 2, "sweepMin": "0.0005",
+    "tokens": {"BTC": {"decimals": 8, "price": "BTC"}}},
+  "ltcTestnet": {"family": "utxo", "name": "Litecoin testnet", "coin": "LTC", "net": "ltcTest", "testnet": true, "rpc": "https://litecoinspace.org/testnet/api",
+    "genesis": "4966625a4b2851d9fdee139e56211a0d88575f59ed816ff5e6a63deb4e3e29a0", "confirmations": 2, "explorer": "https://litecoinspace.org/testnet",
+    "path": "m/84'/1'/0'", "xpubEnv": "DEPOSIT_XPUB_LTC_TEST", "maxFeeRate": 50, "maxFeeSats": 100000, "withdrawFee": 0, "sweepMin": "0.1",
+    "tokens": {"LTC": {"decimals": 8, "price": "LTC"}}},
+  "tronNile": {"family": "tron", "name": "Tron Nile testnet", "testnet": true, "rpc": "https://nile.trongrid.io",
+    "genesis": "0000000000000000d698d4192c56cb6be724a558448e2684802de4d6cd8690dc", "explorer": "https://nile.tronscan.org/#", "txPath": "/transaction/",
+    "path": "m/44'/195'/0'", "xpubEnv": "DEPOSIT_XPUB_TRON", "feeLimitSun": 30000000, "withdrawFee": 2, "sweepMin": "10", "sweepTrx": 20,
+    "tokens": {"USDT": {"address": "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf", "decimals": 6}}}
 }

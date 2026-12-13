@@ -10,13 +10,13 @@
   const MODE_TAB = ["spin","1v1","5v5"];
   const inTab = (t,tab) => tab==="all"||(tab==="spin"?t.kind==="spin":t.kind==="classic"&&t.format===tab);
   // Map photos shipped with the site, by map name. Other maps get a plain plate.
-  const PHOTO = {"Dust II":"dust2","Mirage":"mirage","Inferno":"inferno","Nuke":"nuke","Ancient":"ancient"};
+  const PHOTO = {"Dust II":"dust2","Mirage":"mirage","Inferno":"inferno","Nuke":"nuke","Ancient":"ancient","Anubis":"anubis"};
   const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",provisioning:"Preparing the server…",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
   let state = null, busy = false, pollError = "", refreshing = false, kindFilter = "all";
   let actionError = loginState==="denied" ? "This account does not have access." : loginState==="failed" ? "Sign-in failed. Try again." : "";
-  const pick = {kind:"spin", format:"1v1", stake:10, levels:"", region:"", color:"", map:""};
-  // FACEIT level limits offered in the create popup: "min-max", "" = anyone.
-  const LEVELS = [["","Anyone"],["1-3","1–3"],["4-7","4–7"],["6-10","6–10"],["8-10","8–10"]];
+  const pick = {kind:"spin", format:"1v1", stake:10, lvMin:"", lvMax:"", region:"", map:""};
+  // Quick FACEIT level limits in the create popup; the two lists below them set any range.
+  const LEVEL_PRESETS = [["","Anyone"],["-3","Up to 3"],["-6","Up to 6"],["4-7","4–7"],["8-","8+"]];
 
   const set = (id,text) => { by(id).textContent = text; };
   const show = (id,visible) => { by(id).hidden = !visible; };
@@ -26,13 +26,16 @@
     if(content!==undefined&&content!==null)n.textContent=String(content);
     return n;
   }
-  // Test points read "10 pts"; with a wallet switched on, money reads in dollars.
-  const money = n => { const v=(Math.round(n*100)/100).toLocaleString("en-US"); return state?.wallet?"$"+v:v+" pts"; };
+  // Test points read "10 pts"; with a wallet switched on, money is the site coin: "S$10" (spindollar, 1 S$ = $1 in USDC/USDT).
+  const money = n => { const v=(Math.round(n*100)/100).toLocaleString("en-US"); return state?.wallet?"S$"+v:v+" pts"; };
   const levelText = l => "FACEIT "+(l.min===l.max?l.min:l.min+"–"+l.max);
   const regionName = code => state.regionNames?.[code]||code.toUpperCase();
   // Can this viewer sit at a table with this level limit?
   const levelOk = t => !t.levels||Boolean(state.me?.faceit&&state.me.faceit.level>=t.levels.min&&state.me.faceit.level<=t.levels.max);
-  const lvlTag = level => el("span",level,"lvl"+(level>=8?" high":level>=4?" mid":""));
+  // FACEIT's own level steps: 1 grey, 2–3 green, 4–7 yellow, 8–9 orange, 10 red.
+  const lvlStep = level => level>=10?"l10":level>=8?"l8":level>=4?"l4":level>=2?"l2":"l1";
+  const lvlTag = level => el("span",level,"lvl "+lvlStep(level));
+  const TAG_TEXT = {new:"New account"};
   const modeName = (kind,format) => kind==="spin"?"SpinCounter"+(format==="1v1"?"":" "+state.formats[format].label):state.formats[format]?.label||format;
 
   // A row of toggle buttons. Buttons are only rebuilt when the options change,
@@ -60,25 +63,76 @@
     return a;
   }
 
-  /* ---------- table colours ---------- */
-  // The colour list comes from the server (prize-colors.mjs); the shades live in the stylesheet.
-  const colorLabel=key=>state.colors.find(c=>c.key===key)?.label||key;
-  // A swatch with its name, so a colour never has to be told apart by eye alone.
-  function prizeTag(key,big){
-    const n=el("span",undefined,"prize-tag"+(big?" big":""));
-    n.dataset.color=key;n.append(el("i"),el("span",colorLabel(key)));
-    return n;
+  /* ---------- the SpinCounter wheel ---------- */
+  const times = n => n+"×";
+  // The wheel's faces: equal slices to the eye, the most common multiple between the others.
+  // The real chances are always listed next to it.
+  function wheelFaces(segs){
+    if(!segs?.length)return [];
+    const common=segs.reduce((a,b)=>b.chance>a.chance?b:a),top=segs.reduce((a,b)=>b.times>a.times?b:a);
+    const others=segs.filter(x=>x!==common).map(x=>({times:x.times,left:x===top?1:Math.max(1,Math.round(Math.sqrt(x.chance)/2))}));
+    const rest=[];while(others.some(x=>x.left>0))for(const x of others)if(x.left>0){rest.push(x.times);x.left--;}
+    const n=Math.max(12,Math.min(24,rest.length*3)),faces=Array(n).fill(common.times);
+    rest.slice(0,Math.floor(n/2)).forEach((t,k,list)=>{faces[(Math.floor(k*n/list.length)+1)%n]=t;});
+    return faces;
   }
-  function setTag(id,key,big){
-    const box=by(id);
-    if(box.dataset.color===key&&box.firstChild)return;
-    box.dataset.color=key;box.replaceChildren(prizeTag(key,big));
+  const SVG="http://www.w3.org/2000/svg";
+  function svgEl(tag,attrs){const n=document.createElementNS(SVG,tag);for(const [k,v] of Object.entries(attrs||{}))n.setAttribute(k,v);return n;}
+  function drawWheel(svg,faces,top){
+    const n=faces.length,g=svgEl("g",{class:"wheel-rot"}),R=96;
+    faces.forEach((t,i)=>{
+      const a0=(i/n)*2*Math.PI-Math.PI/2,a1=((i+1)/n)*2*Math.PI-Math.PI/2;
+      const p=svgEl("path",{d:"M0 0L"+(R*Math.cos(a0)).toFixed(2)+" "+(R*Math.sin(a0)).toFixed(2)+"A"+R+" "+R+" 0 0 1 "+(R*Math.cos(a1)).toFixed(2)+" "+(R*Math.sin(a1)).toFixed(2)+"Z",class:"slice"+(t===top?" top":i%2?" b":"")});
+      p.dataset.i=i;g.append(p);
+      const mid=(i+0.5)/n*360,txt=svgEl("text",{x:0,y:-R*0.72,transform:"rotate("+mid.toFixed(2)+")",class:"lab"+(t===top?" top":"")});
+      txt.textContent=times(t);g.append(txt);
+    });
+    g.append(svgEl("circle",{r:24,class:"hub"}));
+    svg.replaceChildren(g);
+    return g;
   }
-  let legendKey="";
-  function renderLegend(){
-    const key=JSON.stringify(state.colors);if(key===legendKey)return;legendKey=key;
-    by("colorLegend").replaceChildren(...state.colors.map(c=>{
-      const li=el("li");li.append(prizeTag(c.key),el("span",c.times+"× the entry ("+money(c.times*10)+" on a "+money(10)+" entry)"));
+  // Which face the wheel stops on: one of the faces with the result, the same one on every screen.
+  function landing(faces,w){
+    const at=faces.map((t,i)=>t===w.result.times?i:-1).filter(i=>i>=0);
+    return at[parseInt(w.seedHash.slice(0,8),16)%at.length];
+  }
+  let wheelFor="",wheelSpun="";
+  function renderWheel(t){
+    const w=t.wheel;show("wheelPanel",Boolean(w));if(!w)return;
+    const faces=wheelFaces(w.segments),top=Math.max(...w.segments.map(x=>x.times)),svg=by("wheelSvg");
+    if(wheelFor!==t.id+JSON.stringify(w.segments)){wheelFor=t.id+JSON.stringify(w.segments);wheelSpun="";drawWheel(svg,faces,top);}
+    const g=svg.querySelector(".wheel-rot");
+    by("wheelOdds").replaceChildren(...w.segments.map(x=>{const li=el("li");li.append(el("b",times(x.times)),el("span",x.chance+"%"));if(w.result&&x.times===w.result.times)li.className="hit";return li;}));
+    set("wheelHash",w.seedHash);
+    show("wheelSeedRow",Boolean(w.result));if(w.result)set("wheelSeed",w.result.seed);
+    if(!w.result){
+      set("wheelTitle","Up to "+times(top));
+      set("wheelNote","The wheel spins when all "+t.total+" players are ready. The winner of the final takes the prize it lands on.");
+      by("wheelPanel").classList.remove("landed");
+      return;
+    }
+    const i=landing(faces,w),turn=-(i+0.5)*360/faces.length;
+    const prize=money(t.stake*w.result.times);
+    if(wheelSpun!==t.id){
+      wheelSpun=t.id;
+      // a spin seen late (reload) is shown where it stopped
+      const fresh=Date.now()-w.result.at<6000&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
+      g.style.transition="none";g.style.transform="rotate(0deg)";g.getBoundingClientRect();
+      g.style.transition=fresh?"transform 5.2s cubic-bezier(.12,.72,.08,1)":"none";
+      g.style.transform="rotate("+(turn-360*(fresh?6:0))+"deg)";
+      by("wheelPanel").classList.toggle("landed",!fresh);
+      set("wheelTitle",fresh?"Spinning…":times(w.result.times)+" · "+prize);
+      if(fresh)setTimeout(()=>{if(wheelSpun!==t.id)return;by("wheelPanel").classList.add("landed");render();g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");},5300);
+      else g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");
+    }
+    if(by("wheelPanel").classList.contains("landed"))set("wheelTitle",times(w.result.times)+" · "+prize);
+    set("wheelNote",by("wheelPanel").classList.contains("landed")?"Prize "+times(w.result.times)+" the entry. The winner of the final takes "+prize+".":"Every player is ready. The wheel decides the prize.");
+  }
+  let oddsKey="";
+  function renderOdds(){
+    const key=JSON.stringify(state.wheel);if(key===oddsKey)return;oddsKey=key;
+    by("wheelLegend").replaceChildren(...state.wheel.segments.map(c=>{
+      const li=el("li");li.append(el("b",times(c.times)),el("span",c.chance+"% of spins · "+money(c.times*10)+" on a "+money(10)+" entry"));
       return li;
     }));
   }
@@ -111,7 +165,10 @@
         box.querySelectorAll("button").forEach(b=>b.remove());
         for(const n of names){
           const b=el("button",n);b.type="button";b.dataset.map=n;
-          if(PHOTO[n])b.style.setProperty("--photo","url(/assets/maps/"+PHOTO[n]+".jpg)");
+          if(PHOTO[n]){
+            b.style.setProperty("--photo","url(/assets/maps/"+PHOTO[n]+".jpg)");
+            window.spinClips?.attach(b,"map-"+PHOTO[n]);
+          }
           box.append(b);
         }
       }
@@ -127,56 +184,71 @@
   const reviewBox=by("review");
   let review=null;
   // The prize from the server's own numbers: a SpinCounter colour pays its multiple, 1v1 the pot, 5v5 an equal share.
-  function prizeOf(kind,format,stake,color){
-    if(kind==="spin"){const c=state.colors.find(x=>x.key===color);return {label:"Prize",color,amount:c?stake*c.times:null};}
+  function prizeOf(kind,format,stake){
+    if(kind==="spin"){const segs=state.wheel.segments;return {label:"Prize (wheel)",text:money(stake*Math.min(...segs.map(x=>x.times)))+" – "+money(stake*Math.max(...segs.map(x=>x.times)))};}
     const size=state.formats[format].size;
     return size>1?{label:"Prize per winner",amount:stake*2}:{label:"Winner takes",amount:stake*2};
   }
-  // Quick play joins the fullest open match. A level limit, a region, an operator colour or
+  // Quick play joins the fullest open match. A level limit, a region or
   // (in 5v5) a map that differs from the open match's opens a new match instead.
   function playPlan(){
     const me=state.me,spin=pick.kind==="spin",five=isFive();
     const found=state.lobby.quick[pick.kind+"|"+pick.format+"|"+pick.stake];
-    const custom=Boolean(pickedLevels()||pick.region||(spin&&me?.host&&pick.color));
+    const custom=Boolean(pickedLevels()||pick.region);
     const join=Boolean(found&&!custom&&(!five||found.map===pick.map));
     return {found:join?found:null,quick:five?join:!custom,
-     color:spin?((me?.host&&pick.color)||(join?found.color:state.nextColor)):null,
      map:five?(join?found.map:pick.map):pick.kind==="classic"?(state.maps?.[pick.format]?.[0]?.name||null):null};
   }
   function renderReview(){
     if(!review||!state)return;
     const me=state.me,t=review.table&&((state.tables||[]).find(x=>x.id===review.table.id)||review.table);
     const kind=t?t.kind:pick.kind,format=t?t.format:pick.format,stake=t?t.stake:pick.stake;
-    const plan=t?null:playPlan(),color=t?t.color:plan.color,map=t?t.map:plan.map;
+    const plan=t?null:playPlan(),map=t?t.map:plan.map;
     set("rvTitle",t?cardTitle(t)+(t.no?" #"+t.no:""):modeName(kind,format));
     const seats=seatCount(kind,format);
     if(t)set("rvSub",t.taken+" of "+t.total+" seats taken. The match starts when every seat is taken and everyone is ready.");
     else if(plan.found)set("rvSub",plan.found.taken+(plan.found.taken===1?" player is":" players are")+" waiting. You join their match; "+(plan.found.total-plan.found.taken-1||"no")+" more needed after you.");
     else set("rvSub","Opens a new match. It starts when all "+seats+" players are in and ready.");
     set("rvEntry",money(stake));set("rvLoss",money(stake));
-    const prize=prizeOf(kind,format,stake,color);
-    set("rvPrizeLabel",prize.label);
-    const pd=by("rvPrize");pd.replaceChildren();
-    if(prize.color)pd.append(prizeTag(prize.color));
-    pd.append(prize.amount===null?"—":money(prize.amount));
+    const prize=prizeOf(kind,format,stake);
+    set("rvPrizeLabel",prize.label);set("rvPrize",prize.text??money(prize.amount));
     show("rvMapRow",Boolean(map));set("rvMap",map||"");
     set("rvSeats",t?t.taken+" of "+t.total:isBracket(kind,format)?"4 · 2 semifinals and a final":seats+" · "+state.formats[format].size+" per team");
-    // level, region and the operator's colour only matter to a match you open
-    const spin=kind==="spin";
-    show("levelField",!t&&Boolean(me&&state.faceit));show("regionField",!t&&Boolean(me)&&state.regions.length>1);show("colorField",!t&&spin&&Boolean(me?.host));
+    // the level range and the region only matter to a match you open
+    show("levelField",!t&&Boolean(me&&state.faceit));show("regionField",!t&&Boolean(me)&&state.regions.length>1);
+    show("rvLevelsRow",Boolean(t?.levels));if(t?.levels)set("rvLevels",levelText(t.levels));
     if(!t&&me){
-      choices("levelPick",LEVELS,pick.levels,v=>{pick.levels=v;});
+      renderLevelPick();
       if(pick.region&&!state.regions.includes(pick.region))pick.region="";
       choices("regionPick",[["","Any region"],...state.regions.map(code=>[code,regionName(code)])],pick.region,v=>{pick.region=v;});
-      if(spin&&me?.host)choices("colorPick",[["","Scheduled: "+colorLabel(state.nextColor)],...state.colors.map(c=>[c.key,c.label])],pick.color,v=>{pick.color=v;});
     }
     show("rvGo",Boolean(me));show("rvLogin",!me);
     if(!me)return;
     const range=t?t.levels:pickedLevels(),outside=Boolean(range&&!levelOk({levels:range}));
-    const poor=me.balance<stake,full=Boolean(t&&t.taken>=t.total);
-    by("rvGo").disabled=busy||Boolean(state.table)||poor||outside||full;
-    set("rvGo",state.table?"Finish your current match first":poor?"Not enough balance":full?"This match is full":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):(t?"Join":playName(kind,format))+" · "+money(stake));
+    const poor=me.balance<stake,full=Boolean(t&&t.taken>=t.total),banned=Boolean(me.banned);
+    by("rvGo").disabled=busy||Boolean(state.table)||poor||outside||full||banned;
+    set("rvGo",banned?"Your account is banned":state.table?"Finish your current match first":poor?"Not enough balance":full?"This match is full":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):(t?"Join":playName(kind,format))+" · "+money(stake));
   }
+  // FACEIT level range for a new match: a quick choice, or any lowest and highest level.
+  function renderLevelPick(){
+    const preset=(pick.lvMin||"")+"-"+(pick.lvMax||""),cur=LEVEL_PRESETS.find(([v])=>v===preset||(v===""&&preset==="-"))?.[0];
+    choices("levelPick",LEVEL_PRESETS,cur===undefined?null:cur,v=>{const [lo,hi]=v.split("-");pick.lvMin=lo||"";pick.lvMax=hi||"";});
+    for(const [id,key] of [["lvMin","lvMin"],["lvMax","lvMax"]]){
+      const box=by(id);
+      if(!box.options.length)box.append(new Option("Any",""),...Array.from({length:10},(_,i)=>new Option("Level "+(i+1),String(i+1))));
+      if(box.value!==pick[key])box.value=pick[key];
+    }
+    const r=pickedLevels(),me=state.me;
+    let note="Anyone can join, with or without FACEIT.";
+    if(r){
+      note="Only FACEIT level "+(r.min===r.max?r.min:r.min+"–"+r.max)+" can join.";
+      if(r.min>r.max)note="The lowest level is above the highest.";
+      else if(!levelOk({levels:r}))note+=" You are outside this range, so you cannot open it.";
+    }
+    set("levelNote",note);by("levelNote").classList.toggle("bad",Boolean(r&&(r.min>r.max||!levelOk({levels:r}))));
+    if(me&&!me.faceit)set("levelNote",r?"You need a FACEIT profile to open a match with a level limit.":note);
+  }
+  for(const id of ["lvMin","lvMax"])by(id).addEventListener("change",e=>{pick[id]=e.target.value;renderReview();});
   function openReview(r){
     if(!state)return;
     review=r;set("rvError","");show("rvError",false);
@@ -192,7 +264,7 @@
     else{
       const plan=playPlan(),range=pickedLevels();
       if(plan.quick)await act("play",{kind:pick.kind,format:pick.format,stake:pick.stake});
-      else await act("tables",{kind:pick.kind,format:pick.format,stake:pick.stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined,color:pick.kind==="spin"&&state.me?.host&&pick.color?pick.color:undefined});
+      else await act("tables",{kind:pick.kind,format:pick.format,stake:pick.stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined});
     }
     if(state?.table){if(reviewBox.open)reviewBox.close();}
     else if(actionError){set("rvError",actionError);show("rvError",true);}
@@ -221,8 +293,7 @@
       meta.append(el("span",modeName(r.kind,r.format),"chip"),el("span",ago(r.at),"win-time"+(Date.now()-r.at<600000?" fresh":"")));
       body.append(meta);
       const amount=el("div",undefined,"win-amt");
-      // a SpinCounter win shows its colour, never the amount
-      if(r.kind==="spin"){amount.append(el("small","Won the")); if(r.color)amount.append(prizeTag(r.color,true));else amount.append(el("b","prize"));}
+      if(r.kind==="spin")amount.append(el("b","+"+money(r.each)),el("small",r.times?times(r.times)+" on the wheel":money(r.stake)+" entry"));
       else amount.append(el("b","+"+money(r.each)),el("small",money(r.stake)+" entry"+(r.winners.length>1?", each":"")));
       li.append(faces,body,amount);
       return li;
@@ -342,6 +413,7 @@
     by("pfAvatar").replaceWith(Object.assign(avatarNode(me.name||"Player",me.avatar),{id:"pfAvatar",className:"avatar xl"}));
     set("pfName",me.name||"Player");
     show("pfLevel",Boolean(me.faceit));if(me.faceit)set("pfLevel","FACEIT level "+me.faceit.level);
+    renderFaceitCard(me);
     by("pfSteam").href="https://steamcommunity.com/profiles/"+me.id;
     set("pfBalance",money(me.balance));
     const st=profile?.stats;
@@ -350,6 +422,25 @@
     set("pfNet",st?signed(st.net):"—");
     by("pfNet").className=st&&st.net>0?"pos":st&&st.net<0?"neg":"";
     if(profile)historyList("pfHistory",profile.matches.slice(0,5),"No finished matches yet.");
+  }
+
+  // The player's own FACEIT numbers on the profile page.
+  function renderFaceitCard(me){
+    show("pfFaceit",Boolean(state.faceit));if(!state.faceit)return;
+    const f=me.faceit,st=f?.stats;
+    set("pfFaceitSub",f?(f.nickname?f.nickname+" · ":"")+(f.elo?f.elo+" ELO":"")+(st?" · "+st.matches+" matches":""):me.faceitStatus==="none"?"No CS2 FACEIT profile is linked to this Steam account.":"Checking FACEIT…");
+    const link=by("pfFaceitLink");show("pfFaceitLink",Boolean(f?.url));if(f?.url)link.href=f.url;
+    const big=by("pfFaceitLevel");big.className="lvl-big "+(f?lvlStep(f.level):"l1");set("pfFaceitLevel",f?f.level:"–");
+    by("pfFaceitStats").replaceChildren(...[["K/D",st?.kd?.toFixed(2)],["Win rate",st?.winRate!=null?st.winRate+"%":null],["Headshots",st?.hs!=null?st.hs+"%":null],["ADR",st?.adr!=null?Math.round(st.adr):null]].map(([k,v])=>{const d=el("div");d.append(el("small",k),el("b",v??"—"));return d;}));
+  }
+  // A warning, a tag or a ban, told to the player it is about.
+  function renderFlag(me){
+    const box=by("flagNote");
+    if(!me||!(me.banned||me.warning||me.tag)){show("flagNote",false);return;}
+    show("flagNote",true);box.className="flag-note"+(me.banned?" bad":"");
+    if(me.banned){set("flagTitle","Your account is banned from matches");set("flagText",me.banned);return;}
+    set("flagTitle",me.warning?"Your stats are high for your FACEIT level":"New account");
+    set("flagText",(me.warning?me.warning.join(" · ")+". ":"Few matches on FACEIT and Leetify. ")+"Playing below your real level is smurfing: a flagged account that keeps winning here is banned.");
   }
 
   /* ---------- open matches: cards ---------- */
@@ -374,7 +465,7 @@
     art.setAttribute("aria-hidden","true");
     if(photo)art.style.backgroundImage="url(/assets/maps/"+photo+".jpg)";
     if(t.no)art.append(el("b","#"+t.no));
-    if(spin){art.append(el("i",undefined,"mark"));if(t.color)art.append(prizeTag(t.color));}
+    if(spin){art.append(el("i",undefined,"mark"));if(t.top)art.append(el("span","Up to "+times(t.top),"x-tag"));}
     else if(duel){
       const seated=(t.teams||[]).map(team=>team[0]?.label||"");
       const initials=n=>String(n).trim().split(/[\s._-]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"?";
@@ -383,20 +474,25 @@
     }
     return art;
   }
+  // Which hover clip a card plays (CLIPS.md): one per SpinCounter, one for 1v1 on aim_map, one per 5v5 map.
+  const mapSlug = name => String(name||"").toLowerCase().replace(/ ii$/,"2").replace(/[^a-z0-9]+/g,"");
+  const clipFor = t => t.kind==="spin"?"card-spincounter":t.format==="1v1"?"card-1v1":t.map?"map-"+mapSlug(t.map):"";
   function tableRow(t){
     const li=el("li",undefined,"mcard"+(t.mine?" mine":""));
-    if(t.kind==="spin"&&t.color){li.dataset.color=t.color;li.title=colorLabel(t.color)+" match";}
     const body=el("div",undefined,"cardbody"),line=el("div",undefined,"line");
     line.append(el("h3",cardTitle(t)),el("span",money(t.stake),"price"));
+    if(t.levels){const lv=el("div",undefined,"card-lv");lv.append(el("span",levelText(t.levels),"lv-range"+(state.me&&!levelOk(t)?" out":"")));body.append(lv);}
     const progress=el("div",undefined,"progress"),bar=el("div"),fill=el("i");
     fill.style.width=Math.round(100*t.taken/t.total)+"%";bar.append(fill);
     progress.append(t.taken+"/"+t.total+" seats",bar);
     body.append(line,progress,joinButton(t));
-    li.append(ticketArt(t),body);
+    const art=ticketArt(t);
+    li.append(art,body);
+    window.spinClips?.attach(art,clipFor(t),li);
     return li;
   }
   const searchTerm = () => by("search").value.toLowerCase().trim();
-  const matchesSearch = (t,term) => !term||["#"+t.no,cardTitle(t),money(t.stake),t.kind==="spin"&&t.color?colorLabel(t.color):""].join(" ").toLowerCase().includes(term);
+  const matchesSearch = (t,term) => !term||["#"+t.no,cardTitle(t),money(t.stake),t.levels?levelText(t.levels):""].join(" ").toLowerCase().includes(term);
   let rowsKey="",filtersBuilt=false;
   function renderLists(){
     const all=state.tables||[],term=searchTerm();
@@ -421,8 +517,8 @@
     if(total>all.length)by("rows").append(el("li","Showing the "+all.length+" matches closest to starting. Play above searches all "+total+".","noresults"));
   }
   function pickedLevels(){
-    if(!state.faceit||!pick.levels)return null;
-    const [min,max]=pick.levels.split("-").map(Number);return {min,max};
+    if(!state.faceit||(!pick.lvMin&&!pick.lvMax))return null;
+    return {min:Number(pick.lvMin||1),max:Number(pick.lvMax||10)};
   }
 
   /* ---------- table view ---------- */
@@ -441,6 +537,7 @@
     n.append(avatarNode(s.label,s.avatar));
     const name=el("strong",s.label,"rname");if(s.me)name.append(el("span","YOU","you"));
     if(s.level)n.append(lvlTag(s.level));
+    if(s.tag)name.append(el("span",TAG_TEXT[s.tag]||s.tag,"ptag"));
     n.append(name,el("span",s.ready?"Ready":"Waiting","rstate"+(s.ready?" ready":"")));
     return n;
   }
@@ -469,17 +566,23 @@
     renderBracket(t);
     set("tvStatus",status);by("tvStatus").classList.toggle("bad",t.phase==="error");
     for(const side of [0,1])by(side?"rosterB":"rosterA").replaceChildren(...Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i],t)));
+    renderWheel(t);
     if(t.kind==="spin"){
-      set("potLabel","Prize");setTag("potValue",t.color,true);by("potCard").dataset.color=t.color;
-      set("potNote","Fixed when the match opened. The winner of the final takes it.");
-    }else{set("potLabel","Pot");by("potValue").dataset.color="";set("potValue",money(t.pot));delete by("potCard").dataset.color;set("potNote","Split by the winning team");}
+      set("potLabel","Prize");
+      if(t.wheel?.result&&by("wheelPanel").classList.contains("landed")){set("potValue",money(t.prize));set("potNote",times(t.wheel.result.times)+" the entry. The winner of the final takes it.");}
+      else{set("potValue",t.wheel?.result?"…":"Up to "+money(t.stake*t.top));set("potNote",t.wheel?.result?"The wheel is spinning.":"Decided by the wheel when everyone is ready.");}
+    }else{set("potLabel","Pot");set("potValue",money(t.pot));set("potNote","Split by the winning team");}
     const seat=t.teams.flat().find(s=>s.me),seated=t.teams.flat(),readyN=seated.filter(s=>s.ready).length;
     show("waitPanel",t.phase==="open");
     if(t.phase==="open"){
       const missing=t.total-t.taken;
       set("waitTitle",missing?"Waiting for players":"Waiting for everyone to be ready");
       set("readyCount",(missing?t.taken+" of "+t.total+" seats taken. "+missing+(missing===1?" more player":" more players")+" needed. ":"")+readyN+" of "+t.total+" ready.");
-    }
+      // once every seat is taken, the ready check counts down
+      show("readyTimer",t.readyLeft!==null&&t.readyLeft!==undefined);
+      if(t.readyLeft!==null&&t.readyLeft!==undefined)set("readyTimer",(seat&&!seat.ready?"Press Ready within ":"Players not ready in ")+t.readyLeft+" s"+(seat&&!seat.ready?" or you lose your seat.":" lose their seat."));
+      show("tvNotice",Boolean(t.notice));if(t.notice)set("tvNotice",t.notice);
+    }else show("tvNotice",false);
     show("ready",t.phase==="open"&&seat&&!seat.ready);
     show("leave",t.phase==="open");
     // where the match is, for the step bar and the badge
@@ -509,7 +612,7 @@
       by("resultBox").className="card panel result"+(won?" win":"");
       set("resultBadge",won?"You won":"Match finished");by("resultBadge").className="badge "+(won?"ok":"");
       set("resultTitle",won?"You won the "+(t.bracket?"tournament":"match"):r.winners.join(", ")+" won");
-      set("resultAmount",won?(t.kind==="spin"?"The "+colorLabel(t.color).toLowerCase()+" prize was added to your balance":"+"+money(r.each)+" added to your balance"):seat?"Your "+money(t.stake)+" entry went to the winner":"");
+      set("resultAmount",won?"+"+money(r.each)+" added to your balance"+(t.kind==="spin"&&t.wheel?.result?" ("+times(t.wheel.result.times)+" on the wheel)":""):seat?"Your "+money(t.stake)+" entry went to the winner":"");
       set("resultScore",r.score||"—");
       set("resultFormat",modeName(t.kind,t.format));
       set("resultRef",t.id.slice(0,8).toUpperCase());
@@ -554,10 +657,14 @@
   function render(){
     if(!state){set("error",pollError);show("error",Boolean(pollError));return;}
     const me=state.me;
-    set("mode",state.wallet?(state.wallet.testnet?"Testnet USDC":"Real money"):state.mode==="mock"?"Simulation":"Test points");show("account",Boolean(me));
-    show("walletLink",Boolean(me&&state.wallet));show("deposit",Boolean(me));
+    set("mode",state.wallet?(state.wallet.testnet?"Testnet S$":"S$"):state.mode==="mock"?"Simulation":"Test points");show("account",Boolean(me));
+    show("walletLink",Boolean(me&&state.wallet));show("adminLink",Boolean(me?.host));show("deposit",Boolean(me));
     show("faceitBox",Boolean(me&&state.faceit&&me.faceitStatus));
-    if(me&&state.faceit)set("faceitValue",me.faceit?"Level "+me.faceit.level:"Not linked");
+    if(me&&state.faceit)set("faceitValue",me.faceit?"Level "+me.faceit.level+(me.faceit.elo?" · "+me.faceit.elo+" ELO":""):"Not linked");
+    // the FACEIT level next to the balance, for everyone signed in
+    const lvTop=by("lvTop");show("lvTop",Boolean(me?.faceit));
+    if(me?.faceit){lvTop.className="lvl-top "+lvlStep(me.faceit.level);set("lvTopN",me.faceit.level);lvTop.title="FACEIT level "+me.faceit.level+(me.faceit.elo?", "+me.faceit.elo+" ELO":"");}
+    renderFlag(me);
     show("balanceBox",Boolean(me));show("loginTop",!me);if(!me)closeMenu();
     if(me){set("balance",money(me.balance));set("meName",me.name||"Player");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
     const t=state.table,route=routeName();
@@ -570,7 +677,7 @@
     show("home",play&&!t);show("tableView",play&&Boolean(t));
     show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&route!=="leaderboard");show("leaderboardView",route==="leaderboard");
     if(play){
-      renderLegend();
+      renderOdds();
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();}
       if(reviewBox.open)renderReview();
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
@@ -591,6 +698,7 @@
       if(!r.ok)throw new Error();
       const data=await r.json();if(!data||!Array.isArray(data.tables))throw new Error();
       state=data;pollError="";failures=0;etag=r.headers.get("ETag")||"";
+      window.spinClips?.set(state.clips);
     }catch{failures++;pollError=state?"Connection interrupted. Retrying…":"Cannot reach the server. Retrying…";}
     finally{refreshing=false;render();}
   }
@@ -673,6 +781,7 @@
   function drawer(on){
     body.classList.toggle("drawer",on);show("shade",on);
     by("canvas").inert=on;
+    window.spinClips?.refresh();
     document.querySelector(".hamb").setAttribute("aria-expanded",String(on));
     if(on)document.querySelector("#menu .fold").focus();
   }
@@ -741,6 +850,8 @@
     if(d.filter!==undefined){kindFilter=d.filter;render();}
   });
   by("qPlay").addEventListener("click",()=>openReview({play:true}));
+  // the mode cards play their clip on hover too
+  document.querySelectorAll("#config .modes [data-mode]").forEach(b=>window.spinClips?.attach(b,["mode-spincounter","mode-1v1","mode-5v5"][Number(b.dataset.mode)]));
   // Search narrows the open matches; Enter jumps to them.
   by("search").addEventListener("input",()=>{if(routeName()==="play"&&!state?.table)renderLists();});
   by("search").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();toLobby(()=>{render();by("matches").scrollIntoView({behavior:"smooth"});});}});

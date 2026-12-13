@@ -29,8 +29,7 @@
 
  <section id="deposit" class="w-card" hidden>
   <h2>Deposit</h2>
-  <p>Your deposit address, the same on every network listed. Send only the tokens listed, on those networks.</p>
-  <p class="w-addr"><code id="address">—</code> <button class="btn" id="copy" type="button">Copy</button></p>
+  <p>Your deposit addresses. Send only the coins listed, on the network listed next to each address: anything else is lost.</p>
   <ul id="networks" class="w-list"></ul>
   <p class="muted" id="unitNote"></p>
   <h3>Recent deposits</h3>
@@ -43,7 +42,8 @@
   <form id="wForm" class="w-form">
    <label>Network and token <select id="wToken"></select></label>
    <label>Your address <input id="wTo" placeholder="0x…" autocomplete="off" spellcheck="false" required></label>
-   <label>Amount <input id="wUnits" type="number" min="1" step="1" required></label>
+   <label>Amount in S$ <input id="wUnits" type="number" min="1" step="1" required></label>
+   <p class="muted" id="wQuote"></p>
    <button class="btn primary" type="submit">Request withdrawal</button>
   </form>
   <p class="muted" id="limits"></p>
@@ -55,10 +55,11 @@
   <h2>Host: withdrawals waiting</h2>
   <ul id="waiting" class="w-list"></ul>
   <h3>KYC decision</h3>
+  <p class="muted" id="kycRule"></p>
   <p class="muted">Check the person's ID document yourself first. The document number is stored only as a salted hash, so one document can belong to one account.</p>
   <form id="kForm" class="w-form">
    <label>SteamID64 <input id="kUser" inputmode="numeric" required></label>
-   <label>Decision <select id="kStatus"><option value="approved">approved</option><option value="rejected">rejected</option><option value="pending">pending</option></select></label>
+   <label>Decision <select id="kStatus"><option value="approved">approved</option><option value="rejected">rejected</option><option value="pending">pending</option><option value="required">required (flag the player)</option></select></label>
    <label>ID document number <input id="kDoc" autocomplete="off"></label>
    <label>Date of birth <input id="kBirth" type="date"></label>
    <label>Note <input id="kNote"></label>

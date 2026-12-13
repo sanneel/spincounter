@@ -1,1 +1,1 @@
-{"name":"spincounter-render-lobby","version":"0.1.0","private":true,"type":"module","engines":{"node":">=22.13"},"scripts":{"start":"node server.mjs","test":"node --test"},"dependencies":{"viem":"2.58.13"}}
+{"name":"spincounter-render-lobby","version":"0.1.0","private":true,"type":"module","engines":{"node":">=22.13"},"scripts":{"start":"node server.mjs","test":"node --test"},"dependencies":{"@scure/btc-signer":"2.5.0","viem":"2.58.13"}}

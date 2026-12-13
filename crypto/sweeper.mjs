@@ -1,18 +1,24 @@
-// Moves tokens from players' deposit addresses to the hot wallet. Needs the
+// Moves coins from players' deposit addresses to the hot wallet. Needs the
 // deposit seed (WALLET_FILE), so it runs with the signer, never in the web server.
 // Balances in the game are not touched: they were credited when the deposit
-// confirmed. A deposit address needs a little native coin (ETH) for gas; the hot
-// wallet sends it first.
+// confirmed.
+//  - EVM: a deposit address needs a little native coin (ETH) for gas; the hot wallet sends it first.
+//  - BTC/LTC: every deposit output goes to the hot wallet in one transaction, once they add up to sweepMin.
+//  - TRON: a deposit address needs TRX for the transfer; the hot wallet tops it up to sweepTrx first.
 //
 //   WALLET_FILE=... SPINCOUNTER_URL=... SIGNER_TOKEN=... CRYPTO_CHAINS=sepolia node crypto/sweeper.mjs
 //
-// SWEEP_MIN (token amount, default 20): smaller balances wait, so gas does not eat them.
+// SWEEP_MIN (stablecoin amount on EVM, default 20): smaller balances wait, so gas does not eat them.
+// BTC/LTC/TRON use sweepMin from chains.json (SWEEP_MIN_<KEY> overrides, e.g. SWEEP_MIN_BITCOIN=0.005).
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {encodeFunctionData,erc20Abi,getAddress,parseUnits,formatUnits} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
 import {readKeyFile,chainFor,server} from './tools.mjs';
-import {depositAccount} from './hd.mjs';
+import {depositAccount,addressOfKey} from './hd.mjs';
+import {envName} from './config.mjs';
+import {sweepUtxo} from './utxo.mjs';
+import {sweepTron,compressedOf} from './tron.mjs';
 
 async function send(chain,account,tx){
  const rpc=chain.client;
@@ -50,9 +56,17 @@ export async function sweep({chain,keys,addresses,hotWallet,min='20',log=console
 
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
  const keys=readKeyFile(process.env.WALLET_FILE),api=server();
- const {addresses,hotWallet}=await api.get('/api/signer/addresses');
  for(const key of String(process.env.CRYPTO_CHAINS||'').split(/[ ,]+/).filter(Boolean)){
-  const n=await sweep({chain:chainFor(key),keys,addresses,hotWallet,min:process.env.SWEEP_MIN||'20'});
+  const chain=chainFor(key),{addresses,hotWallet}=await api.get('/api/signer/addresses?chain='+encodeURIComponent(key));
+  let n;
+  if(chain.family==='evm')n=await sweep({chain,keys,addresses,hotWallet,min:process.env.SWEEP_MIN||'20'});
+  else{
+   const account=depositAccount(keys.depositMnemonic,chain.path),min=process.env['SWEEP_MIN_'+envName(key)]||chain.sweepMin;
+   if(keys.xpubs?.[chain.xpubEnv]&&keys.xpubs[chain.xpubEnv]!==account.xpub)throw new Error('key file: mnemonic and '+chain.xpubEnv+' do not match');
+   if(addressOfKey(compressedOf(keys.hotPrivateKey),chain)!==hotWallet)throw new Error(key+': server hot wallet does not match the key file');
+   if(chain.family==='utxo')n=await sweepUtxo({chain,api:chain.api,addresses,keyOf:i=>account.node(i),hotAddress:hotWallet,min});
+   else n=await sweepTron({chain,api:chain.api,addresses,keyOf:i=>'0x'+Buffer.from(account.node(i).privateKey).toString('hex'),hotKey:keys.hotPrivateKey,hotAddress:hotWallet,min});
+  }
   console.log(key+':',n,'sweep(s)');
  }
 }

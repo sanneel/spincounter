@@ -16,6 +16,10 @@ services:
       # Demo matches (demo.mjs) are on by default on Render in simulation mode:
       # made-up players keep tables open and fill results and the leaderboard.
       # Set DEMO_MATCHES=off to remove them.
+      # Optional: FACEIT_API_KEY (levels, stats, level limits) and LEETIFY_API_KEY
+      # (match count outside FACEIT, for the "new account" smurf tag). Add them as
+      # secrets in the Render dashboard, never in this file.
+      # READY_SECONDS (default 90) and OPEN_MATCH_MINUTES (default 45) tune the queue.
       # Balances and sign-ins are kept in a SQLite file. The free plan has no
       # lasting disk, so they are lost on every restart there. To keep them, move
       # to a paid plan, add a disk mounted at /var/data and set:

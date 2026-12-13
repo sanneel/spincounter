@@ -37,7 +37,7 @@ function fakeChain(chainId=11155111){
  return c;
 }
 const ENV={APP_ORIGIN:'http://127.0.0.1:3000',LOCAL_TEST_LOGIN:'yes',CRYPTO_PAYMENTS:'on',CRYPTO_CHAINS:'sepolia',DEPOSIT_XPUB:XPUB,
- HOT_WALLET_ADDRESS:HOT.address,SIGNER_TOKEN:TOKEN,ADMIN_STEAMID:HOST,WITHDRAW_MIN:'10',WITHDRAW_MAX:'500',WITHDRAW_DAILY_MAX:'1000'};
+ HOT_WALLET_ADDRESS:HOT.address,SIGNER_TOKEN:TOKEN,ADMIN_STEAMID:HOST,WITHDRAW_MIN:'10',WITHDRAW_MAX:'500',WITHDRAW_DAILY_MAX:'1000',KYC_THRESHOLD:'0'};
 
 async function setup(t,env={}){
  const chain=fakeChain();
@@ -169,6 +169,40 @@ test('testnet flow: deposit is credited once after confirmations, KYC gates with
  // the ledger explains the balance to the unit
  assert.equal(ledgerSum(app,PLAYER),22);
  assert.equal(app.store.ledger.balance(OTHER),0,'no free points in crypto mode');
+});
+
+test('KYC threshold: small withdrawals need no KYC, the total above it does, and a flag asks for it at once',async t=>{
+ const {chain,call,signerApi,chainCfg,tick}=await setup(t,{KYC_THRESHOLD:'30'});
+ const a=(await call(PLAYER,'/api/wallet')).body,b=(await call(OTHER,'/api/wallet')).body;
+ assert.equal(a.kyc,'none');assert.equal(a.kycFreeLeft,30);
+ chain.transfer(a.address,100_000_000n);chain.transfer(b.address,50_000_000n);chain.mine(3);await tick();
+ const ask=(id,units)=>call(id,'/api/withdraw',{chain:'sepolia',token:'USDC',to:'0x'+'ab'.repeat(20),units});
+
+ // S$20 without KYC, approved and paid out
+ let r=await ask(PLAYER,20);assert.equal(r.status,200);
+ const waiting=(await call(HOST,'/api/admin/wallet')).body.waiting[0];
+ assert.equal(waiting.withdrawn,20);assert.equal(waiting.kycNeeded,false);
+ assert.equal((await call(HOST,'/api/admin/approve',{id:r.body.withdrawal.id})).status,200);
+ await runOnce({api:signerApi,account:HOT,chains:()=>chainCfg,log:{log(){}},pause:0});
+ chain.receipts.set(keccak256(chain.sent[0]),{status:'success',blockNumber:chain.head});chain.mine(3);await tick();
+ assert.equal((await call(PLAYER,'/api/wallet')).body.kycFreeLeft,10);
+ // S$15 more would pass S$30 in total; S$10 is exactly the threshold and is fine
+ r=await ask(PLAYER,15);assert.equal(r.status,403);assert.match(r.body.error,/S\$10 more/);
+ r=await ask(PLAYER,10);assert.equal(r.status,200);
+ assert.equal((await call(HOST,'/api/admin/approve',{id:r.body.withdrawal.id})).status,200);
+ assert.equal((await call(PLAYER,'/api/wallet')).body.kycFreeLeft,0);
+
+ // flagged after asking: the host cannot approve, only reject; then KYC lets it through
+ r=await ask(OTHER,10);assert.equal(r.status,200);
+ assert.equal((await call(HOST,'/api/admin/kyc',{user:OTHER,status:'required',note:'same IP as another account'})).status,200);
+ assert.equal((await call(HOST,'/api/admin/approve',{id:r.body.withdrawal.id})).status,409);
+ assert.equal((await call(HOST,'/api/admin/reject',{id:r.body.withdrawal.id})).status,200);
+ const o=(await call(OTHER,'/api/wallet')).body;assert.equal(o.kyc,'required');assert.equal(o.kycFreeLeft,0);assert.equal(o.balance,50);
+ r=await ask(OTHER,10);assert.equal(r.status,403);assert.match(r.body.error,/next withdrawal/);
+ assert.equal((await call(HOST,'/api/admin/kyc',{user:OTHER,status:'approved',docNumber:'AB7654321',birthDate:'1999-09-09'})).status,200);
+ assert.equal((await call(OTHER,'/api/wallet')).body.kycFreeLeft,null);
+ r=await ask(OTHER,40);assert.equal(r.status,200,'verified: the threshold no longer applies');
+ assert.equal((await call(HOST,'/api/admin/approve',{id:r.body.withdrawal.id})).status,200);
 });
 
 test('a reverted withdrawal is marked failed and not refunded or re-sent automatically',async t=>{

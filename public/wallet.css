@@ -13,3 +13,7 @@
 .w-note{padding:10px 12px;border:1px solid #b8380a;border-radius:8px}
 .w-pre{white-space:pre-wrap;font-size:.85rem}
 .w-status{font-weight:600}
+.w-list li.w-net{display:grid;gap:6px;justify-content:stretch}
+.w-net small{opacity:.75}
+/* main.wrap children get auto side margins (style.css): keep the wallet cards full width */
+.wallet>.w-card{width:100%}

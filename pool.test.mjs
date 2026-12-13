@@ -14,7 +14,7 @@ test('FACEIT lookup reads level and ELO, remembers it, and keeps the last answer
  const calls=[];let reply=()=>Response.json({games:{cs2:{skill_level:8,faceit_elo:1700}}}),clock=0;
  const faceit=makeFaceit({key:'fixture-key',log:quiet,now:()=>clock,fetcher:async(url,opt)=>{calls.push({url,auth:opt.headers.Authorization});return reply();}});
  assert.equal(faceit.peek(IDS[0]),null);
- assert.deepEqual(await faceit.get(IDS[0]),{status:'ok',level:8,elo:1700});
+ assert.deepEqual(await faceit.get(IDS[0]),{status:'ok',level:8,elo:1700,nickname:null,url:null,stats:null});
  assert.equal(calls[0].url,'https://open.faceit.com/data/v4/players?game=cs2&game_player_id='+IDS[0]);
  assert.equal(calls[0].auth,'Bearer fixture-key');
  await faceit.get(IDS[0]);assert.equal(calls.length,1,'cached');
@@ -23,6 +23,17 @@ test('FACEIT lookup reads level and ELO, remembers it, and keeps the last answer
  assert.equal(await faceit.get(IDS[1]),null,'unknown stays unknown, not "no FACEIT"');
  reply=()=>new Response('',{status:404});
  assert.deepEqual(await faceit.get(IDS[2]),{status:'none'});
+});
+
+test('FACEIT lookup also reads lifetime stats: matches, win rate, K/D, headshots, ADR',async()=>{
+ const urls=[];
+ const faceit=makeFaceit({key:'k',log:quiet,fetcher:async url=>{urls.push(url);
+  if(url.includes('/stats/cs2'))return Response.json({lifetime:{'Matches':'412','Win Rate %':'57','Average K/D Ratio':'1.31','Average Headshots %':'52','ADR':'88.4'}});
+  return Response.json({player_id:'4f1c2a7e-aaaa-bbbb-cccc-1234567890ab',nickname:'gio_awp',games:{cs2:{skill_level:4,faceit_elo:1050}}});}});
+ const f=await faceit.get(IDS[0]);
+ assert.equal(urls[1],'https://open.faceit.com/data/v4/players/4f1c2a7e-aaaa-bbbb-cccc-1234567890ab/stats/cs2');
+ assert.deepEqual(f.stats,{matches:412,winRate:57,kd:1.31,hs:52,adr:88.4});
+ assert.equal(f.nickname,'gio_awp');assert.equal(f.url,'https://www.faceit.com/en/players/gio_awp');
 });
 
 test('a level-limited table only seats players in the range',async t=>{

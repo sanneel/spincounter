@@ -5,7 +5,9 @@ import {readFile} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {PRIZE_COLORS,parseColorConfig,colorAt} from './prize-colors.mjs';
+import {DEFAULT_WHEEL,parseWheel,wheelMath} from './wheel.mjs';
+import {DEFAULT_RISK,parseRisk,levelAverages,assess,BASELINE} from './risk.mjs';
+import {makeLeetify,fixtureLeetify} from './leetify.mjs';
 import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE} from './tables.mjs';
 import {parseCryptoConfig} from './crypto/config.mjs';
 import {makeCryptoService} from './crypto/monitor.mjs';
@@ -15,6 +17,7 @@ import {makeFaceit,fixtureFaceit} from './faceit.mjs';
 import {parseServers,REGION_NAMES} from './servers.mjs';
 import {openStore} from './store.mjs';
 import {makeDemo} from './demo.mjs';
+import {makeClips} from './clips.mjs';
 
 const STEAM='https://steamcommunity.com/openid/login';
 const NS='http://specs.openid.net/auth/2.0';
@@ -27,7 +30,7 @@ const hashed=token=>createHash('sha256').update(String(token)).digest('base64url
 const MAX_SESSIONS=200000, MAX_AUTH_FLOWS=20000, MAX_NONCES=100000;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length===y.length&&timingSafeEqual(x,y)};
-const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g'].map(f=>['/assets/agents/'+f+'.png',['assets/agents/'+f+'.png','image/png']])),...Object.fromEntries(['Pack','duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.png',['assets/banners/'+f+'.png','image/png']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
+const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/assets/banners/operator-ember.webp':['assets/banners/operator-ember.webp','image/webp'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],'/clips.js':['clips.js','text/javascript; charset=utf-8'],'/admin':['admin.html','text/html; charset=utf-8'],'/admin.js':['admin.js','text/javascript; charset=utf-8'],'/admin.css':['admin.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>['/assets/agents/'+f+'.png',['assets/agents/'+f+'.png','image/png']])),...Object.fromEntries(['Ignition','Pack','duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.png',['assets/banners/'+f+'.png','image/png']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
 
 // Network-free stand-in for local tests: the server is "ready" at once, results come from /api/mock-result.
 // GAME_SERVERS shapes the fake pool too; without it there are two servers that take any format.
@@ -63,6 +66,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  const provider=givenProvider||(mode==='matchzy'?makeMatchZyProvider({env,origin,fetcher}):mockProvider(env));
  // FACEIT levels: with FACEIT_API_KEY, or fixed ones for the local test logins; otherwise off.
  const faceit=env.FACEIT_API_KEY?makeFaceit({key:env.FACEIT_API_KEY,fetcher}):local&&mode==='mock'?fixtureFaceit():null;
+ // Leetify (match count outside FACEIT) for the "new account" check: with LEETIFY_API_KEY, fixed answers for local test logins.
+ const leetify=env.LEETIFY_API_KEY?makeLeetify({key:env.LEETIFY_API_KEY,fetcher}):local&&mode==='mock'?fixtureLeetify():null;
  // Without DATABASE_PATH (tests) everything lives in memory and ends with the process.
  // CRYPTO_PAYMENTS=on: real deposits and withdrawals (crypto/), new accounts start at 0.
  const cryptoConfig=parseCryptoConfig(env);
@@ -83,12 +88,41 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  admin??=store.meta('admin');
  const mapPool=parseMapPool(JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8')));
  const allowCustomMap=env.MAPS_ALLOW_CUSTOM!=='no';
- const colorConfig=parseColorConfig(JSON.parse(readFileSync(new URL('./prize-colors.json',import.meta.url),'utf8')));
- const prizeColor=ms=>colorAt(colorConfig,ms);
- // For the colour guide: what each colour pays.
- const colors=Object.entries(PRIZE_COLORS).map(([key,c])=>({key,label:c.label,times:c.times}));
+ // The wheel and the smurf rules: the operator changes them in the back office; they are kept in the database.
+ const readMeta=(key,parse,fallback)=>{try{const raw=store.meta(key);return raw?parse(JSON.parse(raw)):fallback;}catch(e){console.error('[config] ignoring saved',key+':',e.message);return fallback;}};
+ let wheel=readMeta('wheel',parseWheel,DEFAULT_WHEEL), riskConfig=readMeta('risk',parseRisk,{...DEFAULT_RISK});
+ const wheelPublic=()=>({segments:wheel.segments.map(x=>({times:x.times,chance:x.weight/100})),top:wheelMath(wheel).top});
+ // Bans and flags, kept in memory for every request and in the database for restarts.
+ const bans=new Map(store.bans().map(b=>[b.user,b]));
+ const flags=new Map();
+ const canPlay=uid=>bans.has(uid)?'Your account is banned from matches: '+bans.get(uid).reason:null;
+ let averages=null,averagesAt=0;
+ const avg=()=>{if(!averages||Date.now()-averagesAt>10*60e3){averages=levelAverages(store.levelRows(riskConfig.minMatches),riskConfig.sampleSize);averagesAt=Date.now();}return averages;};
+ function banUser(user,{reason,actor,auto}){
+  store.ban(user,{reason,actor,auto});bans.set(user,{user,reason,actor,auto,at:Date.now()});
+  store.log(actor,auto?'auto-ban':'ban',user,reason);
+  lobby.eject(user,'A player was removed from this match.');
+ }
+ // Look at a player's FACEIT and Leetify profiles, apply the smurf rules and remember the outcome.
+ // refetch false: use what is cached (after a match, to check the win rate only).
+ async function checkPlayer(user,{refetch=true,fresh=false}={}){
+  if(!isSteamID(user))return null;
+  const [f,l]=refetch?await Promise.all([faceit?.get(user,{fresh})??null,leetify?.get(user,{fresh})??null]):[faceit?.peek(user)??null,leetify?.peek(user)??null];
+  const saved=store.check(user);
+  if(!f&&!l&&!saved)return null;
+  const fc=f??saved?.faceit??null,lc=l??saved?.leetify??null;
+  const out=assess({faceit:fc,leetify:lc,site:store.stats(user),avg:avg(),config:riskConfig,reviewed:saved?.reviewed});
+  const before=saved?{warning:JSON.stringify(saved.warning),tag:saved.tag}:null;
+  store.saveCheck(user,{level:fc?.status==='ok'?fc.level:null,faceit:fc,leetify:lc,warning:out.warning,tag:out.tag});
+  flags.set(user,{warning:out.warning,tag:out.tag});
+  if((!before||before.warning!==JSON.stringify(out.warning)||before.tag!==out.tag)&&(out.warning||out.tag))store.log('auto','flag',user,[out.warning?.join('; '),out.tag&&'tag: '+out.tag].filter(Boolean).join(' · '));
+  if(out.ban&&!bans.has(user))banUser(user,{reason:out.ban,actor:'auto',auto:true});
+  return out;
+ }
+ const flagOf=user=>{if(!flags.has(user)){const c=store.check(user);flags.set(user,c?{warning:c.warning,tag:c.tag}:null);}return flags.get(user);};
  const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,faceit,ledger,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
-  maxOpen:Number(env.MAX_OPEN_TABLES||5000),onResult:saveResult,prizeColor,bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
+  maxOpen:Number(env.MAX_OPEN_TABLES||5000),onResult:r=>{saveResult(r);for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,canPlay,tag:u=>flagOf(u)?.tag||null,
+  readySeconds:Number(env.READY_SECONDS||90),openExpireMin:Number(env.OPEN_MATCH_MINUTES||45),bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
  // Entries of one map share a lifetime, so the oldest are first: stop at the first one to keep.
@@ -124,10 +158,12 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  }
  function snapshot(id){
   const f=id?faceit?.peek(id):null;
-  return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,wallet:crypto?{testnet:cryptoConfig.testnet}:null,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),host:id===admin}:null,
-   canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,colors,nextColor:prizeColor(Date.now()),stake:{min:STAKE_MIN,max:STAKE_MAX},
-   maps,allowCustomMap,...lobby.view(id),
-   recent:recent.map(r=>({kind:r.kind,format:r.format,color:r.color,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(person)}))};
+  const flag=id?flagOf(id):null;
+  return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,wallet:crypto?{testnet:cryptoConfig.testnet}:null,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo,nickname:f.nickname||null,url:f.url||null,stats:f.stats||null}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),host:id===admin,
+    warning:flag?.warning||null,tag:flag?.tag||null,banned:bans.get(id)?.reason||null}:null,
+   canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,wheel:wheelPublic(),stake:{min:STAKE_MIN,max:STAKE_MAX},
+   maps,allowCustomMap,clips:clips.list,...lobby.view(id),
+   recent:recent.map(r=>({kind:r.kind,format:r.format,times:r.times??null,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(person)}))};
  }
  async function body(req){
   const chunks=[];let bytes=0;
@@ -139,6 +175,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  const demoOn=!cryptoConfig&&mode==='mock'&&(env.DEMO_MATCHES==='on'||(env.DEMO_MATCHES!=='off'&&Boolean(env.RENDER)));
  const demo=demoOn?makeDemo({lobby,store,setProfile,profiles,saveResult}):null;
  const demoTimer=demo?setInterval(()=>demo.refill(),15000).unref():null;
+ const clips=makeClips();
  let polling=false;
  const timer=setInterval(async()=>{if(polling)return;polling=true;try{await lobby.tick()}finally{polling=false}},4000).unref();
  const server=createServer({requestTimeout:12000,headersTimeout:10000,maxHeaderSize:16384},async(req,res)=>{
@@ -149,6 +186,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     // a picture that has not been added yet must not be cached as missing
     if(!data)return reply(res,404,{error:'not found'});
     if(!/^text\//.test(type))res.setHeader('Cache-Control','public, max-age=604800');res.writeHead(200,{'Content-Type':type});return res.end(data)}
+   if((method==='GET'||method==='HEAD')&&p.startsWith('/assets/clips/')){if(clips.serve(req,res,p))return;return reply(res,404,{error:'not found'});}
    if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
    if(method==='GET'&&p==='/api/state')return sendState(req,res,id);
    const sharedTable=p.match(/^\/api\/table\/([\w-]{8,64})$/);
@@ -166,21 +204,50 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
    if(method==='GET'&&p==='/api/wallet'){
     if(!crypto)throw fail(404,'Crypto payments are off');
     if(!id)throw fail(401,'Sign in with Steam first');
-    return reply(res,200,{testnet:cryptoConfig.testnet,unitCents:cryptoConfig.unitCents,limits:cryptoConfig.limits,balance:ledger.balance(id),host:id===admin,
-     chains:Object.values(cryptoConfig.chains).map(c=>({key:c.key,name:c.name,testnet:c.testnet,tokens:Object.keys(c.tokens),explorer:c.explorer,
-      wait:c.finality==='finalized'?'finalized':c.confirmations+' confirmations',error:crypto.status[c.key].error?'Network check failing':null})),
-     ...crypto.wallet.player(id)});
+    const mine=crypto.wallet.player(id),at=Object.fromEntries(mine.networks.map(n=>[n.key,n]));
+    return reply(res,200,{testnet:cryptoConfig.testnet,unitCents:cryptoConfig.unitCents,limits:cryptoConfig.limits,balance:ledger.balance(id),host:id===admin,prices:crypto.prices.view(),
+     chains:Object.values(cryptoConfig.chains).map(c=>({key:c.key,family:c.family,name:c.name,testnet:c.testnet,tokens:Object.keys(c.tokens),explorer:c.explorer,
+      priced:Object.fromEntries(Object.values(c.tokens).filter(t=>t.price).map(t=>[t.symbol,t.price])),address:at[c.key].address,fee:at[c.key].fee,
+      wait:c.family==='tron'?'about a minute (solidified)':c.finality==='finalized'?'finalized':c.confirmations+' confirmations',error:crypto.status[c.key].error?'Network check failing':null})),
+     ...mine});
    }
    if(method==='GET'&&p==='/api/admin/wallet'){
     if(!crypto)throw fail(404,'Crypto payments are off');
     if(!id||id!==admin)throw fail(403,'Host only');
-    return reply(res,200,{...crypto.wallet.admin(),hotWallet:cryptoConfig.hotWallet,coldWallet:cryptoConfig.coldWallet,networks:crypto.status});
+    return reply(res,200,{...crypto.wallet.admin(),hotWallet:cryptoConfig.hotWallet,hot:Object.fromEntries(Object.values(cryptoConfig.chains).map(c=>[c.key,c.hot])),coldWallet:cryptoConfig.coldWallet,
+     networks:crypto.status,prices:crypto.prices.view(),priceError:crypto.priceError()});
+   }
+   // Back office (host only): money, matches, players and the smurf checks.
+   if(method==='GET'&&p.startsWith('/api/admin/')&&p!=='/api/admin/wallet'){
+    if(!id||id!==admin)throw fail(403,'Host only');
+    if(p==='/api/admin/overview'){
+     const day=24*3600e3,at=Date.now(),periods={today:at-at%day,week:at-7*day,month:at-30*day,all:0};
+     return reply(res,200,{periods:Object.fromEntries(Object.entries(periods).map(([k,since])=>[k,store.overview(since)])),
+      wheel:{...wheel,...wheelMath(wheel)},risk:riskConfig,flags:store.flagCounts(),lobby:lobby.adminView(),mode,crypto:Boolean(crypto),
+      sources:{faceit:faceit?(env.FACEIT_API_KEY?'live':'fixture'):'off',leetify:leetify?(env.LEETIFY_API_KEY?'live':'fixture'):'off'},
+      averages:avg(),baseline:BASELINE});
+    }
+    if(p==='/api/admin/players'){
+     const filter=['all','flagged','banned'].includes(params.get('filter'))?params.get('filter'):'all';
+     return reply(res,200,{players:store.players({q:String(params.get('q')||'').slice(0,40),filter,limit:200})});
+    }
+    if(p==='/api/admin/player'){
+     const user=String(params.get('id')||'');if(!isSteamID(user))throw fail(400,'id must be a SteamID64');
+     const c=store.check(user),level=c?.faceit?.status==='ok'?c.faceit.level:null;
+     return reply(res,200,{user,profile:person(user),balance:ledger.balance(user),stats:store.stats(user),check:c,average:level?avg()[level]:null,
+      ban:bans.get(user)||null,table:lobby.tableOf(user),history:store.history(user,20).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,times:r.times,at:r.finishedAt})),
+      ledger:store.ledgerFor(user,30),log:store.logs(30,user)});
+    }
+    if(p==='/api/admin/log')return reply(res,200,{log:store.logs(200)});
+    throw fail(404,'not found');
    }
    // The signer (crypto/signer.mjs) has its own secret, not a player session.
    if(p.startsWith('/api/signer/')){
     if(!crypto||!fromSigner(req))throw fail(401,'signer token required');
-    if(method==='GET'&&p==='/api/signer/withdrawals')return reply(res,200,{withdrawals:crypto.wallet.approved(),hotWallet:cryptoConfig.hotWallet});
-    if(method==='GET'&&p==='/api/signer/addresses')return reply(res,200,{addresses:crypto.wallet.addresses(),hotWallet:cryptoConfig.hotWallet});
+    const hot=Object.fromEntries(Object.values(cryptoConfig.chains).map(c=>[c.key,c.hot]));
+    if(method==='GET'&&p==='/api/signer/withdrawals')return reply(res,200,{withdrawals:crypto.wallet.approved(),hotWallet:cryptoConfig.hotWallet,hot});
+    // ?chain=bitcoin: that network's deposit addresses (all EVM networks share one list)
+    if(method==='GET'&&p==='/api/signer/addresses'){const c=cryptoConfig.chains[params.get('chain')||'']||Object.values(cryptoConfig.chains).find(x=>x.family==='evm');if(!c)throw fail(400,'unknown chain');return reply(res,200,{addresses:crypto.wallet.addresses(c.addrKey),hotWallet:c.hot,hot});}
     if(method==='POST'&&p==='/api/signer/signed'){const b=await body(req);return reply(res,200,await crypto.signed(String(b.id||''),b.signedTx));}
     throw fail(404,'not found');
    }
@@ -206,7 +273,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      if(!checked.ok||!(await checked.text()).split(/\r?\n/).includes('is_valid:true')||nonces.has(nonce))throw Error();
      capMap(nonces,MAX_NONCES);nonces.set(nonce,{expires:Date.now()+10*60e3});
      if(!open&&!allowed.has(match[1]))return redirect(res,'/?login=denied');
-     login(req,res,match[1]);void loadProfile(match[1]);void faceit?.get(match[1]);return redirect(res,'/');
+     login(req,res,match[1]);void loadProfile(match[1]);void checkPlayer(match[1]).catch(()=>{});return redirect(res,'/');
     }catch{return redirect(res,'/?login=failed')}
    }
    const configRoute=p.match(/^\/api\/matchzy\/config\/(\d{1,18})\.json$/);
@@ -225,9 +292,26 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
    }
    if(method==='POST'&&p.startsWith('/api/')){
     enforce(req);
-    if(local&&p==='/api/test-login'){const {id:given}=await body(req);if(!allowed.has(given))throw fail(403,'denied');login(req,res,given);if(!profiles.has(given))setProfile(given,{name:['s1mple_fan','NaVi_Zura','gio.awp','dato_ct','luka_ak','nika.hs','sandro_ct','beka_t','tornike','levani'][Number(given.slice(-2))-1]||'tester',avatar:null});return reply(res,200,snapshot(given))}
+    if(local&&p==='/api/test-login'){const {id:given}=await body(req);if(!allowed.has(given))throw fail(403,'denied');login(req,res,given);void checkPlayer(given).catch(()=>{});if(!profiles.has(given))setProfile(given,{name:['s1mple_fan','NaVi_Zura','gio.awp','dato_ct','luka_ak','nika.hs','sandro_ct','beka_t','tornike','levani'][Number(given.slice(-2))-1]||'tester',avatar:null});return reply(res,200,snapshot(given))}
     if(!id)throw fail(401,'Sign in with Steam first');
     if(p==='/api/logout'){endSession(req);res.setHeader('Set-Cookie',setCookie('sc_session','',0));return reply(res,200,snapshot(null))}
+    if(p.startsWith('/api/admin/')&&!['/api/admin/approve','/api/admin/reject','/api/admin/kyc'].includes(p)){
+     if(id!==admin)throw fail(403,'Host only');
+     const b=await body(req),user=String(b.user||'');
+     const needUser=()=>{if(!isSteamID(user))throw fail(400,'user must be a SteamID64');};
+     if(p==='/api/admin/ban'){needUser();const reason=String(b.reason||'').trim().slice(0,200)||'Banned by the operator';banUser(user,{reason,actor:id,auto:false});}
+     else if(p==='/api/admin/unban'){needUser();if(store.unban(user)){bans.delete(user);store.log(id,'unban',user,String(b.note||'').slice(0,200)||null);}
+      // lifted by hand: the automatic ban will not come back for the same flags
+      store.setReviewed(user,true);}
+     else if(p==='/api/admin/review'){needUser();store.setReviewed(user,Boolean(b.on));store.log(id,b.on?'reviewed':'unreviewed',user,b.on?'Auto-ban off for this player':null);}
+     else if(p==='/api/admin/recheck'){needUser();await checkPlayer(user,{fresh:true});store.log(id,'recheck',user);}
+     else if(p==='/api/admin/cancel-table'){lobby.adminCancel(String(b.tableId||''));store.log(id,'cancel-match',null,String(b.tableId||'').slice(0,8).toUpperCase());}
+     else if(p==='/api/admin/unblock-server'){lobby.unblock(b.slot);store.log(id,'unblock-server',null,'slot '+Number(b.slot));}
+     else if(p==='/api/admin/wheel'){const next=parseWheel(b);store.setMeta('wheel',JSON.stringify(next));wheel=next;const m=wheelMath(next);store.log(id,'wheel',null,next.segments.map(x=>x.times+'x '+x.weight/100+'%').join(', ')+' · RTP '+(m.rtp*100).toFixed(1)+'%');}
+     else if(p==='/api/admin/risk'){const next=parseRisk({...riskConfig,...b.config});store.setMeta('risk',JSON.stringify(next));riskConfig=next;averages=null;store.log(id,'risk-settings',null,JSON.stringify(next));}
+     else throw fail(404,'not found');
+     return reply(res,200,{ok:true});
+    }
     if(p.startsWith('/api/withdraw')||p.startsWith('/api/admin/')){
      if(!crypto)throw fail(404,'Crypto payments are off');
      const b=await body(req);
@@ -241,9 +325,9 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      return reply(res,200,crypto.wallet.admin());
     }
     const b=['/api/tables','/api/join','/api/play','/api/mock-result','/api/remove-bot'].includes(p)?await body(req):{};
-    // A level limit is checked against a fresh (cached 10 min) FACEIT answer.
-    if(faceit&&(p==='/api/tables'||p==='/api/join'||p==='/api/play'))await faceit.get(id);
-    if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined,color:typeof b.color==='string'?b.color:undefined});
+    // A level limit is checked against a fresh (cached 10 min) FACEIT answer, and the smurf rules run on it.
+    if(p==='/api/tables'||p==='/api/join'||p==='/api/play'){if(faceit)await faceit.get(id);await checkPlayer(id).catch(()=>{});}
+    if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined});
     else if(p==='/api/play')lobby.play(id,{kind:b.kind,format:b.format,stake:b.stake});
     else if(p==='/api/join')lobby.join(id,String(b.tableId||''),b.team===0||b.team===1?b.team:undefined);
     else if(p==='/api/leave')lobby.leave(id);

@@ -2,7 +2,7 @@
 // history of finished matches, so the lobby, recent results and leaderboard are never empty.
 // Their IDs sit below the SteamID64 range, so nobody can ever sign in as one of them.
 import {randomInt} from 'node:crypto';
-import {PRIZE_COLORS} from './prize-colors.mjs';
+import {DEFAULT_WHEEL,WEIGHT_TOTAL} from './wheel.mjs';
 
 export const DEMO_NAMES=Object.freeze([
  'gio.awp','dato_ct','luka_ak','nika.hs','sandro_ct','beka_t','tornike','levani','zura.exe','mari_hs',
@@ -27,22 +27,22 @@ export const DEMO_TABLES=Object.freeze([
 
 const pick=list=>list[randomInt(list.length)];
 const shuffle=list=>{const a=[...list];for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
-// SpinCounter colours at their default odds: green 80%, blue 15%, yellow 4%, purple 1%.
-const colorRoll=()=>{const r=randomInt(100);return r<80?'green':r<95?'blue':r<99?'yellow':'purple';};
+// A wheel spin at the default odds.
+const wheelRoll=()=>{let r=randomInt(WEIGHT_TOTAL);for(const s of DEFAULT_WHEEL.segments){if(r<s.weight)return s.times;r-=s.weight;}return DEFAULT_WHEEL.segments[0].times;};
 
 // One made-up finished match, in the shape the store and the home page use.
 export function demoResult(finishedAt,players=IDS){
  const r=randomInt(10),stake=pick([5,10,10,25,25,50,100]);
  if(r<4){
-  const seats=shuffle(players).slice(0,4),color=colorRoll(),prize=stake*PRIZE_COLORS[color].times;
-  return {kind:'spin',format:'1v1',color,stake,prize,each:prize,winners:[seats[0]],players:seats,score:pick(['3 : 1','3 : 2','3 : 0']),finishedAt};
+  const seats=shuffle(players).slice(0,4),times=wheelRoll(),prize=stake*times;
+  return {kind:'spin',format:'1v1',times,pot:stake*4,stake,prize,each:prize,winners:[seats[0]],players:seats,score:pick(['3 : 1','3 : 2','3 : 0']),finishedAt};
  }
  if(r<7){
   const seats=shuffle(players).slice(0,2);
-  return {kind:'classic',format:'1v1',color:null,stake,prize:stake*2,each:stake*2,winners:[seats[0]],players:seats,score:pick(['10 : 6','10 : 8','10 : 4','10 : 9']),finishedAt};
+  return {kind:'classic',format:'1v1',times:null,pot:stake*2,stake,prize:stake*2,each:stake*2,winners:[seats[0]],players:seats,score:pick(['10 : 6','10 : 8','10 : 4','10 : 9']),finishedAt};
  }
  const seats=shuffle(players).slice(0,10);
- return {kind:'classic',format:'5v5',color:null,stake,prize:stake*10,each:stake*2,winners:seats.slice(0,5),players:seats,score:'13 : '+pick([3,5,7,9,10,11]),finishedAt};
+ return {kind:'classic',format:'5v5',times:null,pot:stake*10,stake,prize:stake*10,each:stake*2,winners:seats.slice(0,5),players:seats,score:'13 : '+pick([3,5,7,9,10,11]),finishedAt};
 }
 
 export function makeDemo({lobby,store,setProfile,profiles,saveResult,now=()=>Date.now(),log=console,historySize=24,historyEveryMin=6}){

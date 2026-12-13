@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#050505">
+<meta name="robots" content="noindex">
+<title>Back office · SpinCounter</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/admin.css">
+<script defer src="/admin.js"></script>
+</head>
+<body class="bo">
+<aside class="bo-side">
+ <a class="bo-brand" href="/"><i class="bo-mark" aria-hidden="true"></i><span>SpinCounter</span></a>
+ <small class="bo-role">Back office</small>
+ <nav aria-label="Back office">
+  <a href="#overview" data-tab="overview">Overview</a>
+  <a href="#live" data-tab="live">Live <b id="navLive" hidden></b></a>
+  <a href="#players" data-tab="players">Players</a>
+  <a href="#watch" data-tab="watch">Watchlist <b id="navWatch" hidden></b></a>
+  <a href="#wheel" data-tab="wheel">Wheel</a>
+  <a href="#rules" data-tab="rules">Smurf rules</a>
+  <a href="#log" data-tab="log">Log</a>
+  <a href="/wallet" id="navWallet" hidden>Wallet approvals</a>
+ </nav>
+ <a class="bo-back" href="/">Back to the site</a>
+</aside>
+
+<main class="bo-main">
+ <p id="error" class="error" role="alert" hidden></p>
+ <section id="denied" class="bo-denied" hidden><h1>Host only</h1><p class="muted">Sign in with the host's Steam account to use the back office.</p><a class="btn primary" href="/auth/steam">Sign in with Steam</a></section>
+
+ <!-- Overview -->
+ <section id="tab-overview" class="bo-tab" hidden>
+  <header class="bo-head"><div><h1>Overview</h1><p class="muted" id="ovSub">Money, matches and players</p></div><div class="seg-row" id="period" role="group" aria-label="Period"></div></header>
+  <div class="kpis" id="kpis"></div>
+  <div class="bo-grid">
+   <article class="bo-card"><h2>Live now</h2><div class="kv" id="liveNow"></div></article>
+   <article class="bo-card"><h2>Matches</h2><div class="kv" id="matchMix"></div></article>
+  </div>
+  <article class="bo-card"><div class="card-head"><h2>Wheel performance</h2><span class="muted small" id="wheelSum"></span></div>
+   <table class="bo-table"><thead><tr><th>Multiplier</th><th>Set chance</th><th>Actual</th><th>Spins</th><th>Paid out</th></tr></thead><tbody id="wheelPerf"></tbody></table></article>
+  <article class="bo-card"><div class="card-head"><h2>Average stats per FACEIT level</h2><span class="muted small">What the smurf check compares against</span></div>
+   <table class="bo-table"><thead><tr><th>Level</th><th>K/D</th><th>Win rate</th><th>Headshots</th><th>ADR</th><th>Source</th></tr></thead><tbody id="levels"></tbody></table></article>
+ </section>
+
+ <!-- Live -->
+ <section id="tab-live" class="bo-tab" hidden>
+  <header class="bo-head"><div><h1>Live</h1><p class="muted" id="liveSub">Every match on the site right now</p></div><div class="seg-row" id="liveFilter" role="group" aria-label="Show"></div></header>
+  <article class="bo-card"><h2>Game servers</h2><ul class="slots" id="slots"></ul></article>
+  <div id="liveList" class="live-list"></div>
+ </section>
+
+ <!-- Players and watchlist share one list -->
+ <section id="tab-players" class="bo-tab" hidden>
+  <header class="bo-head"><div><h1 id="plTitle">Players</h1><p class="muted" id="plSub">Search by name or SteamID64</p></div>
+   <div class="pl-tools"><input id="plSearch" type="search" placeholder="Name or SteamID64" aria-label="Search players" autocomplete="off"><div class="seg-row" id="plFilter" role="group" aria-label="Filter"></div></div></header>
+  <article class="bo-card flush"><table class="bo-table players"><thead><tr><th>Player</th><th>FACEIT</th><th>Flags</th><th class="num">Matches</th><th class="num">Win rate</th><th class="num">Net</th><th class="num">Balance</th><th>Last seen</th></tr></thead><tbody id="plRows"></tbody></table></article>
+ </section>
+
+ <!-- Wheel -->
+ <section id="tab-wheel" class="bo-tab" hidden>
+  <header class="bo-head"><div><h1>Wheel</h1><p class="muted">The SpinCounter prize: a multiple of one entry. Four players pay in, so the pot is 4 entries.</p></div></header>
+  <div class="bo-grid wide-left">
+   <article class="bo-card">
+    <table class="bo-table edit"><thead><tr><th>Multiplier</th><th>Chance %</th><th>Pays per spin</th><th></th></tr></thead><tbody id="wheelRows"></tbody></table>
+    <div class="row-actions"><button type="button" class="btn sm" id="wheelAdd">Add segment</button><button type="button" class="btn sm ghost" id="wheelReset">Default (80% 3×)</button></div>
+   </article>
+   <article class="bo-card math">
+    <h2>What it means</h2>
+    <div class="kv" id="wheelMath"></div>
+    <p class="muted small">New matches use the saved wheel; matches already open keep the wheel they opened with.</p>
+    <button type="button" class="btn primary" id="wheelSave">Save wheel</button>
+    <p class="small" id="wheelMsg" role="status"></p>
+   </article>
+  </div>
+ </section>
+
+ <!-- Rules -->
+ <section id="tab-rules" class="bo-tab" hidden>
+  <header class="bo-head"><div><h1>Smurf rules</h1><p class="muted">Warning: FACEIT stats far above the level average. Tag: few matches on FACEIT and Leetify. Ban: flagged and winning too often here.</p></div></header>
+  <article class="bo-card"><form id="rulesForm" class="rules"></form>
+   <div class="row-actions"><button type="button" class="btn primary" id="rulesSave">Save rules</button><span class="small" id="rulesMsg" role="status"></span></div>
+   <p class="muted small" id="sources"></p></article>
+ </section>
+
+ <!-- Log -->
+ <section id="tab-log" class="bo-tab" hidden>
+  <header class="bo-head"><div><h1>Log</h1><p class="muted">What the operator did, and what the site did on its own</p></div></header>
+  <article class="bo-card flush"><table class="bo-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Player</th><th>Detail</th></tr></thead><tbody id="logRows"></tbody></table></article>
+ </section>
+</main>
+
+<dialog id="player" class="bo-dialog" aria-labelledby="pdName">
+ <div class="pd-head">
+  <span class="avatar" id="pdAvatar"></span>
+  <div><h2 id="pdName">—</h2><p class="muted small"><span id="pdId"></span> · <a id="pdSteam" class="link" target="_blank" rel="noopener noreferrer">Steam</a> <a id="pdFaceit" class="link" target="_blank" rel="noopener noreferrer" hidden>FACEIT</a></p></div>
+  <button type="button" class="pd-close" id="pdClose" aria-label="Close">×</button>
+ </div>
+ <div id="pdBan" class="flag-note bad" hidden></div>
+ <div id="pdFlags"></div>
+ <div class="pd-grid">
+  <div class="bo-card"><h3>Here</h3><div class="kv" id="pdSite"></div></div>
+  <div class="bo-card"><h3>FACEIT vs level average</h3><div id="pdFaceitStats"></div></div>
+  <div class="bo-card"><h3>Match history elsewhere</h3><div class="kv" id="pdHistory"></div></div>
+ </div>
+ <div class="pd-actions">
+  <input id="pdReason" type="text" maxlength="200" placeholder="Ban reason" aria-label="Ban reason">
+  <button type="button" class="btn danger" id="pdBanBtn">Ban</button>
+  <button type="button" class="btn" id="pdUnbanBtn" hidden>Lift ban</button>
+  <button type="button" class="btn" id="pdRecheck">Re-check FACEIT and Leetify</button>
+  <button type="button" class="btn ghost" id="pdReview">Mark reviewed</button>
+ </div>
+ <p class="small" id="pdMsg" role="status"></p>
+ <div class="pd-grid two">
+  <div><h3>Recent matches</h3><table class="bo-table"><tbody id="pdMatches"></tbody></table></div>
+  <div><h3>Balance changes</h3><table class="bo-table"><tbody id="pdLedger"></tbody></table></div>
+ </div>
+ <h3>Log</h3><table class="bo-table"><tbody id="pdLog"></tbody></table>
+</dialog>
+</body>
+</html>

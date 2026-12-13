@@ -1,0 +1,285 @@
+"use strict";
+// SpinCounter back office: host only. Everything here reads /api/admin/* and acts through POST /api/admin/*.
+(() => {
+  const by = id => document.getElementById(id);
+  const show = (id,on) => { by(id).hidden = !on; };
+  const set = (id,text) => { by(id).textContent = text; };
+  function el(tag,content,className){const n=document.createElement(tag);if(className)n.className=className;if(content!==undefined&&content!==null)n.textContent=String(content);return n;}
+  const pts = n => (Math.round(n*100)/100).toLocaleString("en-US");
+  const signed = n => (n>0?"+":n<0?"−":"")+pts(Math.abs(n));
+  const pct = (n,d=1) => (Number.isFinite(n)?n.toFixed(d):"—")+"%";
+  const when = at => at?new Date(at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—";
+  const ago = at => {if(!at)return "—";const s=(Date.now()-at)/1000;return s<60?"just now":s<3600?Math.floor(s/60)+" min ago":s<86400?Math.floor(s/3600)+" h ago":Math.floor(s/86400)+" d ago";};
+  const lvlStep = l => l>=10?"l10":l>=8?"l8":l>=4?"l4":l>=2?"l2":"l1";
+  const lvl = l => l?el("span",l,"lvl "+lvlStep(l)):el("span","—","muted");
+  const MODE = (kind,format) => kind==="spin"?"SpinCounter":format==="1v1"?"1v1":format==="5v5"?"5v5":format;
+  const PHASE = {open:"Waiting for players",waiting:"In queue",playing:"Playing",complete:"Finished",error:"Stopped"};
+
+  let data=null,period="today",liveFilter="active",tab="overview",plFilter="all",wheelDraft=null,rulesDraft=null;
+
+  async function get(path){
+    const r=await fetch(path,{credentials:"same-origin",cache:"no-store"});
+    if(r.status===403||r.status===401){show("denied",true);throw new Error("denied");}
+    if(!r.ok)throw new Error((await r.json().catch(()=>null))?.error||"Request failed");
+    return r.json();
+  }
+  async function post(path,payload){
+    const r=await fetch(path,{method:"POST",credentials:"same-origin",headers:{"X-Spin-Action":"1","Content-Type":"application/json"},body:JSON.stringify(payload||{})});
+    const out=await r.json().catch(()=>null);
+    if(!r.ok)throw new Error(out?.error||"That did not work");
+    return out;
+  }
+  function failNote(e){if(e.message==="denied")return;set("error",e.message);show("error",true);setTimeout(()=>show("error",false),6000);}
+  function seg(id,items,current,onPick){
+    const box=by(id);
+    box.replaceChildren(...items.map(([v,label])=>{const b=el("button",label);b.type="button";b.setAttribute("aria-pressed",String(v===current));b.onclick=()=>{onPick(v);};return b;}));
+  }
+  const avatar=(name,url)=>{const a=el("span",undefined,"avatar");if(url&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(url)){const i=document.createElement("img");i.src=url;i.alt="";i.referrerPolicy="no-referrer";a.append(i);}else a.textContent=String(name||"?").charAt(0).toUpperCase();return a;};
+  function kv(id,rows){by(id).replaceChildren(...rows.map(([k,v,cls])=>{const d=el("div");d.append(el("span",k),el("b",v,cls));return d;}));}
+
+  /* ---------- overview ---------- */
+  function renderOverview(){
+    const o=data.periods[period];
+    seg("period",[["today","Today"],["week","7 days"],["month","30 days"],["all","All time"]],period,v=>{period=v;renderOverview();});
+    const margin=o.staked>0?100*o.house/o.staked:null;
+    const spins=o.spins.reduce((n,x)=>n+x.n,0),played=o.matches.reduce((n,x)=>n+x.n,0);
+    const tiles=[
+      ["House profit",signed(o.house),o.house>0?"pos":o.house<0?"neg":"","Entries kept minus prizes paid above them"],
+      ["Entries played",pts(o.staked),"","Stakes that went into finished or running matches"],
+      ["Margin",margin===null?"—":pct(margin),"","Profit as a share of entries"],
+      ["Matches finished",String(played),"",spins+" SpinCounter"],
+      ["Players",String(o.players),"","Played at least one match"],
+      ["Flags",data.flags.warned+" / "+data.flags.tagged+" / "+data.flags.banned,"","Warned / tagged / banned"],
+    ];
+    by("kpis").replaceChildren(...tiles.map(([k,v,cls,sub])=>{const d=el("div",undefined,"kpi");d.append(el("small",k),el("b",v,cls),el("span",sub,"sub"));return d;}));
+    const lv=data.lobby,open=lv.tables.filter(t=>t.phase==="open"),playing=lv.tables.filter(t=>t.phase==="playing"||t.phase==="waiting");
+    kv("liveNow",[["Open matches",String(open.length)],["Players waiting",String(open.reduce((n,t)=>n+t.players.filter(p=>!p.bot).length,0))],["Matches running",String(playing.length)],["In the server queue",String(lv.queue)],
+      ["Servers",lv.slots.filter(s=>s.busy).length+" busy · "+lv.slots.filter(s=>s.warm&&!s.busy).length+" warm · "+lv.slots.length+" total"],
+      ...(lv.slots.some(s=>s.blocked)?[["Blocked servers",String(lv.slots.filter(s=>s.blocked).length),"neg"]]:[])]);
+    kv("matchMix",[["SpinCounter",String(o.matches.filter(m=>m.kind==="spin").reduce((n,m)=>n+m.n,0))],["1v1",String(o.matches.find(m=>m.kind==="classic"&&m.format==="1v1")?.n||0)],["5v5",String(o.matches.find(m=>m.kind==="classic"&&m.format==="5v5")?.n||0)]]);
+    // the wheel as set against what it actually did
+    const w=data.wheel,paid=o.spins.reduce((n,x)=>n+x.paid,0),pot=o.spins.reduce((n,x)=>n+x.pot,0);
+    set("wheelSum","Set: "+pct(w.rtp*100)+" back to players, "+pct(w.edge*100)+" house · Actual: "+(pot?pct(100*paid/pot)+" back over "+spins+" spins":"no spins yet"));
+    const rows=[...new Set([...w.segments.map(s=>s.times),...o.spins.map(s=>s.times)])].sort((a,b)=>a-b);
+    by("wheelPerf").replaceChildren(...rows.map(t=>{
+      const s=w.segments.find(x=>x.times===t),a=o.spins.find(x=>x.times===t),tr=el("tr");
+      tr.append(el("td",t+"×","strong"),el("td",s?pct(s.weight/100,2):"removed"),el("td",spins?pct(100*(a?.n||0)/spins):"—"),el("td",String(a?.n||0)),el("td",pts(a?.paid||0)));return tr;
+    }));
+    by("levels").replaceChildren(...Object.entries(data.averages).map(([l,a])=>{
+      const tr=el("tr"),td=el("td");td.append(lvl(Number(l)));
+      tr.append(td,el("td",a.kd.toFixed(2)),el("td",pct(a.winRate,0)),el("td",pct(a.hs,0)),el("td",String(Math.round(a.adr))),el("td",a.measured?"Measured, "+a.n+" players":"Estimate"+(a.n?" ("+a.n+" checked)":""),"muted"));return tr;
+    }));
+  }
+
+  /* ---------- live ---------- */
+  function renderLive(){
+    seg("liveFilter",[["active","Running and waiting"],["all","All, finished too"]],liveFilter,v=>{liveFilter=v;renderLive();});
+    const lv=data.lobby;
+    by("slots").replaceChildren(...lv.slots.map(s=>{
+      const li=el("li",undefined,"slot"+(s.blocked?" blocked":s.busy?" busy":s.warm?" warm":""));
+      li.append(el("b","Server "+s.n),el("span",(s.region?s.region.toUpperCase()+" · ":"")+(s.blocked?"Blocked":s.busy?"In a match":s.warm?"Warm, free":"Off")));
+      if(s.blocked){const b=el("button","Unblock","btn sm");b.type="button";b.title="Only after checking the server by hand in the DatHost panel";b.onclick=()=>act("/api/admin/unblock-server",{slot:s.n},"Server "+s.n+" unblocked");li.append(b);}
+      return li;
+    }));
+    const list=lv.tables.filter(t=>liveFilter==="all"||["open","waiting","playing"].includes(t.phase));
+    set("liveSub",list.length+(list.length===1?" match":" matches")+" · "+lv.queue+" in the server queue");
+    if(!list.length){by("liveList").replaceChildren(el("p","Nothing running right now.","muted empty"));return;}
+    by("liveList").replaceChildren(...list.map(t=>{
+      const c=el("article",undefined,"bo-card match "+t.phase);
+      const head=el("div",undefined,"card-head");
+      const title=el("h2");title.append(el("span","#"+t.no+" ","muted"),t.label+(t.map&&t.kind!=="spin"?" · "+t.map:""));
+      const badge=el("span",PHASE[t.phase]+(t.readyLeft!==null?" · ready check "+t.readyLeft+" s":""),"pill "+t.phase);
+      head.append(title,badge);c.append(head);
+      kv2(c,[["Entry",pts(t.stake)],["Pot",pts(t.pot)],["Prize",t.prize===null?"—":pts(t.prize)+(t.times?" ("+t.times+"×)":"")],["Levels",t.levels?(t.levels.min===t.levels.max?t.levels.min:t.levels.min+"–"+t.levels.max):"Anyone"],["Opened",ago(t.createdAt)]]);
+      const ps=el("ul",undefined,"seats");
+      for(const p of t.players){const li=el("li",undefined,p.bot?"bot":"");li.append(lvl(p.level),el("span",p.label),el("small",p.ready?"ready":"not ready",p.ready?"ok":"muted"));
+        if(p.id){li.classList.add("click");li.onclick=()=>openPlayer(p.id);}ps.append(li);}
+      c.append(ps);
+      if(t.matches.length){const ms=el("ul",undefined,"stages");for(const m of t.matches)ms.append(el("li",m.label+": "+m.state+(m.queuePos?" (queue "+m.queuePos+")":"")+(m.slot?" · server "+m.slot:"")+(m.score?" · "+m.score:"")));c.append(ms);}
+      if(t.error)c.append(el("p",t.error,"bad small"));
+      if(["open","waiting","playing"].includes(t.phase)){
+        const b=el("button",t.phase==="open"?"Close and refund":"Cancel and refund","btn sm danger");b.type="button";
+        b.onclick=()=>{if(confirm("Stop match #"+t.no+"? Every entry goes back."))act("/api/admin/cancel-table",{tableId:t.id},"Match #"+t.no+" stopped");};
+        c.append(b);
+      }
+      return c;
+    }));
+  }
+  function kv2(parent,rows){const d=el("div",undefined,"kv inline");for(const [k,v] of rows){const x=el("div");x.append(el("span",k),el("b",v));d.append(x);}parent.append(d);}
+
+  /* ---------- players ---------- */
+  let plTimer=null,plData=null;
+  async function loadPlayers(){
+    const q=by("plSearch").value.trim(),f=tab==="watch"?(plFilter==="banned"?"banned":"flagged"):plFilter;
+    try{plData=(await get("/api/admin/players?filter="+f+"&q="+encodeURIComponent(q))).players;renderPlayers();}catch(e){failNote(e);}
+  }
+  function flagChips(p){
+    const box=el("span",undefined,"flags");
+    if(p.banned)box.append(el("span","Banned"+(p.banAuto?" (auto)":""),"chip bad"));
+    if(p.warning)box.append(Object.assign(el("span","Stats high","chip warn"),{title:p.warning.join("\n")}));
+    if(p.tag)box.append(el("span",p.tag==="new"?"New account":p.tag,"chip warn"));
+    if(p.reviewed)box.append(el("span","Reviewed","chip"));
+    return box;
+  }
+  function renderPlayers(){
+    const watch=tab==="watch";
+    set("plTitle",watch?"Watchlist":"Players");
+    set("plSub",watch?"Flagged and banned players. Click one to see why.":"Search by name or SteamID64");
+    seg("plFilter",watch?[["flagged","Flagged"],["banned","Banned"]]:[["all","All"],["flagged","Flagged"],["banned","Banned"]],watch?(plFilter==="banned"?"banned":"flagged"):plFilter,v=>{plFilter=v;loadPlayers();});
+    if(!plData)return;
+    if(!plData.length){const tr=el("tr");tr.append(Object.assign(el("td",watch?"No flagged players.":"No players found.","muted empty"),{colSpan:8}));by("plRows").replaceChildren(tr);return;}
+    by("plRows").replaceChildren(...plData.map(p=>{
+      const tr=el("tr","" ,"click"+(p.banned?" banned":""));tr.onclick=()=>openPlayer(p.user);
+      const who=el("td",undefined,"who");who.append(avatar(p.name,p.avatar));const nm=el("div");nm.append(el("b",p.name||"Player"),el("small",p.user,"muted"));who.append(nm);
+      const lv=el("td");lv.append(lvl(p.level));
+      const fl=el("td");fl.append(flagChips(p));
+      tr.append(who,lv,fl,el("td",String(p.played),"num"),el("td",p.played?pct(100*p.wins/p.played,0):"—","num"),el("td",signed(p.net),"num "+(p.net>0?"pos":p.net<0?"neg":"")),el("td",pts(p.balance),"num"),el("td",ago(p.lastSeen),"muted"));
+      return tr;
+    }));
+  }
+  by("plSearch").addEventListener("input",()=>{clearTimeout(plTimer);plTimer=setTimeout(loadPlayers,250);});
+
+  /* ---------- one player ---------- */
+  const dlg=by("player");let current=null;
+  by("pdClose").onclick=()=>dlg.close();
+  dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close();});
+  async function openPlayer(user){
+    current=user;set("pdMsg","");
+    try{const p=await get("/api/admin/player?id="+user);renderPlayer(p);if(!dlg.open)dlg.showModal();}catch(e){failNote(e);}
+  }
+  function compare(label,v,avg,fmt,margin){
+    const row=el("div",undefined,"cmp");
+    const over=v!==null&&v!==undefined&&avg!==undefined&&v>=avg+margin;
+    row.append(el("span",label),el("b",v===null||v===undefined?"—":fmt(v),over?"neg":""),el("small",avg===undefined?"":"avg "+fmt(avg),"muted"));
+    return row;
+  }
+  function renderPlayer(p){
+    current=p.user;
+    by("pdAvatar").replaceWith(Object.assign(avatar(p.profile.name,p.profile.avatar),{id:"pdAvatar"}));
+    set("pdName",p.profile.name);set("pdId",p.user);by("pdSteam").href="https://steamcommunity.com/profiles/"+p.user;
+    const c=p.check,f=c?.faceit?.status==="ok"?c.faceit:null,l=c?.leetify;
+    show("pdFaceit",Boolean(f?.url));if(f?.url)by("pdFaceit").href=f.url;
+    show("pdBan",Boolean(p.ban));if(p.ban)by("pdBan").textContent="Banned "+when(p.ban.at)+" by "+(p.ban.auto?"the automatic check":"the operator")+": "+p.ban.reason;
+    const fl=by("pdFlags");fl.replaceChildren();
+    if(c?.warning){const n=el("div",undefined,"flag-note");n.append(el("strong","Stats high for FACEIT level "+f?.level),el("p",c.warning.join(" · ")));fl.append(n);}
+    if(c?.tag){const n=el("div",undefined,"flag-note");n.append(el("strong","Tagged: new account"),el("p","Few matches on FACEIT and Leetify (under "+data.risk.lowMatches+" each)."));fl.append(n);}
+    if(c?.reviewed){fl.append(el("p","Reviewed by the operator: the automatic ban is off for this player.","muted small"));}
+    const st=p.stats;
+    kv("pdSite",[["Matches",String(st.played)],["Won",st.wins+(st.played?" ("+pct(100*st.wins/st.played,0)+")":""),st.played>=data.risk.banMatches&&100*st.wins/st.played>=data.risk.banWinRate?"neg":""],["Net",signed(st.net),st.net>0?"pos":st.net<0?"neg":""],["Balance",pts(p.balance)],["Now at a match",p.table?"Yes":"No"],["Last check",c?when(c.checked):"Never"]]);
+    const fs=by("pdFaceitStats");fs.replaceChildren();
+    if(!f){fs.append(el("p",c?.faceit?.status==="none"?"No CS2 FACEIT profile.":"Not checked yet.","muted"));}
+    else{
+      const head=el("div",undefined,"cmp head");head.append(lvl(f.level),el("b",(f.nickname||"")+(f.elo?" · "+f.elo+" ELO":"")));fs.append(head);
+      const a=p.average||{},s=f.stats||{},r=data.risk;
+      fs.append(compare("Matches",s.matches,undefined,x=>String(x),0),compare("K/D",s.kd,a.kd,x=>x.toFixed(2),r.kdMargin),compare("Win rate",s.winRate,a.winRate,x=>x+"%",r.winRateMargin),compare("Headshots",s.hs,a.hs,x=>x+"%",r.hsMargin),compare("ADR",s.adr,a.adr,x=>String(Math.round(x)),r.adrMargin));
+    }
+    kv("pdHistory",[["FACEIT matches",f?.stats?String(f.stats.matches):f?"—":"none"],["Leetify matches",l?.status==="ok"?String(l.matches??"—"):l?.status==="private"?"Private profile":l?.status==="none"?"none":"—"],
+      ["Leetify win rate",l?.winRate!=null?pct(l.winRate,1):"—"],["Premier",l?.premier?String(l.premier):"—"],["First match (Leetify)",l?.firstMatch?new Date(l.firstMatch).toLocaleDateString("en-GB"):"—"]]);
+    show("pdBanBtn",!p.ban);show("pdReason",!p.ban);show("pdUnbanBtn",Boolean(p.ban));
+    set("pdReview",c?.reviewed?"Turn auto-ban back on":"Mark reviewed (auto-ban off)");
+    by("pdReview").dataset.on=c?.reviewed?"0":"1";
+    by("pdMatches").replaceChildren(...(p.history.length?p.history.map(m=>{const tr=el("tr");tr.append(el("td",when(m.at),"muted"),el("td",MODE(m.kind,m.format)+(m.times?" · "+m.times+"×":"")),el("td",m.won?"Won":"Lost",m.won?"pos":""),el("td",signed(m.delta),"num "+(m.delta>0?"pos":"neg")));return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted">No matches yet</td>'})]));
+    by("pdLedger").replaceChildren(...p.ledger.map(x=>{const tr=el("tr");tr.append(el("td",when(x.at),"muted"),el("td",x.kind.replace(/_/g," ")),el("td",signed(x.amount),"num "+(x.amount>0?"pos":"neg")));return tr;}));
+    by("pdLog").replaceChildren(...(p.log.length?p.log.map(x=>{const tr=el("tr");tr.append(el("td",when(x.at),"muted"),el("td",x.actor==="auto"?"Automatic":"Operator"),el("td",x.action),el("td",x.detail||""));return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted">Nothing yet</td>'})]));
+  }
+  async function playerAct(path,payload,msg){
+    try{await post(path,{user:current,...payload});set("pdMsg",msg);await openPlayer(current);refresh();if(tab==="players"||tab==="watch")loadPlayers();}catch(e){set("pdMsg",e.message);}
+  }
+  by("pdBanBtn").onclick=()=>{const reason=by("pdReason").value.trim();if(!reason){set("pdMsg","Write a reason first: the player sees it.");return;}if(confirm("Ban this player from matches?"))playerAct("/api/admin/ban",{reason},"Banned.");};
+  by("pdUnbanBtn").onclick=()=>playerAct("/api/admin/unban",{},"Ban lifted. The automatic ban is now off for this player.");
+  by("pdRecheck").onclick=()=>{set("pdMsg","Checking…");playerAct("/api/admin/recheck",{},"Checked again.");};
+  by("pdReview").onclick=()=>playerAct("/api/admin/review",{on:by("pdReview").dataset.on==="1"},"Saved.");
+
+  /* ---------- wheel editor ---------- */
+  function wheelMath(segs){
+    const total=segs.reduce((n,s)=>n+s.weight,0),ev=segs.reduce((n,s)=>n+s.times*s.weight,0)/10000;
+    return {total,ev,rtp:ev/4,edge:1-ev/4,top:Math.max(0,...segs.map(s=>s.times))};
+  }
+  function renderWheelEditor(){
+    if(!wheelDraft)wheelDraft=data.wheel.segments.map(s=>({times:s.times,weight:s.weight}));
+    by("wheelRows").replaceChildren(...wheelDraft.map((s,i)=>{
+      const tr=el("tr");
+      const t=Object.assign(document.createElement("input"),{type:"number",min:1,max:1000,step:1,value:s.times});t.setAttribute("aria-label","Multiplier");
+      const c=Object.assign(document.createElement("input"),{type:"number",min:0.01,max:100,step:0.01,value:s.weight/100});c.setAttribute("aria-label","Chance");
+      t.oninput=()=>{s.times=Math.round(Number(t.value));mathOnly();};c.oninput=()=>{s.weight=Math.round(Number(c.value)*100);mathOnly();};
+      const td1=el("td"),td2=el("td");td1.append(t,el("span","×","unit"));td2.append(c,el("span","%","unit"));
+      const x=el("button","Remove","btn sm ghost");x.type="button";x.disabled=wheelDraft.length<2;x.onclick=()=>{wheelDraft.splice(i,1);renderWheelEditor();};
+      tr.append(td1,td2,el("td","","pays"),el("td").appendChild(x).parentNode);
+      return tr;
+    }));
+    mathOnly();
+  }
+  function mathOnly(){
+    const m=wheelMath(wheelDraft);
+    [...by("wheelRows").children].forEach((tr,i)=>{const s=wheelDraft[i];tr.querySelector(".pays").textContent=Number.isFinite(s.times*s.weight)?(s.times*s.weight/10000).toFixed(3)+" entries":"—";});
+    const ok=m.total===10000;
+    kv("wheelMath",[["Chances add up to",pct(m.total/100,2),ok?"":"neg"],["Average prize",m.ev.toFixed(3)+" entries"],["Paid back to players",pct(m.rtp*100,2)],["House keeps",pct(m.edge*100,2),m.edge>0?"pos":"neg"],["Top prize",m.top+"× the entry"],["House result per spin, 10 per entry",signed(m.edge*40)]]);
+    by("wheelSave").disabled=!ok||m.edge<=0;
+    set("wheelMsg",!ok?"Chances must add up to exactly 100%.":m.edge<=0?"This wheel pays out more than it takes in.":"");
+  }
+  by("wheelAdd").onclick=()=>{wheelDraft.push({times:Math.max(...wheelDraft.map(s=>s.times))+1,weight:0});renderWheelEditor();};
+  by("wheelReset").onclick=()=>{wheelDraft=[{times:3,weight:8000},{times:4,weight:1400},{times:6,weight:400},{times:10,weight:150},{times:50,weight:50}];renderWheelEditor();};
+  by("wheelSave").onclick=async()=>{try{await post("/api/admin/wheel",{segments:wheelDraft});set("wheelMsg","Saved. New matches use this wheel.");wheelDraft=null;await refresh();}catch(e){set("wheelMsg",e.message);}};
+
+  /* ---------- smurf rules ---------- */
+  const RULES=[
+    ["minMatches","FACEIT matches before stats count","Fewer than this and the stats are not judged at all."],
+    ["kdMargin","K/D above the level average","On its own enough for a warning.","0.05"],
+    ["winRateMargin","Win rate points above average","Needs a second signal for a warning."],
+    ["hsMargin","Headshot points above average","Needs a second signal."],
+    ["adrMargin","ADR above average","Needs a second signal."],
+    ["lowMatches","New account: fewer matches than this","On FACEIT and on Leetify both."],
+    ["banMatches","Matches here before the ban check",""],
+    ["banWinRate","Ban a flagged player winning at least (%)",""],
+    ["sampleSize","Players per level before measured averages are used",""],
+  ];
+  function renderRules(){
+    if(!rulesDraft)rulesDraft={...data.risk};
+    const form=by("rulesForm");
+    form.replaceChildren(...RULES.map(([k,label,help,step])=>{
+      const l=el("label");const i=Object.assign(document.createElement("input"),{type:"number",step:step||"1",value:rulesDraft[k]});
+      i.oninput=()=>{rulesDraft[k]=Number(i.value);};
+      l.append(el("span",label),i);if(help)l.append(el("small",help,"muted"));return l;
+    }),(()=>{const l=el("label",undefined,"check");const i=Object.assign(document.createElement("input"),{type:"checkbox",checked:rulesDraft.autoBan});i.onchange=()=>{rulesDraft.autoBan=i.checked;};l.append(i,el("span","Ban automatically (otherwise flagged winners only show on the watchlist)"));return l;})());
+    const src=data.sources;
+    set("sources","FACEIT: "+({live:"connected",fixture:"test data (local preview)",off:"off: set FACEIT_API_KEY"})[src.faceit]+" · Leetify: "+({live:"connected",fixture:"test data (local preview)",off:"off: set LEETIFY_API_KEY (free key at leetify.com/app/developer)"})[src.leetify]+". csstats.gg has no API and blocks servers, so Leetify stands in for it.");
+  }
+  by("rulesSave").onclick=async()=>{try{await post("/api/admin/risk",{config:rulesDraft});set("rulesMsg","Saved.");rulesDraft=null;await refresh();}catch(e){set("rulesMsg",e.message);}};
+
+  /* ---------- log ---------- */
+  async function loadLog(){
+    try{const {log}=await get("/api/admin/log");
+      by("logRows").replaceChildren(...(log.length?log.map(x=>{const tr=el("tr");const who=el("td");if(x.target){const a=el("button",x.target,"linkish");a.type="button";a.onclick=()=>openPlayer(x.target);who.append(a);}
+        tr.append(el("td",when(x.at),"muted"),el("td",x.actor==="auto"?"Automatic":"Operator"),el("td",x.action),who,el("td",x.detail||""));return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted" colspan="5">Nothing yet</td>'})]));
+    }catch(e){failNote(e);}
+  }
+
+  /* ---------- shell ---------- */
+  async function act(path,payload,msg){try{await post(path,payload);await refresh();}catch(e){failNote(e);}}
+  function route(){
+    tab=(location.hash.slice(1)||"overview");if(!by("tab-"+(tab==="watch"?"players":tab)))tab="overview";
+    for(const s of document.querySelectorAll(".bo-tab"))s.hidden=s.id!=="tab-"+(tab==="watch"?"players":tab);
+    for(const a of document.querySelectorAll("[data-tab]"))a.setAttribute("aria-current",String(a.dataset.tab===tab));
+    if(tab==="players"||tab==="watch"){if(tab==="watch"&&plFilter==="all")plFilter="flagged";loadPlayers();}
+    if(tab==="log")loadLog();
+    render();
+  }
+  function render(){
+    if(!data)return;
+    const live=data.lobby.tables.filter(t=>["open","waiting","playing"].includes(t.phase)).length;
+    show("navLive",live>0);set("navLive",live);
+    const watch=data.flags.flagged;show("navWatch",watch>0);set("navWatch",watch);
+    show("navWallet",data.crypto);
+    if(tab==="overview")renderOverview();
+    else if(tab==="live")renderLive();
+    else if(tab==="wheel")renderWheelEditor();
+    else if(tab==="rules")renderRules();
+  }
+  async function refresh(){
+    try{data=await get("/api/admin/overview");show("denied",false);render();}catch(e){failNote(e);}
+  }
+  window.addEventListener("hashchange",route);
+  // Overview and Live refresh on their own; editors do not, so typing is never overwritten.
+  setInterval(()=>{if(!document.hidden&&(tab==="overview"||tab==="live"))refresh();},5000);
+  refresh().then(route);
+})();

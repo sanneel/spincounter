@@ -1,7 +1,9 @@
 // Shared by the offline tools (keygen, signer, sweeper). Never imported by server.mjs.
 import {readFileSync} from 'node:fs';
 import {createPublicClient,http} from 'viem';
-import {PRESETS} from './config.mjs';
+import {PRESETS,envName} from './config.mjs';
+import {esplora} from './utxo.mjs';
+import {tronApi} from './tron.mjs';
 
 // The key file keygen.mjs writes. It lives outside the repository.
 export function readKeyFile(path){
@@ -16,8 +18,11 @@ export function chainFor(key,env=process.env){
  const p=PRESETS[key];
  if(!p||key==='help')throw new Error('unknown network '+key);
  if(!p.testnet&&env.CRYPTO_MAINNET!=='yes')throw new Error(`${key} is a real network; set CRYPTO_MAINNET=yes on purpose`);
- const rpc=env['RPC_URL_'+key.replace(/[A-Z]/g,c=>'_'+c).toUpperCase()]||p.rpc;
- return {...p,key,rpc,client:createPublicClient({transport:http(rpc,{timeout:20000,retryCount:2})})};
+ const rpc=env['RPC_URL_'+envName(key)]||p.rpc,family=p.family||'evm';
+ const base={...p,key,family,rpc};
+ if(family==='utxo')return {...base,api:esplora(rpc)};
+ if(family==='tron')return {...base,api:tronApi(rpc,{apiKey:env.TRONGRID_API_KEY})};
+ return {...base,client:createPublicClient({transport:http(rpc,{timeout:20000,retryCount:2})})};
 }
 
 export function server(env=process.env){

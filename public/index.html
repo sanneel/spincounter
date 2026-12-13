@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/promo.css">
 <link rel="stylesheet" href="/lobby.css">
+<script defer src="/clips.js"></script>
 <script defer src="/promo.js"></script>
 <script defer src="/app.js"></script>
 </head>
@@ -44,6 +45,7 @@
   <a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a>
   <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="search" type="search" aria-label="Search matches" placeholder="Search matches" autocomplete="off"></label>
   <div id="topWallet">
+   <a class="lvl-top" id="lvTop" href="#/profile" hidden><small>FACEIT</small><b id="lvTopN"></b></a>
    <div class="balance" id="balanceBox" hidden><span>Balance</span><b id="balance">—</b></div>
    <a class="deposit" id="deposit" href="/wallet" data-icon="plus" hidden>Deposit</a>
    <div class="me" id="account" hidden>
@@ -53,6 +55,7 @@
      <a href="#/profile" data-route="profile">Profile</a>
      <a href="#/matches" data-route="matches">My matches</a>
      <a href="/wallet" id="walletLink" hidden>Wallet</a>
+     <a href="/admin" id="adminLink" hidden>Back office</a>
      <button type="button" id="logout">Sign out</button>
     </div>
    </div>
@@ -62,6 +65,7 @@
 
  <main id="main">
   <p id="error" class="error" role="alert" hidden></p>
+  <div id="flagNote" class="flag-note" role="status" hidden><strong id="flagTitle"></strong><p id="flagText"></p></div>
 
   <div id="home">
    <div id="banner"></div>
@@ -77,7 +81,7 @@
      <div class="field" id="modeField">Game mode</div>
      <button type="button" data-mode="0"><span class="squad" aria-hidden="true"><img src="/assets/agents/darryl_royale.png" alt=""></span><strong>SpinCounter</strong><span>4 players · Bracket</span></button>
      <button type="button" data-mode="1"><span class="squad" aria-hidden="true"><img src="/assets/agents/ava.png" alt=""></span><strong>1v1</strong><span>2 players · Duel</span></button>
-     <button type="button" data-mode="2"><span class="squad" aria-hidden="true"><img src="/assets/agents/ksk.png" alt=""><img src="/assets/agents/chemhaz.png" alt=""><img src="/assets/agents/blueberries.png" alt=""><img src="/assets/agents/gendarm_b.png" alt=""><img src="/assets/agents/sas_g.png" alt=""></span><strong>5v5</strong><span>10 players · Teams</span></button>
+     <button type="button" data-mode="2"><span class="squad" aria-hidden="true"></span><strong>5v5</strong><span>10 players · Teams</span></button>
     </div>
     <div class="deck">
      <div class="layout v3">
@@ -114,7 +118,9 @@
     <div class="line"><div><h1 id="faqTitle">How to play</h1><p class="sub">Points, matches and the game server</p></div></div>
     <div class="card faq">
      <details><summary>How does a SpinCounter match work?</summary><p>Four players meet in two semifinals and a final on SpinCounter's own map. The winner of the final takes the prize.</p></details>
-     <details><summary>How is the SpinCounter prize decided?</summary><p>Every SpinCounter match has a colour, and the colour is the prize. It is set when the match opens and never changes, so you see it before you sit down. Nothing is drawn at random. The winner of the final takes it.</p><ul class="legend" id="colorLegend" aria-label="What each colour pays"></ul></details>
+     <details><summary>How is the SpinCounter prize decided?</summary><p>By the wheel. It spins once all four players are ready, and the winner of the final takes what it lands on, a multiple of the entry. These are the real chances:</p><ul class="legend" id="wheelLegend" aria-label="What the wheel pays"></ul><p>Every spin can be checked. When a match opens we show a hash of a secret seed; after the spin the seed is shown. The result is HMAC-SHA256(seed, match id), so it was fixed before anyone sat down.</p></details>
+     <details><summary>What do the FACEIT level limits do?</summary><p>Whoever opens a match can let in only some FACEIT levels, for example up to level 6. Players outside the range cannot join. Your level comes from FACEIT and is shown next to your balance.</p></details>
+     <details><summary>What counts as smurfing?</summary><p>Playing on an account below your real level. We compare FACEIT stats with the average for each level and look at how many matches an account has on FACEIT and Leetify. Flagged accounts see a warning; a flagged account that keeps winning here is banned.</p></details>
      <details><summary>Which map do we play?</summary><p>SpinCounter and 1v1 always play on their own map with their own rules. In 5v5 the player who opens the match chooses the map.</p></details>
      <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
      <details><summary>What are test points?</summary><p>Test points have no cash value and no payments are processed. Every player starts with 1,000 test points.</p></details>
@@ -134,11 +140,13 @@
      <div><dt>Maximum loss</dt><dd id="rvLoss">—</dd></div>
      <div><dt id="rvPrizeLabel">Prize</dt><dd id="rvPrize">—</dd></div>
      <div id="rvMapRow"><dt>Map</dt><dd id="rvMap">—</dd></div>
+     <div id="rvLevelsRow" hidden><dt>Levels</dt><dd id="rvLevels">—</dd></div>
      <div><dt>Players</dt><dd id="rvSeats">—</dd></div>
     </dl>
-    <div class="field" id="levelField" hidden><div class="field-label">FACEIT level allowed</div><div class="choice seg" id="levelPick"></div></div>
+    <div class="field" id="levelField" hidden><div class="field-label">FACEIT levels allowed</div><div class="choice seg" id="levelPick"></div>
+     <div class="lv-range-pick"><label>Lowest<select id="lvMin"></select></label><label>Highest<select id="lvMax"></select></label></div>
+     <p class="lv-note" id="levelNote"></p></div>
     <div class="field" id="regionField" hidden><div class="field-label">Server region</div><div class="choice seg" id="regionPick"></div></div>
-    <div class="field" id="colorField" hidden><div class="field-label">Match colour (operator)</div><div class="choice seg" id="colorPick"></div></div>
     <p id="rvError" class="error" role="alert" hidden></p>
     <button id="rvGo" type="button" class="rv-go">Play</button>
     <a id="rvLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam to play</a>
@@ -185,6 +193,11 @@
     <div class="tile"><small>Wins</small><b id="pfWins">—</b></div>
     <div class="tile"><small>Net result</small><b id="pfNet">—</b></div>
    </div>
+   <div class="card panel faceit-card" id="pfFaceit" hidden>
+    <div class="panel-head"><h2 class="x">FACEIT</h2><a id="pfFaceitLink" class="link" target="_blank" rel="noopener noreferrer" hidden>FACEIT profile</a></div>
+    <div class="fc-row"><span class="lvl-big" id="pfFaceitLevel">–</span><p class="muted" id="pfFaceitSub"></p></div>
+    <div class="fc-stats" id="pfFaceitStats"></div>
+   </div>
    <div class="card panel">
     <div class="panel-head"><h2 class="x">Recent matches</h2><a href="#/matches" class="link">See all</a></div>
     <ul class="history" id="pfHistory"></ul>
@@ -214,16 +227,28 @@
    <div class="room-grid">
     <div class="room-main">
      <p class="tv-status" id="tvStatus" role="status"></p>
- 
+     <p class="tv-notice" id="tvNotice" role="status" hidden></p>
+
      <div class="card panel" id="waitPanel" hidden>
       <h2 id="waitTitle" class="x">Waiting for players</h2>
       <p class="muted" id="readyCount"></p>
+      <p class="ready-timer" id="readyTimer" hidden></p>
       <div class="actions">
        <button id="ready" class="btn primary big" hidden>Ready</button>
        <button id="leave" class="btn" hidden>Leave match</button>
       </div>
      </div>
  
+     <div class="card panel wheel-panel" id="wheelPanel" hidden>
+      <div class="wheel"><svg id="wheelSvg" viewBox="-100 -100 200 200" aria-hidden="true"></svg><i class="pointer" aria-hidden="true"></i></div>
+      <div class="wheel-info">
+       <h2 id="wheelTitle" class="x">Up to 50×</h2>
+       <p class="muted" id="wheelNote"></p>
+       <ul class="odds" id="wheelOdds" aria-label="Wheel chances"></ul>
+       <details class="fair"><summary>Check this spin</summary><p>Hash before the spin: <code id="wheelHash"></code></p><p id="wheelSeedRow" hidden>Seed: <code id="wheelSeed"></code></p><p class="muted small">Result = HMAC-SHA256(seed, match id), first 6 bytes mod 10,000, mapped onto the chances in order.</p></details>
+      </div>
+     </div>
+
      <div id="matchBox" hidden>
       <div class="card panel server" id="connection" hidden>
        <div class="panel-head"><h2 class="x">Game server</h2><span class="badge ok">Ready to join</span></div>
@@ -277,8 +302,6 @@
     </aside>
    </div>
   </section>
- </main>
- 
  </main>
  <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span>Test points have no cash value. No payments are processed.</span><span>Game art © Valve Corporation.</span></div></footer>
 </div>

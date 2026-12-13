@@ -1,5 +1,5 @@
-// Many tables at once. Each table has a kind (spin = its colour sets the prize,
-// classic = winners split the pot), a format (1v1, 2v2, 5v5, 1v1 AWP) and a
+// Many tables at once. Each table has a kind (spin = the wheel sets the prize
+// when every seat is ready, classic = winners split the pot), a format (1v1, 2v2, 5v5, 1v1 AWP) and a
 // stake in test points. Stakes are held when a player sits down and returned
 // on leave, cancel or a failed start.
 //
@@ -10,7 +10,7 @@
 // slot is free, so with one server the semifinals play one after the other and
 // with two servers they play at the same time.
 import {randomBytes,randomInt} from 'node:crypto';
-import {PRIZE_COLORS,isPrizeColor} from './prize-colors.mjs';
+import {DEFAULT_WHEEL,newSeed,seedHash,spin as spinWheel,wheelMath} from './wheel.mjs';
 
 const random=()=>randomBytes(18).toString('base64url');
 export const FORMATS=Object.freeze({
@@ -23,7 +23,7 @@ export const KINDS=Object.freeze({
  spin:{label:'Spin Counter',formats:['1v1','2v2','1v1awp'],bracket:['1v1','1v1awp']},
  classic:{label:'Table',formats:['1v1','2v2','5v5','1v1awp'],bracket:[]},
 });
-// A Spin Counter table's prize is fixed by its colour (prize-colors.mjs), set when the table opens.
+// A Spin Counter table's prize is decided by the wheel (wheel.mjs) the moment every seat is ready.
 export const STAKE_MIN=1, STAKE_MAX=1000, START_BALANCE=1000;
 const OFFICIAL_MAP=/^(?:de|cs|aim|awp|fy|ar|dz|gd)_[a-z0-9_]{1,24}$/, WORKSHOP_ID=/^\d{6,20}$/;
 // Map list from maps.json: [{name, map, formats}]. map is an official map name or a workshop ID.
@@ -74,7 +74,7 @@ export function memoryLedger(balances){
 }
 
 // bots: 'any' = any table (simulation), 'bracket' = Spin brackets run by the SpinBracket plugin, null = off.
-export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,bots=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000,onResult=()=>{},prizeColor=()=>'green'}){
+export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,bots=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000,onResult=()=>{},wheel=()=>DEFAULT_WHEEL,canPlay=()=>null,tag=()=>null,readySeconds=90,openExpireMin=45}){
  const tables=new Map(), byUser=new Map();
  // The open-table list is the same for every viewer, so it is built once and
  // reused until a table changes (or for a second, so names and levels catch up).
@@ -129,6 +129,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  }
  function sit(t,uid,team){
   if(byUser.has(uid))throw fail(409,'You are already at another table');
+  const blocked=canPlay(uid);if(blocked)throw fail(403,blocked);
   checkLevel(t.levels,uid);
   if(ledger.balance(uid)<t.stake)throw fail(409,'Not enough test balance');
   const free=[0,1].filter(i=>t.teams[i].length<t.size);
@@ -137,7 +138,10 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   // money first: if it cannot be recorded, nobody is seated
   ledger.hold(uid,t.id,t.stake);
   t.teams[side].push({id:uid,ready:false});byUser.set(uid,t.id);
+  touch(t);
  }
+ // Last change of seats; a full table starts its ready check.
+ function touch(t){t.touchedAt=now();t.fullAt=isFull(t)?(t.fullAt||now()):0;}
  function chooseMap(format,name,custom){
   if(custom!==undefined&&custom!==null&&String(custom).trim()){
    if(!allowCustomMap)throw fail(400,'Custom workshop maps are disabled on this server');
@@ -148,14 +152,9 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(name){const m=options.find(x=>x.name===name);if(!m)throw fail(400,'This map is not available for this format');return {name:m.name,map:m.map};}
   return options[0]?{name:options[0].name,map:options[0].map}:null;
  }
- function create(uid,{kind,format,stake,map,customMap,minLevel,maxLevel,region,color}){
+ function create(uid,{kind,format,stake,map,customMap,minLevel,maxLevel,region}){
   stake=Number(stake);check(kind,format,stake);
-  // The operator may choose the colour; everyone else gets the scheduled one.
-  if(color!==undefined&&color!==null&&color!==''){
-   if(kind!=='spin')throw fail(400,'Only SpinCounter tables have a colour');
-   if(uid!==admin())throw fail(403,'Only the operator chooses a table colour');
-   if(!isPrizeColor(color))throw fail(400,'Unknown table colour');
-  }else color=kind==='spin'?prizeColor(now()):null;
+  const blocked=canPlay(uid);if(blocked)throw fail(403,blocked);
   const levels=levelRange(minLevel,maxLevel);
   if(region&&!regions.includes(region))throw fail(400,'There is no server in that region');
   // One region in the pool: every table is there, nothing to choose.
@@ -168,7 +167,10 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(openCount>=maxOpen)throw fail(429,'Too many open tables');
   const size=groupSize(kind,format);
   const t={id:random(),no:++tableSeq,kind,format,size,bracket:isBracket(kind,format),stake,map:chosen,levels,region:where,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
-   color,prize:null,
+   prize:null,
+   // the wheel as it was when the match opened, and the committed seed
+   ...(kind==='spin'?(()=>{const seed=newSeed();return {wheel:wheel(),seed,seedHash:seedHash(seed),spin:null};})():{}),
+   touchedAt:now(),fullAt:0,notice:null,
    matches:[],error:null,result:null,finishedAt:0};
   if(!slots.some(s=>fits(s,t)))throw fail(409,'No server '+(t.region?'in this region ':'')+'is big enough for '+FORMATS[format].label);
   sit(t,uid,0);tables.set(t.id,t);changed();warmUp(t);return t;
@@ -198,10 +200,24 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(t.phase!=='open')throw fail(409,'The match has already started');
   t.teams=t.teams.map(x=>x.filter(s=>s.id!==uid));byUser.delete(uid);ledger.release(uid,t.id);
   for(const s of seats(t))if(!s.bot)s.ready=false;
+  touch(t);
   // bots alone do not keep a table
   if(!seats(t).some(s=>!s.bot))tables.delete(t.id);
   changed();
  }
+ // Take players out of an open table (ready check, ban, operator); their entries come back.
+ function unseat(t,ids,notice){
+  if(t.phase!=='open')return;
+  const out=new Set(ids);if(!out.size)return;
+  t.teams=t.teams.map(x=>x.filter(s=>!out.has(s.id)));
+  for(const id of out){if(byUser.get(id)===t.id)byUser.delete(id);if(!isBotId(id))ledger.release(id,t.id);}
+  for(const s of seats(t))if(!s.bot)s.ready=false;
+  t.notice=notice||null;touch(t);
+  if(!seats(t).some(s=>!s.bot)){for(const s of seats(t))byUser.delete(s.id);tables.delete(t.id);}
+  changed();
+ }
+ // Close an open table and give everyone their entry back.
+ function close(t,notice){unseat(t,seats(t).map(s=>s.id),notice);}
  function hostTable(uid){
   const t=tables.get(byUser.get(uid));
   if(!t||t.phase!=='open')throw fail(409,'Join a table first');
@@ -216,12 +232,12 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const used=new Set(seats(t).map(s=>s.id));
   let n=1;while(used.has('9'+'0'.repeat(14)+String(n).padStart(2,'0')))n++;
   t.teams[free.sort((a,b)=>t.teams[a].length-t.teams[b].length)[0]].push({id:'9'+'0'.repeat(14)+String(n).padStart(2,'0'),ready:true,bot:true});
-  changed();startIfReady(t);
+  touch(t);changed();startIfReady(t);
  }
  function removeBot(uid,botId){
   const t=hostTable(uid);
   if(!isBotId(botId)||!seats(t).some(s=>s.id===botId))throw fail(404,'No such bot at this table');
-  t.teams=t.teams.map(x=>x.filter(s=>s.id!==botId));changed();
+  t.teams=t.teams.map(x=>x.filter(s=>s.id!==botId));touch(t);changed();
  }
  function addMatch(t,label,teams){
   const m={id:random(),token:random(),label,teams,state:'queued',queuedAt:++queueSeq,slot:null,providerId:null,address:null,
@@ -231,12 +247,13 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  function ready(uid){
   const t=tables.get(byUser.get(uid));
   if(!t||t.phase!=='open')throw fail(409,'Join a table first');
-  seats(t).find(s=>s.id===uid).ready=true;changed();startIfReady(t);
+  seats(t).find(s=>s.id===uid).ready=true;t.notice=null;changed();startIfReady(t);
  }
  function startIfReady(t){
   if(isFull(t)&&seats(t).every(s=>s.ready)){
    t.phase='waiting';
-   t.prize=t.color?t.stake*PRIZE_COLORS[t.color].times:pot(t);
+   if(t.kind==='spin'){t.spin={...spinWheel(t.wheel,t.seed,t.id),at:now()};t.prize=t.stake*t.spin.times;}
+   else t.prize=pot(t);
    const ids=t.teams.map(x=>x.map(s=>s.id));
    if(t.bracket){
     addMatch(t,'Semifinal A',[[ids[0][0]],[ids[0][1]]]);
@@ -338,7 +355,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const winners=m.teams[team],each=Math.floor(t.prize/winners.length);
   ledger.settle(t.id,humans(winners).map(id=>[id,each]));
   t.phase='complete';t.finishedAt=now();t.result={winners,each,score:m.score};
-  try{onResult({tableId:t.id,kind:t.kind,format:t.format,color:t.color,stake:t.stake,prize:t.prize,each,winners:humans(winners),players:humans(seats(t).map(s=>s.id)),score:m.score,finishedAt:t.finishedAt});}
+  try{onResult({tableId:t.id,kind:t.kind,format:t.format,times:t.spin?.times??null,pot:pot(t),stake:t.stake,prize:t.prize,each,winners:humans(winners),players:humans(seats(t).map(s=>s.id)),score:m.score,finishedAt:t.finishedAt});}
   catch(e){log.error('[result] could not save:',String(e?.message||e).slice(0,200));}
   return true;
  }
@@ -394,6 +411,12 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   for(const t of tables.values()){
    if(t.matches.some(m=>live(m)&&at-m.launchedAt>timeoutMin*60e3))abort(t,'The match exceeded the time limit. Entries were refunded.');
    if(t.run&&(t.run.state==='starting'||t.run.state==='live')&&at-t.run.launchedAt>timeoutMin*3*60e3)abort(t,'The tournament exceeded the time limit. Entries were refunded.');
+   if(t.phase==='open'&&t.fullAt&&at-t.fullAt>readySeconds*1000){
+    const late=seats(t).filter(s=>!s.ready).map(s=>s.id);
+    unseat(t,late,(late.length===1?'1 player was':late.length+' players were')+' removed for not pressing Ready in time.');
+    continue;
+   }
+   if(t.phase==='open'&&!t.fullAt&&at-t.touchedAt>openExpireMin*60e3){close(t,null);continue;}
    if(['complete','error'].includes(t.phase)&&at-t.finishedAt>30*60e3){for(const s of seats(t))if(byUser.get(s.id)===t.id)byUser.delete(s.id);tables.delete(t.id);}
   }
   // Simulation: a match with only bots in it is decided by itself after a few seconds.
@@ -416,12 +439,13 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(!m||!finishMatch(t,m,team,team===0?'3 : 1':'1 : 3'))throw fail(409,'That result cannot be counted');
  }
 
+ const tagOf=id=>{try{return tag(id)||null;}catch{return null;}};
  const levelOf=id=>{if(isBotId(id))return null;const f=faceit?.peek(id);return f?.status==='ok'?f.level:null;};
- const seatView=(s,viewer)=>({...(s.bot?{bot:s.id}:{}),level:levelOf(s.id),label:name(s.id)||'Player',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
+ const seatView=(s,viewer)=>({...(s.bot?{bot:s.id}:{}),level:levelOf(s.id),tag:isBotId(s.id)?null:tagOf(s.id),label:name(s.id)||'Player',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
  function summary(t,viewer){
   const taken=seats(t).length;
   return {id:t.id,no:t.no,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),map:t.map?.name||null,levels:t.levels,region:t.region,
-   color:t.color,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
+   top:t.wheel?wheelMath(t.wheel).top:null,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
    teams:viewer?t.teams.map(x=>x.map(s=>seatView(s,viewer))):null};
  }
  function matchView(t,m,viewer,queue){
@@ -444,7 +468,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    waiting+=seats(x).length;
    const key=x.kind+'|'+x.format,count=perFormat.get(key)||0;
    if(count<LIST_PER_FORMAT){shown.add(x);perFormat.set(key,count+1);}
-   if(!x.levels&&!isFull(x)&&QUICK_STAKES.has(x.stake))quick[key+'|'+x.stake]??={taken:seats(x).length,total:x.size*2,color:x.color,map:x.map?.name||null};
+   if(!x.levels&&!isFull(x)&&QUICK_STAKES.has(x.stake))quick[key+'|'+x.stake]??={taken:seats(x).length,total:x.size*2,map:x.map?.name||null};
   }
   return listCache={at:started,cost:performance.now()-started,shown:open.filter(x=>shown.has(x)),anon:null,member:null,stats:{tables:open.length,waiting,quick}};
  }
@@ -461,7 +485,9 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(mine){
    const matches=mine.matches.map(m=>matchView(mine,m,viewer,queue));
    const current=matches.find(m=>m.mine&&m.state!=='done')||null;
-   table={...summary(mine,viewer),creator:mine.creator===viewer,prize:mine.prize,error:mine.error,
+   table={...summary(mine,viewer),creator:mine.creator===viewer,prize:mine.prize,error:mine.error,notice:mine.notice,
+    readyLeft:mine.phase==='open'&&mine.fullAt?Math.max(0,Math.ceil((mine.fullAt+readySeconds*1000-now())/1000)):null,
+    wheel:wheelView(mine),
     canCancel:ACTIVE.includes(mine.phase)&&(mine.creator===viewer||admin()===viewer),
     canAddBot:mine.phase==='open'&&admin()===viewer&&botsAllowed(mine)&&!isFull(mine),
     canRemoveBot:mine.phase==='open'&&admin()===viewer,
@@ -483,7 +509,38 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    servers:{total:slots.length,busy:slots.filter(s=>s.busy).length,warm:slots.filter(s=>s.warm&&!s.busy).length},
   };
  }
+ // The wheel a player sees: its segments, the committed hash, and after the spin the result and the seed.
+ function wheelView(t){
+  if(!t.wheel)return null;
+  return {segments:t.wheel.segments.map(x=>({times:x.times,chance:x.weight/100})),seedHash:t.seedHash,
+   result:t.spin?{index:t.spin.index,times:t.spin.times,at:t.spin.at,seed:t.seed}:null};
+ }
+ // Operator view: every table, its players and where its matches are.
+ function adminView(){
+  const queue=[];
+  for(const t of tables.values())if(ACTIVE.includes(t.phase)){if(t.run?.state==='queued')queue.push(t.run);for(const m of t.matches)if(m.state==='queued')queue.push(m);}
+  queue.sort((a,b)=>a.queuedAt-b.queuedAt);
+  return {tables:[...tables.values()].sort((a,b)=>b.createdAt-a.createdAt).map(t=>({id:t.id,no:t.no,kind:t.kind,format:t.format,label:(t.kind==='spin'?'SpinCounter ':'')+FORMATS[t.format].label,stake:t.stake,pot:pot(t),prize:t.prize,
+    times:t.spin?.times??null,phase:t.phase,map:t.map?.name||null,levels:t.levels,region:t.region,createdAt:t.createdAt,finishedAt:t.finishedAt,error:t.error,
+    readyLeft:t.phase==='open'&&t.fullAt?Math.max(0,Math.ceil((t.fullAt+readySeconds*1000-now())/1000)):null,
+    players:seats(t).map(s=>({id:s.bot?null:s.id,label:name(s.id)||'Player',level:levelOf(s.id),ready:s.ready,bot:Boolean(s.bot)})),
+    matches:(t.run?[{label:'Server',state:t.run.state,slot:t.run.slot,queuePos:t.run.state==='queued'?queue.indexOf(t.run)+1:null,address:t.run.address}]:[])
+     .concat(t.matches.map(m=>({label:m.label,state:m.state,slot:m.slot,score:m.score,queuePos:m.state==='queued'?queue.indexOf(m)+1:null,address:m.address})))})),
+   queue:queue.length,
+   slots:slots.map(x=>({n:x.n,region:x.region,busy:Boolean(x.busy),warm:x.warm,blocked:x.blocked}))};
+ }
+ // Operator: stop any table. Open ones close; running ones are canceled. Entries come back either way.
+ function adminCancel(tableId){
+  const t=tables.get(tableId);if(!t)throw fail(404,'That table no longer exists');
+  if(t.phase==='open')close(t,'The operator closed this match.');
+  else if(ACTIVE.includes(t.phase))abort(t,'The operator canceled this match. Entries were refunded.');
+  else throw fail(409,'This match has already finished');
+ }
+ // A banned player leaves the open table they sit at.
+ function eject(uid,notice){const t=tables.get(byUser.get(uid));if(t?.phase==='open')unseat(t,[uid],notice);}
+ // Operator: free a blocked server slot after checking it by hand.
+ function unblock(n){const slot=slots.find(x=>x.n===Number(n));if(!slot)throw fail(404,'No such server');slot.blocked=false;schedule();}
  // One open table for a shared link: what the lobby list shows, for this viewer.
  function peek(tableId,viewer){const t=tables.get(tableId);return t&&t.phase==='open'?summary(t,viewer||null):null;}
- return {peek,addBot,removeBot,create,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
+ return {adminView,adminCancel,eject,unblock,peek,addBot,removeBot,create,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
 }
