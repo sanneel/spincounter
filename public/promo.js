@@ -1,129 +1,136 @@
 "use strict";
-// The deposit-bonus banner. Edit the offer and the shared copy below; a blank href opens the details dialog.
-// More banners can be added to the list; the arrows and dots appear once there are two.
-(() => {
-const offers=[
- {name:'Royale',style:'royale',art:'/assets/maps/dust2.jpg',color:'#ff771e',code:'',
-  cast:[['darryl_skullhead',82,205,-11],['safecracker',37,215,-13],['darryl_royale',60,251,-8]]}
-]
-const defaults={
- tag:'Welcome offer',lead:'Make your first deposit and receive a',
- emphasis:'20%',headline:'deposit bonus',action:'View offer',terms:'Terms apply',
- details:'The first-deposit bonus is 20% of the deposit amount. This is a design preview. Eligibility, limits and full terms have not been provided. Deposits are disabled.',href:''
-}
+// The promotions banner at the top of the lobby (Casino Chips handoff).
+// Keep just the offers you want to show; the first slide opens by default.
+// For a new picture use a wide 2:1 file, set half to "full" and give a local path.
+(()=>{
+ const offers=[
+  {name:'Ignition', art:'/assets/banners/Pack.png', half:'full',   color:'#ff681d'},
+  {name:'Tiger',    art:'/assets/banners/duo1.png', half:'top',    color:'#ff8a26'},
+  {name:'Frost',    art:'/assets/banners/duo1.png', half:'bottom', color:'#6caaff'},
+  {name:'Phantom',  art:'/assets/banners/duo2.png', half:'top',    color:'#c999ff'},
+  {name:'Champion', art:'/assets/banners/duo2.png', half:'bottom', color:'#ffbf48'},
+  {name:'Inferno',  art:'/assets/banners/duo3.png', half:'top',    color:'#ff5636'},
+  {name:'Arctic',   art:'/assets/banners/duo3.png', half:'bottom', color:'#ff9c4a'}
+ ];
+ const defaults={
+  tag:'Welcome offer',
+  lead:'Make your first deposit and receive a',
+  emphasis:'20%',
+  headline:'deposit bonus',
+  action:'View offer',
+  terms:'Terms apply',
+  details:'The first-deposit bonus is 20% of the deposit amount. Deposits are not open yet: the site runs on test points for now. Eligibility, limits and full terms will be published here before deposits open.',
+  href:''
+ };
+ const svg=(path,width)=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'" stroke="currentColor" stroke-width="'+(width||2.6)+'" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-
-function mountSlider(root, records, {start=0,auto=true,staticImage=false}={}){
- const slides=records.map(record=>({...defaults,...record}))
- if (!slides.length) return
- root.classList.add('sc-slider')
- root.setAttribute('role','region')
- root.setAttribute('aria-label','SpinCounter promotions')
- root.setAttribute('aria-roledescription','carousel')
- const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'" stroke="currentColor" stroke-width="2.6" fill="none"/></svg>'
- root.innerHTML='<div class="sc-stage"></div>'
- const stage=root.firstChild
- const panes=slides.map((item,i)=>{
-   const pane=document.createElement('div')
-   pane.className='sc-slide '+item.style
-   pane.setAttribute('role','group')
-   pane.setAttribute('aria-label',(i+1)+' of '+slides.length+' · '+item.name)
-   pane.style.setProperty('--art','url("'+new URL(item.art,document.baseURI).href+'")')
-   pane.style.setProperty('--tone',item.color)
-   
-   
-   pane.innerHTML='<div class="sc-image" aria-hidden="true"><div class="scene"></div><div class="stripe"></div><div class="code"></div><div class="cast"></div><div class="signal"></div></div><div class="sc-copy"><div class="sc-tag"></div><div class="sc-lead"></div><div class="sc-title"><strong></strong> </div><div class="sc-bottom"><button class="sc-cta"></button><button class="sc-terms"></button></div></div>'
-   const get=sel=>pane.querySelector(sel)
-   get('.code').textContent=item.code
-   for(const [name,x,scale,y,offset=0] of item.cast){
-     const img=document.createElement('img')
-     img.src='/assets/agents/'+name+'.png'
-     img.alt=''
-     img.draggable=false
-     img.style.cssText='--x:'+x+'%;--height:'+scale+'%;--y:'+y+'%;--adjust:'+offset+'%'
-     get('.cast').append(img)
-   }
-   get('.sc-tag').textContent=item.tag
-   get('.sc-lead').textContent=item.lead
-   get('strong').textContent=item.emphasis
-   get('.sc-title').append(item.headline)
-   get('.sc-cta').textContent=item.action+'  ↗'
-   get('.sc-terms').textContent=item.terms
-   get('.sc-terms').onclick=()=>showDetails(item)
-   get('.sc-cta').onclick=()=>item.href?location.assign(item.href):showDetails(item)
-   stage.append(pane)
-   return pane
- })
- let current=0, timer, hovered=false,manual=false
- const reduce=matchMedia('(prefers-reduced-motion: reduce)')
- let paused=!auto||reduce.matches||staticImage||panes.length===1
- const ui=document.createElement('div')
- ui.className='sc-ui'
- const control=(label,markup,fn,cls='')=>{
-   const btn=document.createElement('button')
-   btn.type='button';btn.setAttribute('aria-label',label);btn.className=cls
-   btn.innerHTML=markup;btn.onclick=fn;ui.append(btn);return btn
- }
- control('Previous banner',icon('M15 4l-8 8 8 8'),()=>show(current-1,true))
- const dots=slides.map((item,i)=>control('Show '+item.name,'',()=>show(i,true),'sc-dot'))
- control('Next banner',icon('M9 4l8 8-8 8'),()=>show(current+1,true))
- const toggle=control('Pause','',()=>{paused=!paused;manual=!paused;schedule()})
- if(!staticImage&&panes.length>1)root.append(ui)
- const dialog=document.createElement('dialog')
- dialog.innerHTML='<strong></strong><p></p><button>Close</button>'
- root.append(dialog)
- dialog.querySelector('button').onclick=()=>dialog.close()
- function showDetails(item){
-   dialog.querySelector('strong').textContent=item.emphasis+' '+item.headline
-   dialog.querySelector('p').textContent=item.details
-   dialog.showModal();schedule()
- }
- function schedule(){
-   clearTimeout(timer)
-   toggle.setAttribute('aria-label',paused?'Start slideshow':'Pause slideshow')
-   toggle.innerHTML=icon(paused?'M7 4L19 12L7 20Z':'M8 4V20M16 4V20')
-   stage.setAttribute('aria-live',paused?'polite':'off')
-   if(!paused&&!document.hidden&&!dialog.open&&(!hovered||manual))timer=setTimeout(()=>show(current+1),7000)
- }
- function show(i,fromUser=false){
-   if(fromUser){paused=true;manual=false}
-   current=(i+panes.length)%panes.length
+ function mountSlider(root,records,{start=0,auto=true}={}){
+  const slides=records.map(record=>({...defaults,...record}));
+  if(!slides.length)return null;
+  root.classList.add('sc-slider');
+  root.setAttribute('role','region');
+  root.setAttribute('aria-label','SpinCounter promotions');
+  root.setAttribute('aria-roledescription','carousel');
+  root.replaceChildren();
+  const stage=document.createElement('div');stage.className='sc-stage';root.append(stage);
+  const panes=slides.map((item,i)=>{
+   const pane=document.createElement('div');
+   pane.className='sc-slide';
+   pane.setAttribute('role','group');
+   pane.setAttribute('aria-roledescription','slide');
+   pane.setAttribute('aria-label',(i+1)+' of '+slides.length+' · '+item.name);
+   pane.style.setProperty('--tone',item.color);
+   pane.style.setProperty('--side',item.half==='bottom'?'100%':'0%');
+   pane.style.setProperty('--size',item.half==='full'?'100%':'200.5%');
+   pane.innerHTML='<div class="sc-image"></div><div class="sc-copy"><div class="sc-tag"></div><div class="sc-lead"></div><div class="sc-title"><strong></strong><span></span></div><div class="sc-bottom"><button type="button" class="sc-cta"></button><button type="button" class="sc-terms"></button></div></div>';
+   const get=sel=>pane.querySelector(sel);
+   get('.sc-tag').textContent=item.tag;
+   get('.sc-lead').textContent=item.lead;
+   get('strong').textContent=item.emphasis;
+   // "deposit bonus" sets on two lines on wide screens
+   item.headline.split(' ').forEach((word,j)=>{if(j)get('.sc-title span').append(' ',document.createElement('br'));get('.sc-title span').append(word);});
+   get('.sc-cta').append(item.action+' ');get('.sc-cta').insertAdjacentHTML('beforeend',svg('M9 6l6 6-6 6',2.2));
+   get('.sc-terms').textContent=item.terms;
+   get('.sc-terms').onclick=()=>showDetails(item);
+   get('.sc-cta').onclick=()=>item.href?location.assign(item.href):showDetails(item);
+   stage.append(pane);
+   return pane;
+  });
+  // the pictures are large: a slide's picture loads when it or its neighbour is shown
+  const loaded=new Set();
+  function loadArt(i){
+   i=(i+panes.length)%panes.length;if(loaded.has(i))return;loaded.add(i);
+   panes[i].style.setProperty('--art','url("'+new URL(slides[i].art,document.baseURI).href+'")');
+  }
+  let current=0,timer,hovered=false,manual=false;
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  let paused=!auto||reduce.matches||panes.length===1;
+  const ui=document.createElement('div');
+  ui.className='sc-ui';
+  const control=(label,markup,fn,cls='')=>{
+   const btn=document.createElement('button');
+   btn.type='button';btn.setAttribute('aria-label',label);btn.className=cls;
+   btn.innerHTML=markup;btn.onclick=fn;ui.append(btn);return btn;
+  };
+  control('Previous banner',svg('M15 4l-8 8 8 8'),()=>show(current-1,true));
+  const dots=slides.map((item,i)=>control('Show '+item.name,'',()=>show(i,true),'sc-dot'));
+  control('Next banner',svg('M9 4l8 8-8 8'),()=>show(current+1,true));
+  const toggle=control('Start slideshow','',()=>{paused=!paused;manual=!paused;schedule();});
+  if(panes.length>1)root.append(ui);
+  const dialog=document.createElement('dialog');
+  dialog.innerHTML='<strong></strong><p></p><button type="button">Close</button>';
+  root.append(dialog);
+  dialog.querySelector('button').onclick=()=>dialog.close();
+  dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+  function showDetails(item){
+   dialog.querySelector('strong').textContent=item.emphasis+' '+item.headline;
+   dialog.querySelector('p').textContent=item.details;
+   dialog.showModal();schedule();
+  }
+  function schedule(){
+   clearTimeout(timer);
+   toggle.setAttribute('aria-label',paused?'Start slideshow':'Pause slideshow');
+   toggle.innerHTML=paused?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L19 12L7 20Z" fill="currentColor"/></svg>':svg('M8 4V20M16 4V20');
+   stage.setAttribute('aria-live',paused?'polite':'off');
+   if(!paused&&!document.hidden&&!dialog.open&&(!hovered||manual))timer=setTimeout(()=>show(current+1),7000);
+  }
+  function show(i,fromUser=false){
+   if(fromUser){paused=true;manual=false;}
+   current=(i+panes.length)%panes.length;
+   loadArt(current);loadArt(current+1);loadArt(current-1);
    panes.forEach((pane,j)=>{
-     pane.classList.toggle('active',j===current)
-     pane.inert=j!==current
-     pane.setAttribute('aria-hidden',String(j!==current))
-     dots[j].setAttribute('aria-current',String(j===current))
-   })
-   schedule()
+    pane.classList.toggle('active',j===current);
+    pane.inert=j!==current;
+    pane.setAttribute('aria-hidden',String(j!==current));
+    dots[j].setAttribute('aria-current',String(j===current));
+   });
+   schedule();
+  }
+  dialog.onclose=schedule;
+  root.onmouseenter=()=>{hovered=true;manual=false;schedule();};
+  root.onmouseleave=()=>{hovered=false;schedule();};
+  root.onfocusin=e=>{if(e.target!==toggle){paused=true;schedule();}};
+  root.onkeydown=e=>{
+   if(dialog.open||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+   e.preventDefault();show(current+(e.key==='ArrowLeft'?-1:1),true);dots[current].focus();
+  };
+  let down;
+  root.onpointerdown=e=>{down=[e.clientX,e.clientY];clearTimeout(timer);};
+  root.onpointercancel=()=>{down=null;schedule();};
+  root.onpointerup=e=>{
+   if(!down)return;
+   const dx=e.clientX-down[0],dy=e.clientY-down[1];
+   down=null;
+   if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.4)show(current+(dx<0?1:-1),true);
+   else schedule();
+  };
+  document.addEventListener('visibilitychange',schedule);
+  reduce.addEventListener('change',()=>{if(reduce.matches){paused=true;schedule();}});
+  show(start);
+  return {show,get index(){return current;},details:()=>showDetails(slides[current])};
  }
- if(!staticImage){
-   dialog.onclose=schedule
-   root.onmouseenter=()=>{hovered=true;manual=false;schedule()}
-   root.onmouseleave=()=>{hovered=false;schedule()}
-   root.onfocusin=e=>{if(e.target!==toggle){paused=true;schedule()}}
-   root.onkeydown=e=>{
-     if(dialog.open||!['ArrowLeft','ArrowRight'].includes(e.key))return
-     e.preventDefault();show(current+(e.key==='ArrowLeft'?-1:1),true);dots[current].focus()
-   }
-   let down
-   root.onpointerdown=e=>{down=[e.clientX,e.clientY];clearTimeout(timer)}
-   root.onpointercancel=()=>{down=null;schedule()}
-   root.onpointerup=e=>{
-     if(!down)return
-     const dx=e.clientX-down[0],dy=e.clientY-down[1]
-     down=null
-     if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.4)show(current+(dx<0?1:-1),true)
-     else schedule()
-   }
-   document.addEventListener('visibilitychange',schedule)
-   reduce.addEventListener('change',()=>{if(reduce.matches){paused=true;schedule()}})
- }
- show(start)
- return {show,get index(){return current}}
-}
 
-
-
-const box=document.getElementById("promo");
-if(box)mountSlider(box,offers);
+ const root=document.getElementById('banner');
+ // The sidebar's Promotions entry opens the offer on screen (app.js calls this).
+ if(root)window.spinPromo=mountSlider(root,offers,{auto:false});
 })();

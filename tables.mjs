@@ -88,6 +88,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  const slots=pool.map((s,i)=>({n:i+1,region:s.region??null,players:s.slots??Infinity,busy:null,warm:false,blocked:false,idleSince:now()}));
  const regions=[...new Set(slots.map(s=>s.region).filter(Boolean))];
  let queueSeq=0;
+ // A short match number for people ("#1024"); the id stays the real key.
+ let tableSeq=1000;
  // One-server brackets: the SpinBracket plugin plays both semifinals and the final on one server, back to back.
  const oneServerBracket=Boolean(provider.bracketOnOneServer);
  const name=id=>isBotId(id)?'BOT '+Number(id.slice(-2)):profiles.get(id)?.name||null;
@@ -165,7 +167,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   let openCount=0;for(const x of tables.values())if(x.phase==='open')openCount++;
   if(openCount>=maxOpen)throw fail(429,'Too many open tables');
   const size=groupSize(kind,format);
-  const t={id:random(),kind,format,size,bracket:isBracket(kind,format),stake,map:chosen,levels,region:where,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
+  const t={id:random(),no:++tableSeq,kind,format,size,bracket:isBracket(kind,format),stake,map:chosen,levels,region:where,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
    color,prize:null,
    matches:[],error:null,result:null,finishedAt:0};
   if(!slots.some(s=>fits(s,t)))throw fail(409,'No server '+(t.region?'in this region ':'')+'is big enough for '+FORMATS[format].label);
@@ -418,7 +420,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  const seatView=(s,viewer)=>({...(s.bot?{bot:s.id}:{}),level:levelOf(s.id),label:name(s.id)||'Player',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
  function summary(t,viewer){
   const taken=seats(t).length;
-  return {id:t.id,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),map:t.map?.name||null,levels:t.levels,region:t.region,
+  return {id:t.id,no:t.no,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),map:t.map?.name||null,levels:t.levels,region:t.region,
    color:t.color,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
    teams:viewer?t.teams.map(x=>x.map(s=>seatView(s,viewer))):null};
  }
@@ -442,7 +444,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    waiting+=seats(x).length;
    const key=x.kind+'|'+x.format,count=perFormat.get(key)||0;
    if(count<LIST_PER_FORMAT){shown.add(x);perFormat.set(key,count+1);}
-   if(!x.levels&&!isFull(x)&&QUICK_STAKES.has(x.stake))quick[key+'|'+x.stake]??={taken:seats(x).length,total:x.size*2,color:x.color};
+   if(!x.levels&&!isFull(x)&&QUICK_STAKES.has(x.stake))quick[key+'|'+x.stake]??={taken:seats(x).length,total:x.size*2,color:x.color,map:x.map?.name||null};
   }
   return listCache={at:started,cost:performance.now()-started,shown:open.filter(x=>shown.has(x)),anon:null,member:null,stats:{tables:open.length,waiting,quick}};
  }

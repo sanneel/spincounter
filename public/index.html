@@ -1,267 +1,288 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#050505">
 <meta name="description" content="SpinCounter: CS2 matches on test points. SpinCounter, 1v1 and 5v5.">
 <title>SpinCounter</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/archivo-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
-<script defer src="/app.js"></script>
 <link rel="stylesheet" href="/promo.css">
+<link rel="stylesheet" href="/lobby.css">
 <script defer src="/promo.js"></script>
+<script defer src="/app.js"></script>
 </head>
 <body>
-<header class="top">
-<div class="wrap bar">
- <a href="/" class="brand"><i class="mk" aria-hidden="true"></i><span>SpinCounter</span></a>
- <div class="bar-right">
-  <div class="account" id="account" hidden>
-   <div class="stat" id="balanceBox" hidden><small>Balance</small><b id="balance">—</b></div>
-  </div>
-  <a class="btn primary" id="walletLink" href="/wallet" hidden>Deposit</a>
-  <a class="me" id="meChip" href="#/profile" hidden><span class="avatar" id="meAvatar"></span><strong id="meName">—</strong></a>
-  <button id="theme" type="button" class="btn icon" aria-label="Switch theme">
-   <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
-   <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
-  </button>
-  <a id="loginTop" href="/auth/steam" class="btn primary" hidden>Sign in with Steam</a>
- </div>
-</div>
-</header>
-<div class="subbar">
- <div class="wrap subbar-in">
-  <nav class="nav" id="nav" aria-label="Main" hidden><a href="#/" data-route="play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg><span>Play</span></a><a href="#/leaderboard" data-route="leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg><span>Leaderboard</span></a><a href="#/matches" data-route="matches"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>My matches</span></a><a href="#/profile" data-route="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4.1-5.5 7.5-5.5s6.3 1.7 7.5 5.5"/></svg><span>Profile</span></a></nav>
-  <div class="sub-right">
-   <span class="mode" id="mode">Test points</span>
-   <div class="stat" id="faceitBox" hidden><small>FACEIT</small><b id="faceitValue">—</b></div>
-   <button id="logout" class="link" hidden>Sign out</button>
-  </div>
- </div>
-</div>
+<div id="shade" hidden></div>
+<aside id="menu" aria-label="Main menu">
+ <div class="brandline"><a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a></div>
+ <nav aria-label="Lobby">
+  <a href="#/" data-route="play" data-icon="tables">Tables <b id="tablesCount" hidden></b></a>
+  <button type="button" data-icon="promo" data-action="promo">Promotions</button>
+  <a href="#/leaderboard" data-route="leaderboard" data-icon="cup">Leaderboard</a>
+  <button type="button" data-icon="gift" data-action="gift">Gift</button>
+ </nav>
+ <nav aria-label="Game modes">
+  <small>Game modes</small>
+  <button type="button" data-icon="spin" data-side-mode="0">SpinCounter</button>
+  <button type="button" data-icon="duel" data-side-mode="1">1v1</button>
+  <button type="button" data-icon="team" data-side-mode="2">5v5</button>
+ </nav>
+ <nav class="support" aria-label="Help">
+  <button type="button" data-icon="help" data-action="help">How to play</button>
+  <button type="button" data-icon="shield" data-action="safer">Responsible play</button>
+ </nav>
+ <button type="button" class="fold" data-icon="fold" aria-label="Collapse menu"><span>Collapse menu</span></button>
+</aside>
 
-<main class="wrap">
- <p id="error" class="error" role="alert" hidden></p>
-
- <div id="home">
-  <!-- promotions: the banner slider (promo.js) -->
-  <div class="promo" id="promo"></div>
-
-  <!-- someone who opened a shared match link sees that match first -->
-  <section id="invite" class="invite" aria-labelledby="inviteTitle" hidden>
-   <div class="section-head"><h2 id="inviteTitle" class="x">Shared match</h2></div>
-   <ul class="rows tix" id="inviteRows"></ul>
-  </section>
-
-  <section class="playbar" id="play" aria-label="Play">
-   <div><span class="pb-label" id="modeLabel">Mode</span><div class="choice modes" id="qKind" role="group" aria-labelledby="modeLabel"></div></div>
-   <div><span class="pb-label" id="entryLabel">Entry</span><div class="choice stakes" id="qStake" role="group" aria-labelledby="entryLabel"></div></div>
-   <div class="pb-go">
-    <button id="qPlay" type="button" class="btn primary big" hidden>Play</button>
-    <a id="qLogin" href="/auth/steam" class="btn primary big" hidden>Sign in with Steam to play</a>
-    <div class="pb-facts">
-     <span>Max loss <b id="qEntry">—</b></span>
-     <span><span id="qWinLabel">Prize</span> <output id="qWin">—</output></span>
-     <span hidden><b id="qPlayers">—</b></span>
-     <a href="#faq">Odds ↗</a>
+<div class="canvas" id="canvas">
+ <header class="accountbar">
+  <button type="button" class="hamb" data-icon="hamb" aria-label="Open menu" aria-controls="menu" aria-expanded="false"></button>
+  <a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a>
+  <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="search" type="search" aria-label="Search matches" placeholder="Search matches" autocomplete="off"></label>
+  <div id="topWallet">
+   <div class="balance" id="balanceBox" hidden><span>Balance</span><b id="balance">—</b></div>
+   <a class="deposit" id="deposit" href="/wallet" data-icon="plus" hidden>Deposit</a>
+   <div class="me" id="account" hidden>
+    <button type="button" class="profile" id="meBtn" aria-haspopup="true" aria-expanded="false" aria-controls="meMenu" aria-label="Account menu"><span class="avatar" id="meAvatar"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <div class="me-menu" id="meMenu" hidden>
+     <div class="me-head"><strong id="meName">—</strong><span class="mode" id="mode">Test points</span><span class="me-faceit" id="faceitBox" hidden>FACEIT <b id="faceitValue">—</b></span></div>
+     <a href="#/profile" data-route="profile">Profile</a>
+     <a href="#/matches" data-route="matches">My matches</a>
+     <a href="/wallet" id="walletLink" hidden>Wallet</a>
+     <button type="button" id="logout">Sign out</button>
     </div>
-    <p class="sum-note" id="qWinNote"></p>
-    <p class="sum-note" id="qHint" role="status" hidden></p>
-    <button id="openCreate" type="button" class="link" hidden>Choose level or region</button>
    </div>
-  </section>
-
-  <section id="lobby" class="section" aria-labelledby="lobbyTitle">
-   <div class="section-head">
-    <div><h2 id="lobbyTitle" class="x">Open matches</h2><p id="lobbyCount" class="muted small"></p></div>
-    <div class="choice kind-tabs" id="kindFilter" role="group" aria-label="Show matches of this mode"></div>
-   </div>
-   <ul class="rows tix" id="rows"></ul>
-  </section>
-
-  <section id="recentSec" class="section" aria-labelledby="recentTitle" hidden>
-   <div class="section-head"><div><h2 id="recentTitle" class="x">Recent results</h2><p class="muted">Finished matches, newest first</p></div></div>
-   <ul class="feed" id="feed"></ul>
-  </section>
-
-  <section id="faq" class="section" aria-labelledby="faqTitle">
-   <div class="section-head"><div><h2 id="faqTitle" class="x">Questions</h2><p class="muted">Points, matches and the game server</p></div></div>
-   <div class="card faq">
-    <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
-    <details><summary>What are test points?</summary><p>Test points have no cash value and no payments are processed. Every player starts with 1,000 test points.</p></details>
-    <details><summary>How is the SpinCounter prize decided?</summary><p>Every SpinCounter match has a colour, and the colour is the prize. It is set when the match opens and never changes, so you see it before you sit down. Nothing is drawn at random. The winner of the final takes it.</p><ul class="legend" id="colorLegend" aria-label="What each colour pays"></ul></details>
-    <details><summary>Which map do we play?</summary><p>SpinCounter and 1v1 always play on their own map with their own rules. In 5v5 the player who opens the match chooses the map.</p></details>
-    <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
-    <details><summary>When do I get my entry back?</summary><p>If you leave a match before it starts, if the server fails to start, or if the match is cancelled. A match that runs past the time limit is cancelled and refunded too.</p></details>
-    <details><summary>What if a player never joins the server?</summary><p>The player who opened the match can cancel it while it runs, and every entry goes back.</p></details>
-   </div>
-  </section>
- </div>
-
- <dialog id="createDialog" class="create-dialog" aria-labelledby="createTitle">
-   <form method="dialog" class="create" id="createBox">
-    <div class="create-head"><h2 id="createTitle" class="x">Match settings</h2><button class="icon-close" value="close" aria-label="Close">×</button></div>
-    <p class="muted small">Check your match and choose who can join. Mode and entry come from the panel behind.</p>
-    <dl class="facts review">
-     <div><dt>Mode</dt><dd id="rvMode">—</dd></div>
-     <div hidden><dt>Format</dt><dd id="rvFormat">—</dd></div>
-     <div><dt>Entry</dt><dd id="rvEntry">—</dd></div>
-     <div><dt>Players</dt><dd id="sumSeats">—</dd></div>
-     <div><dt>Pot</dt><dd id="sumPot">—</dd></div>
-    </dl>
-    <div class="field" id="mapField" hidden><div class="field-label">Map</div><div class="choice" id="mapPick"></div></div>
-    <div class="field" id="levelField" hidden><div class="field-label">FACEIT level allowed</div><div class="choice" id="levelPick"></div></div>
-    <div class="field" id="colorField" hidden><div class="field-label">Match colour (operator)</div><div class="choice" id="colorPick"></div></div>
-    <div class="field" id="regionField" hidden><div class="field-label">Server region</div><div class="choice" id="regionPick"></div></div>
-    <div class="win-box"><div class="win-label" id="winLabel">Winner takes</div><div class="win-value" id="winValue">—</div></div>
-    <p id="createError" class="error" role="alert" hidden></p>
-    <button id="createBtn" type="button" class="btn primary big">Open match</button>
-    <a id="createLogin" href="/auth/steam" class="btn primary big" hidden>Sign in with Steam to create</a>
-    <p class="fine">Test points have no cash value. Your entry is held when you sit down and returned if you leave before the start.</p>
-   </form>
- </dialog>
-
- <section id="signinView" class="page" hidden>
-  <div class="card panel signin">
-   <h1 class="x">Sign in to see your profile</h1>
-   <p class="muted">Your matches, wins and balance live on your Steam account.</p>
-   <a href="/auth/steam" class="btn primary big">Sign in with Steam</a>
+   <a class="deposit" id="loginTop" href="/auth/steam" hidden>Sign in with Steam</a>
   </div>
- </section>
+ </header>
 
- <section id="leaderboardView" class="page" hidden>
-  <div class="page-head lb-head">
-   <div><h1 class="x">Leaderboard</h1><p class="muted" id="lbNote">Points won in finished matches</p></div>
-   <div class="lb-filters">
-    <div class="choice seg" id="lbPeriod" role="group" aria-label="Period"></div>
-    <div class="choice kind-tabs" id="lbMode" role="group" aria-label="Mode"></div>
-   </div>
-  </div>
-  <ol class="podium" id="lbPodium"></ol>
-  <ol class="card lb-list" id="lbList"></ol>
- </section>
+ <main id="main">
+  <p id="error" class="error" role="alert" hidden></p>
 
- <section id="matchesView" class="page" hidden>
-  <div class="page-head"><h1 class="x">Your matches</h1><p class="muted" id="matchesSummary"></p></div>
-  <div class="card"><ul class="history" id="historyList"></ul></div>
- </section>
+  <div id="home">
+   <div id="banner"></div>
 
- <section id="profileView" class="page" hidden>
-  <div class="card profile-head">
-   <span class="avatar xl" id="pfAvatar"></span>
-   <div class="pf-who">
-    <h1 id="pfName" class="x">—</h1>
-    <p class="pf-links"><span class="lvl-badge" id="pfLevel" hidden></span><a id="pfSteam" class="link" target="_blank" rel="noopener noreferrer">Steam profile</a></p>
-   </div>
-  </div>
-  <div class="tiles">
-   <div class="tile"><small>Balance</small><b id="pfBalance">—</b></div>
-   <div class="tile"><small>Matches</small><b id="pfPlayed">—</b></div>
-   <div class="tile"><small>Wins</small><b id="pfWins">—</b></div>
-   <div class="tile"><small>Net result</small><b id="pfNet">—</b></div>
-  </div>
-  <div class="card panel">
-   <div class="panel-head"><h2 class="x">Recent matches</h2><a href="#/matches" class="link">See all</a></div>
-   <ul class="history" id="pfHistory"></ul>
-  </div>
-  <div class="card panel">
-   <h2 class="x">Settings</h2>
-   <div class="setting"><span>Theme</span><div class="choice seg" id="pfTheme" role="group" aria-label="Theme"></div></div>
-   <div class="setting"><span>Account</span><button type="button" class="btn" id="pfLogout">Sign out</button></div>
-  </div>
- </section>
+   <!-- someone who opened a shared match link sees that match first -->
+   <section id="invite" class="invite" aria-labelledby="inviteTitle" hidden>
+    <div class="line"><h1 id="inviteTitle">Shared match</h1></div>
+    <ul class="grid" id="inviteRows"></ul>
+   </section>
 
- <section id="tableView" class="room" hidden>
-  <button id="back" class="link back">Back to matches</button>
-  <header class="card room-head">
-   <div class="room-title">
-    <h1 id="tvLabel" class="x">1v1</h1>
-    <ul class="tv-meta" id="tvMeta"></ul>
-    <div class="room-tools"><button id="shareTable" type="button" class="link" hidden>Copy match link</button><span class="muted small" id="shareFeedback" role="status"></span></div>
-   </div>
-   <span class="badge" id="tvBadge">Waiting</span>
-  </header>
-  <ol class="steps" id="steps" aria-label="Match progress">
-   <li data-step="lobby">Lobby</li>
-   <li data-step="match">Match</li>
-   <li data-step="result">Result</li>
-  </ol>
-
-  <div class="room-grid">
-   <div class="room-main">
-    <p class="tv-status" id="tvStatus" role="status"></p>
-
-    <div class="card panel" id="waitPanel" hidden>
-     <h2 id="waitTitle" class="x">Waiting for players</h2>
-     <p class="muted" id="readyCount"></p>
-     <div class="actions">
-      <button id="ready" class="btn primary big" hidden>Ready</button>
-      <button id="leave" class="btn" hidden>Leave match</button>
-     </div>
+   <section id="config" aria-label="Set up a match">
+    <div class="modes" role="group" aria-labelledby="modeField">
+     <div class="field" id="modeField">Game mode</div>
+     <button type="button" data-mode="0"><span class="squad" aria-hidden="true"><img src="/assets/agents/darryl_royale.png" alt=""></span><strong>SpinCounter</strong><span>4 players · Bracket</span></button>
+     <button type="button" data-mode="1"><span class="squad" aria-hidden="true"><img src="/assets/agents/ava.png" alt=""></span><strong>1v1</strong><span>2 players · Duel</span></button>
+     <button type="button" data-mode="2"><span class="squad" aria-hidden="true"><img src="/assets/agents/ksk.png" alt=""><img src="/assets/agents/chemhaz.png" alt=""><img src="/assets/agents/blueberries.png" alt=""><img src="/assets/agents/gendarm_b.png" alt=""><img src="/assets/agents/sas_g.png" alt=""></span><strong>5v5</strong><span>10 players · Teams</span></button>
     </div>
-
-    <div id="matchBox" hidden>
-     <div class="card panel server" id="connection" hidden>
-      <div class="panel-head"><h2 class="x">Game server</h2><span class="badge ok">Ready to join</span></div>
-      <p class="muted">Open CS2, then connect with Steam or paste the address into the console (~).</p>
-      <div class="connect">
-       <code id="ip"></code>
-       <button id="copy" class="btn">Copy</button>
-       <a id="connect" class="btn primary">Connect with Steam</a>
+    <div class="deck">
+     <div class="layout v3">
+      <div class="pick">
+       <div class="cap" id="entryField">Entry <small>pts</small></div>
+       <div class="choices" role="group" aria-labelledby="entryField">
+        <button type="button" class="value" data-pts="5" aria-label="5 points"><b>5</b></button>
+        <button type="button" class="value" data-pts="10" aria-label="10 points"><b>10</b></button>
+        <button type="button" class="value" data-pts="25" aria-label="25 points"><b>25</b></button>
+        <button type="button" class="value" data-pts="50" aria-label="50 points"><b>50</b></button>
+        <button type="button" class="value" data-pts="100" aria-label="100 points"><b>100</b></button>
+       </div>
       </div>
-      <p id="copyFeedback" class="muted small" role="status"></p>
-     </div>
-
-     <div class="card panel result" id="resultBox" hidden>
-      <span class="badge" id="resultBadge">Result</span>
-      <h2 id="resultTitle" class="x"></h2>
-      <p class="result-amount" id="resultAmount"></p>
-      <dl class="facts">
-       <div><dt>Score</dt><dd id="resultScore">—</dd></div>
-       <div><dt>Format</dt><dd id="resultFormat">—</dd></div>
-       <div><dt>Match reference</dt><dd id="resultRef">—</dd></div>
-      </dl>
-     </div>
-
-     <div class="actions">
-      <button id="dismiss" class="btn primary big" hidden>Back to matches</button>
-      <button id="cancel" class="btn danger" hidden>Cancel match</button>
+      <button type="button" class="go" id="qPlay"><span id="qPlayName">Play</span><em id="qPlayPts">10 pts</em><i><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M4 2L21 12 4 22Z"/></svg></i></button>
      </div>
     </div>
+    <div class="maps" id="mapPick" role="group" aria-labelledby="mapField" hidden><div class="field" id="mapField">Host map</div></div>
+   </section>
 
-    <div class="card panel" id="bracketCard" hidden>
-     <h2 class="x">Bracket</h2>
-     <ol class="bracket" id="bracket"></ol>
+   <section id="matches" aria-labelledby="lobbyTitle">
+    <div class="line">
+     <h1 id="lobbyTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>Open matches</h1>
+     <div class="filters" id="kindFilter" role="group" aria-label="Filter open matches"></div>
     </div>
+    <ul class="grid" id="rows"></ul>
+   </section>
 
-    <div id="sim" class="sim" hidden>
-     <h3>Test tools <span class="muted small">simulation only, not part of the real site</span></h3>
-     <div class="sim-row"><button type="button" class="btn" data-team="0">Team A wins</button><button type="button" class="btn" data-team="1">Team B wins</button></div>
+   <section id="recentSec" class="block" aria-labelledby="recentTitle" hidden>
+    <div class="line"><div><h1 id="recentTitle">Recent results</h1><p class="sub">Finished matches, newest first</p></div></div>
+    <ul class="feed" id="feed"></ul>
+   </section>
+
+   <section id="faq" class="block" aria-labelledby="faqTitle">
+    <div class="line"><div><h1 id="faqTitle">How to play</h1><p class="sub">Points, matches and the game server</p></div></div>
+    <div class="card faq">
+     <details><summary>How does a SpinCounter match work?</summary><p>Four players meet in two semifinals and a final on SpinCounter's own map. The winner of the final takes the prize.</p></details>
+     <details><summary>How is the SpinCounter prize decided?</summary><p>Every SpinCounter match has a colour, and the colour is the prize. It is set when the match opens and never changes, so you see it before you sit down. Nothing is drawn at random. The winner of the final takes it.</p><ul class="legend" id="colorLegend" aria-label="What each colour pays"></ul></details>
+     <details><summary>Which map do we play?</summary><p>SpinCounter and 1v1 always play on their own map with their own rules. In 5v5 the player who opens the match chooses the map.</p></details>
+     <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
+     <details><summary>What are test points?</summary><p>Test points have no cash value and no payments are processed. Every player starts with 1,000 test points.</p></details>
+     <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
+     <details><summary>When do I get my entry back?</summary><p>If you leave a match before it starts, if the server fails to start, or if the match is cancelled. A match that runs past the time limit is cancelled and refunded too.</p></details>
+     <details><summary>What if a player never joins the server?</summary><p>The player who opened the match can cancel it while it runs, and every entry goes back.</p></details>
+    </div>
+   </section>
+  </div>
+
+  <dialog id="review" class="review-dialog" aria-labelledby="rvTitle">
+   <form method="dialog" class="rv">
+    <div class="rv-head"><h2 id="rvTitle">SpinCounter</h2><button class="rv-close" value="close" aria-label="Close">×</button></div>
+    <p class="rv-sub" id="rvSub"></p>
+    <dl class="rv-facts">
+     <div><dt>Entry</dt><dd id="rvEntry">—</dd></div>
+     <div><dt>Maximum loss</dt><dd id="rvLoss">—</dd></div>
+     <div><dt id="rvPrizeLabel">Prize</dt><dd id="rvPrize">—</dd></div>
+     <div id="rvMapRow"><dt>Map</dt><dd id="rvMap">—</dd></div>
+     <div><dt>Players</dt><dd id="rvSeats">—</dd></div>
+    </dl>
+    <div class="field" id="levelField" hidden><div class="field-label">FACEIT level allowed</div><div class="choice seg" id="levelPick"></div></div>
+    <div class="field" id="regionField" hidden><div class="field-label">Server region</div><div class="choice seg" id="regionPick"></div></div>
+    <div class="field" id="colorField" hidden><div class="field-label">Match colour (operator)</div><div class="choice seg" id="colorPick"></div></div>
+    <p id="rvError" class="error" role="alert" hidden></p>
+    <button id="rvGo" type="button" class="rv-go">Play</button>
+    <a id="rvLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam to play</a>
+    <p class="fine">Test points have no cash value. Your entry is held when you sit down and comes back if you leave before the start.</p>
+   </form>
+  </dialog>
+
+  <section id="signinView" class="page" hidden>
+   <div class="card panel signin">
+    <h1 class="x">Sign in to see your profile</h1>
+    <p class="muted">Your matches, wins and balance live on your Steam account.</p>
+    <a href="/auth/steam" class="btn primary big">Sign in with Steam</a>
+   </div>
+  </section>
+ 
+  <section id="leaderboardView" class="page" hidden>
+   <div class="page-head lb-head">
+    <div><h1 class="x">Leaderboard</h1><p class="muted" id="lbNote">Points won in finished matches</p></div>
+    <div class="lb-filters">
+     <div class="choice seg" id="lbPeriod" role="group" aria-label="Period"></div>
+     <div class="choice kind-tabs" id="lbMode" role="group" aria-label="Mode"></div>
     </div>
    </div>
-
-   <aside class="room-side">
-    <div class="card pot" id="potCard">
-     <div class="pot-label" id="potLabel">Pot</div>
-     <div class="pot-value" id="potValue">—</div>
-     <div class="pot-note" id="potNote"></div>
+   <ol class="podium" id="lbPodium"></ol>
+   <ol class="card lb-list" id="lbList"></ol>
+  </section>
+ 
+  <section id="matchesView" class="page" hidden>
+   <div class="page-head"><h1 class="x">Your matches</h1><p class="muted" id="matchesSummary"></p></div>
+   <div class="card"><ul class="history" id="historyList"></ul></div>
+  </section>
+ 
+  <section id="profileView" class="page" hidden>
+   <div class="card profile-head">
+    <span class="avatar xl" id="pfAvatar"></span>
+    <div class="pf-who">
+     <h1 id="pfName" class="x">—</h1>
+     <p class="pf-links"><span class="lvl-badge" id="pfLevel" hidden></span><a id="pfSteam" class="link" target="_blank" rel="noopener noreferrer">Steam profile</a></p>
     </div>
-    <div class="card players">
-     <div class="roster"><div class="roster-title" id="rosterTitleA">Team A</div><div class="roster-seats" id="rosterA"></div></div>
-     <div class="roster"><div class="roster-title" id="rosterTitleB">Team B</div><div class="roster-seats" id="rosterB"></div></div>
+   </div>
+   <div class="tiles">
+    <div class="tile"><small>Balance</small><b id="pfBalance">—</b></div>
+    <div class="tile"><small>Matches</small><b id="pfPlayed">—</b></div>
+    <div class="tile"><small>Wins</small><b id="pfWins">—</b></div>
+    <div class="tile"><small>Net result</small><b id="pfNet">—</b></div>
+   </div>
+   <div class="card panel">
+    <div class="panel-head"><h2 class="x">Recent matches</h2><a href="#/matches" class="link">See all</a></div>
+    <ul class="history" id="pfHistory"></ul>
+   </div>
+   <div class="card panel">
+    <h2 class="x">Settings</h2>
+    <div class="setting"><span>Account</span><button type="button" class="btn" id="pfLogout">Sign out</button></div>
+   </div>
+  </section>
+ 
+  <section id="tableView" class="room" hidden>
+   <button id="back" class="link back">Back to matches</button>
+   <header class="card room-head">
+    <div class="room-title">
+     <h1 id="tvLabel" class="x">1v1</h1>
+     <ul class="tv-meta" id="tvMeta"></ul>
+     <div class="room-tools"><button id="shareTable" type="button" class="link" hidden>Copy match link</button><span class="muted small" id="shareFeedback" role="status"></span></div>
     </div>
-   </aside>
-  </div>
- </section>
-</main>
+    <span class="badge" id="tvBadge">Waiting</span>
+   </header>
+   <ol class="steps" id="steps" aria-label="Match progress">
+    <li data-step="lobby">Lobby</li>
+    <li data-step="match">Match</li>
+    <li data-step="result">Result</li>
+   </ol>
+ 
+   <div class="room-grid">
+    <div class="room-main">
+     <p class="tv-status" id="tvStatus" role="status"></p>
+ 
+     <div class="card panel" id="waitPanel" hidden>
+      <h2 id="waitTitle" class="x">Waiting for players</h2>
+      <p class="muted" id="readyCount"></p>
+      <div class="actions">
+       <button id="ready" class="btn primary big" hidden>Ready</button>
+       <button id="leave" class="btn" hidden>Leave match</button>
+      </div>
+     </div>
+ 
+     <div id="matchBox" hidden>
+      <div class="card panel server" id="connection" hidden>
+       <div class="panel-head"><h2 class="x">Game server</h2><span class="badge ok">Ready to join</span></div>
+       <p class="muted">Open CS2, then connect with Steam or paste the address into the console (~).</p>
+       <div class="connect">
+        <code id="ip"></code>
+        <button id="copy" class="btn">Copy</button>
+        <a id="connect" class="btn primary">Connect with Steam</a>
+       </div>
+       <p id="copyFeedback" class="muted small" role="status"></p>
+      </div>
+ 
+      <div class="card panel result" id="resultBox" hidden>
+       <span class="badge" id="resultBadge">Result</span>
+       <h2 id="resultTitle" class="x"></h2>
+       <p class="result-amount" id="resultAmount"></p>
+       <dl class="facts">
+        <div><dt>Score</dt><dd id="resultScore">—</dd></div>
+        <div><dt>Format</dt><dd id="resultFormat">—</dd></div>
+        <div><dt>Match reference</dt><dd id="resultRef">—</dd></div>
+       </dl>
+      </div>
+ 
+      <div class="actions">
+       <button id="dismiss" class="btn primary big" hidden>Back to matches</button>
+       <button id="cancel" class="btn danger" hidden>Cancel match</button>
+      </div>
+     </div>
+ 
+     <div class="card panel" id="bracketCard" hidden>
+      <h2 class="x">Bracket</h2>
+      <ol class="bracket" id="bracket"></ol>
+     </div>
+ 
+     <div id="sim" class="sim" hidden>
+      <h3>Test tools <span class="muted small">simulation only, not part of the real site</span></h3>
+      <div class="sim-row"><button type="button" class="btn" data-team="0">Team A wins</button><button type="button" class="btn" data-team="1">Team B wins</button></div>
+     </div>
+    </div>
+ 
+    <aside class="room-side">
+     <div class="card pot" id="potCard">
+      <div class="pot-label" id="potLabel">Pot</div>
+      <div class="pot-value" id="potValue">—</div>
+      <div class="pot-note" id="potNote"></div>
+     </div>
+     <div class="card players">
+      <div class="roster"><div class="roster-title" id="rosterTitleA">Team A</div><div class="roster-seats" id="rosterA"></div></div>
+      <div class="roster"><div class="roster-title" id="rosterTitleB">Team B</div><div class="roster-seats" id="rosterB"></div></div>
+     </div>
+    </aside>
+   </div>
+  </section>
+ </main>
+ 
+ </main>
+ <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span>Test points have no cash value. No payments are processed.</span><span>Game art © Valve Corporation.</span></div></footer>
+</div>
 
-<nav class="tabs" id="tabs" aria-label="Main" hidden><a href="#/" data-route="play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg><span>Play</span></a><a href="#/leaderboard" data-route="leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg><span>Leaders</span></a><a href="#/matches" data-route="matches"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>Matches</span></a><a href="#/profile" data-route="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4.1-5.5 7.5-5.5s6.3 1.7 7.5 5.5"/></svg><span>Profile</span></a></nav>
-
-<footer>
- <div class="wrap foot"><span class="foot-brand"><i class="mk" aria-hidden="true"></i>SpinCounter</span><span>Test points have no cash value. No payments are processed.</span><span>Map images © Valve Corporation.</span></div>
-</footer>
+<dialog id="info" class="info-dialog" aria-labelledby="infoTitle"><h2 id="infoTitle"></h2><div id="infoText"></div><button type="button" id="infoClose">Close</button></dialog>
 </body>
 </html>
