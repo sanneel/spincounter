@@ -140,7 +140,8 @@ export async function signUtxoWithdrawal({w,privateKey,publicKey,chain,api,maxAm
 }
 
 // ---- sweeper: every deposit coin into the hot wallet, in one transaction ----
-export async function sweepUtxo({chain,api,addresses,keyOf,hotAddress,min,log=console}){
+// onSwept({amount, decimals, coin, txid, inputs}) after it is broadcast, for the log and the alert
+export async function sweepUtxo({chain,api,addresses,keyOf,hotAddress,min,log=console,onSwept=null}){
  const hotScript=outScript(hotAddress,chain);if(!hotScript)throw new Error('bad hot wallet address');
  // keyOf(idx) -> {privateKey, publicKey} of deposit address idx
  const tx=new btc.Transaction(),signers=[];let total=0n,n=0;
@@ -160,5 +161,35 @@ export async function sweepUtxo({chain,api,addresses,keyOf,hotAddress,min,log=co
  tx.finalize();
  const txid=await api.post('/tx',tx.hex);
  log.log('swept',total-fee,'sats from',n,'output(s) ->',hotAddress,txid);
+ if(onSwept)await onSwept({amount:total-fee,decimals:8,coin:chain.coin,txid,inputs:n});
  return n;
+}
+
+const sats=x=>BigInt(Math.round(Number(x)*1e8));
+// ---- cold sweep: the hot wallet's balance above `float` goes to the one cold
+// wallet address in the signer's settings. Change, if any, stays in the hot wallet.
+// Returns {amount, txid, total} when it sent, or {skipped, total, excess} when the
+// excess is below `min` (so fees do not eat small sweeps).
+export async function coldSweepUtxo({chain,api,privateKey,publicKey,cold,float,min='0'}){
+ const hot=btc.p2wpkh(publicKey,net(chain)),dest=outScript(cold,chain);
+ if(!dest)throw new Error(`${chain.key}: the cold wallet ${cold} is not a ${chain.name} address`);
+ if(hex(dest)===hex(hot.script))throw new Error(`${chain.key}: the cold wallet is the hot wallet`);
+ if(!(Number(float)>=0))throw new Error(`${chain.key}: the hot wallet float must be a number of coins`);
+ const coins=await spendable(api,hot.address),total=coins.reduce((a,c)=>a+c.amount,0n),excess=total-sats(float);
+ if(excess<=0n||excess<sats(min)||excess<DUST)return {skipped:true,total,excess:excess>0n?excess:0n};
+ const rate=BigInt(await feeRate(api,chain)),pick=[];let have=0n,fee=0n;
+ for(const c of coins){pick.push(c);have+=c.amount;fee=rate*BigInt(vsizeOf(pick.length,2));if(have>=excess+fee)break;}
+ // every coin picked and still short: one output, and the fee comes out of the swept amount
+ let amount=excess;
+ if(have<excess+fee){fee=rate*BigInt(vsizeOf(pick.length,1));amount=have-fee;}
+ if(amount<DUST)return {skipped:true,total,excess};
+ if(fee>BigInt(chain.maxFeeSats))throw new Error(`${chain.key}: cold sweep fee ${fee} sats is above maxFeeSats; it waits for lower fees`);
+ const tx=new btc.Transaction();
+ for(const c of pick)tx.addInput({txid:c.txid,index:c.index,witnessUtxo:{script:hot.script,amount:c.amount}});
+ tx.addOutput({script:dest,amount});
+ const change=have-amount-fee;
+ if(change>=DUST)tx.addOutput({script:hot.script,amount:change});
+ tx.sign(privateKey);tx.finalize();
+ const txid=await api.post('/tx',tx.hex);
+ return {amount,txid:typeof txid==='string'&&/^[0-9a-f]{64}$/.test(txid)?txid:tx.id,total};
 }

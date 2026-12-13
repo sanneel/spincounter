@@ -39,7 +39,7 @@ export function checkMoneyMode(store,{crypto,reset=false}){
 // "0.00041234" from base units
 export const formatUnits=(raw,decimals)=>{const v=BigInt(raw),d=10n**BigInt(decimals),f=(v%d).toString().padStart(decimals,'0').replace(/0+$/,'');return (v/d).toString()+(f?'.'+f:'');};
 
-export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.now(),log=console}){
+export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.now(),log=console,notify=async()=>{}}){
  const {db,tx,credit,ensure}=store.money;
  db.exec(`
   CREATE TABLE IF NOT EXISTS deposit_addresses(user TEXT PRIMARY KEY,idx INTEGER NOT NULL UNIQUE,address TEXT NOT NULL UNIQUE,created INTEGER NOT NULL);
@@ -90,6 +90,7 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
   wRecent:db.prepare('SELECT * FROM withdrawals ORDER BY created DESC LIMIT ?'),
   wOpen:db.prepare(`SELECT COUNT(*) AS n FROM withdrawals WHERE user=? AND status IN (${OPEN.map(()=>'?').join(',')})`),
   wDay:db.prepare("SELECT COALESCE(SUM(units),0) AS total FROM withdrawals WHERE user=? AND created>? AND status NOT IN ('rejected','cancelled')"),
+  autoDay:db.prepare("SELECT COALESCE(SUM(units),0) AS total FROM withdrawals WHERE decided_by='#auto' AND decided_at>? AND status NOT IN ('rejected','cancelled')"),
   wTotal:db.prepare("SELECT COALESCE(SUM(units),0) AS total FROM withdrawals WHERE user=? AND status NOT IN ('rejected','cancelled')"),
   setStatus:db.prepare('UPDATE withdrawals SET status=?,decided_by=COALESCE(?,decided_by),decided_at=COALESCE(?,decided_at),note=COALESCE(?,note) WHERE id=? AND status=?'),
   setPriced:db.prepare("UPDATE withdrawals SET raw=?,price_cents=? WHERE id=? AND status='requested'"),
@@ -252,6 +253,11 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
    credit(user,-units,'withdraw',id);
    q.addW.run(id,user,chain,t.symbol,dest,units,raw.toString(),'requested',now(),fee);
   });
+  // small ones go straight to the signer; large ones, or past the 24-hour auto budget, wait for the host
+  const a=config.autoApprove,why=!(a?.max>0)?null:units>a.max?'over S$'+a.max:q.autoDay.get(now()-DAY).total+units>a.daily?'auto-approve budget for today used':null;
+  let auto=false;
+  if(a?.max>0&&!why){try{approve('#auto',id);auto=true;}catch(e){log.log('[wallet] not auto-approved',id,e.message);}}
+  if(!auto)Promise.resolve(notify(`Withdrawal waiting for your approval: S$${units} in ${t.symbol} on ${c.name} by ${user}${why?' ('+why+')':''}. Approve or reject it on /wallet.`)).catch(()=>{});
   return view(q.w.get(id));
  }
  // The player changes their mind before the host approves.

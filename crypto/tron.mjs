@@ -239,7 +239,7 @@ async function waitFor(api,txid,{tries=30,pause=3000}={}){
  for(let i=0;i<tries;i++){const r=await api.post('/wallet/gettransactioninfobyid',{value:txid});if(r?.id)return r;await new Promise(f=>setTimeout(f,pause));}
  throw new Error('not mined in time: '+txid);
 }
-export async function sweepTron({chain,api,addresses,keyOf,hotKey,hotAddress,min,log=console,pause}){
+export async function sweepTron({chain,api,addresses,keyOf,hotKey,hotAddress,min,log=console,pause,onSwept=null}){
  const hot=tronAddress(compressedOf(hotKey));
  if(hot!==hotAddress)throw new Error('server hot wallet does not match the key file');
  let moved=0;
@@ -260,7 +260,33 @@ export async function sweepTron({chain,api,addresses,keyOf,hotKey,hotAddress,min
    const info=await waitFor(api,txidOf(raw),{pause});
    if(info.receipt?.result&&info.receipt.result!=='SUCCESS')throw new Error('sweep failed: '+info.receipt.result+' '+txidOf(raw));
    log.log('swept',Number(bal)/10**t.decimals,symbol,'from',address,'->',hot,txidOf(raw));moved++;
+   if(onSwept)await onSwept({amount:bal,decimals:t.decimals,coin:symbol,txid:txidOf(raw),from:address});
   }
  }
  return moved;
+}
+
+// ---- cold sweep: the hot wallet's tokens above `float` go to the one cold
+// wallet address in the signer's settings. TRX stays, for fees.
+// -> [{coin, amount, decimals, txid}] for each token sent; tokens below float + min are left.
+export async function coldSweepTron({chain,api,hotKey,cold,float,min='0',pause}){
+ if(!isTronAddress(cold))throw new Error(`${chain.key}: the cold wallet ${cold} is not a TRON address`);
+ const hot=tronAddress(compressedOf(hotKey));
+ if(cold===hot)throw new Error(`${chain.key}: the cold wallet is the hot wallet`);
+ if(!(Number(float)>=0))throw new Error(`${chain.key}: the hot wallet float must be a number of tokens`);
+ const sent=[];
+ for(const [symbol,t] of Object.entries(chain.tokens)){
+  if(cold===t.address)throw new Error(`${chain.key}: the cold wallet is the ${symbol} contract`);
+  const base=x=>BigInt(Math.round(Number(x)*10**t.decimals));
+  const bal=await tokenBalance(api,t.address,hot),excess=bal-base(float);
+  if(excess<=0n||excess<base(min))continue;
+  const trx=await trxBalance(api,hot);
+  if(trx<BigInt(chain.feeLimitSun))throw new Error(`${chain.key}: hot wallet has ${Number(trx)/1e6} TRX; keep at least ${chain.feeLimitSun/1e6} TRX for fees`);
+  const raw=buildTrc20Transfer({from:hot,contract:t.address,to:cold,amount:excess,refBlock:await nowBlock(api),feeLimit:chain.feeLimitSun});
+  await broadcast(api,await signTron(raw,hotKey));
+  const info=await waitFor(api,txidOf(raw),{pause});
+  if(info.receipt?.result&&info.receipt.result!=='SUCCESS')throw new Error('cold sweep failed: '+info.receipt.result+' '+txidOf(raw));
+  sent.push({coin:symbol,amount:excess,decimals:t.decimals,txid:txidOf(raw)});
+ }
+ return sent;
 }

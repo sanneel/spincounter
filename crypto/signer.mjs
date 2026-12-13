@@ -13,12 +13,18 @@
 //
 // SIGNER_MAX_AMOUNT (stablecoin amount, default 500), SIGNER_MAX_BTC (default 0.01),
 // SIGNER_MAX_LTC (default 10): the signer refuses anything above them, whatever the server says.
+// SIGNER_DAILY_MAX_USD (stablecoins, default 1000), SIGNER_DAILY_MAX_BTC (default 0.02),
+// SIGNER_DAILY_MAX_LTC (default 20): the most it signs in any 24 hours, counted from its
+// own log (SIGNER_LOG, journal.mjs). A withdrawal over the cap waits, and you get an alert.
+// Every payout is written to SIGNER_LOG and sent as an alert (alerts.mjs).
 // The same hot key pays on every network: its EVM, Bitcoin, Litecoin and TRON addresses.
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {encodeFunctionData,erc20Abi,getAddress,isAddress,parseUnits} from 'viem';
+import {encodeFunctionData,erc20Abi,getAddress,isAddress,parseUnits,formatUnits} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
-import {readKeyFile,chainFor,server,sleep} from './tools.mjs';
+import {readKeyFile,checkKeyNetwork,chainFor,server,sleep} from './tools.mjs';
+import {makeJournal} from './journal.mjs';
+import {makeAlerts} from './alerts.mjs';
 import {addressOfKey} from './hd.mjs';
 import {signUtxoWithdrawal} from './utxo.mjs';
 import {signTronWithdrawal,compressedOf} from './tron.mjs';
@@ -42,8 +48,16 @@ export async function signWithdrawal({w,account,chain,maxAmount='500'}){
   maxFeePerGas:fees.maxFeePerGas,maxPriorityFeePerGas:fees.maxPriorityFeePerGas});
 }
 
+// What a withdrawal counts against: BTC, LTC, or USD for stablecoins; with its decimals.
+function capOf(w,chain){
+ if(chain.family==='utxo')return {group:chain.coin,decimals:8};
+ return {group:'USD',decimals:chain.tokens[w.token]?.decimals??6};
+}
+export const txLink=(chain,txid)=>chain.explorer?chain.explorer+(chain.txPath||'/tx/')+txid:txid;
+
 // privateKey (0x hex) is needed for BTC, LTC and TRON; account (viem) for EVM.
-export async function runOnce({api,account,privateKey,chains,maxAmount,maxCoin={},log=console,pause=3000}){
+// journal + dailyMax ({USD,BTC,LTC} in whole coins): the 24-hour cap; alert(text): a message to the operator.
+export async function runOnce({api,account,privateKey,chains,maxAmount,maxCoin={},log=console,pause=3000,journal=makeJournal(),dailyMax={},alert=async()=>{}}){
  const {withdrawals,hotWallet,hot={}}=await api.get('/api/signer/withdrawals');
  if(hotWallet&&getAddress(hotWallet)!==account.address)throw new Error(`server's HOT_WALLET_ADDRESS ${hotWallet} is not this key's address ${account.address}`);
  const pub=privateKey?compressedOf(privateKey):null;
@@ -54,10 +68,26 @@ export async function runOnce({api,account,privateKey,chains,maxAmount,maxCoin={
    if(!pub)throw new Error(`${w.id}: the signer needs the hot private key for ${w.chain}`);
    if(addressOfKey(pub,chain)!==hot[w.chain])throw new Error(`server's hot wallet on ${w.chain} ${hot[w.chain]} is not this key's address ${addressOfKey(pub,chain)}`);
   }
+  const cap=capOf(w,chain),raw=BigInt(w.raw);
+  const limit=dailyMax[cap.group]!=null?parseUnits(String(dailyMax[cap.group]),cap.decimals):null;
+  if(limit!==null&&journal.paidToday(cap.group,w.id)+raw>limit){
+   const reason='daily cap';
+   if(!journal.heldRecently(w.id,reason)){
+    journal.add('held',{id:w.id,chain:w.chain,reason,raw:w.raw,units:w.units});
+    await alert(`Withdrawal ${w.id} (S$${w.units}, ${formatUnits(raw,cap.decimals)} ${w.token} on ${chain.name||w.chain}) is waiting: it would pass the signer's 24-hour cap of ${dailyMax[cap.group]} ${cap.group}. It goes out when the cap allows, or raise SIGNER_DAILY_MAX_${cap.group}.`);
+   }
+   log.log('held',w.id,'daily cap');
+   continue;
+  }
   const signedTx=family==='utxo'?await signUtxoWithdrawal({w,privateKey:Buffer.from(privateKey.slice(2),'hex'),publicKey:pub,chain,api:chain.api,maxAmount:maxCoin[chain.coin]??(chain.coin==='BTC'?'0.01':'10')})
    :family==='tron'?await signTronWithdrawal({w,privateKey,chain,api:chain.api,maxAmount})
    :await signWithdrawal({w,account,chain,maxAmount});
+  // written before the website sees it, so the cap counts it even if the answer is lost
+  const amount=formatUnits(raw,cap.decimals);
+  journal.add('payout',{id:w.id,chain:w.chain,coin:cap.group,token:w.token,raw:w.raw,amount,to:w.to,units:w.units});
   const r=await api.post('/api/signer/signed',{id:w.id,signedTx});
+  journal.add('payout-sent',{id:w.id,chain:w.chain,txid:r.txid,status:r.status});
+  await alert(`Payout: ${amount} ${w.token} on ${chain.name||w.chain} to ${w.to} (S$${w.units}). ${r.status==='sent'?'Sent':'Signed, not broadcast yet'}: ${txLink(chain,r.txid)}`);
   log.log('signed',w.id,'S$'+w.units,w.token,'on',w.chain,'->',w.to,'tx',r.txid,r.status);
   done++;
   // Until the network has it, the next one would reuse the same nonce (EVM) or coins (BTC/LTC): stop and let the server retry.
@@ -71,12 +101,16 @@ export async function runOnce({api,account,privateKey,chains,maxAmount,maxCoin={
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
  const keys=readKeyFile(process.env.WALLET_FILE);
  const account=privateKeyToAccount(keys.hotPrivateKey),api=server(),cache={};
- const chains=key=>cache[key]??=chainFor(key);
+ const chains=key=>{if(!cache[key]){const c=chainFor(key);checkKeyNetwork(keys,c);cache[key]=c;}return cache[key];};
+ if(!process.env.SIGNER_LOG)throw new Error('Set SIGNER_LOG to the payout log file: the daily cap is counted from it');
+ const journal=makeJournal(process.env.SIGNER_LOG),alerts=makeAlerts(process.env);
+ const dailyMax={USD:process.env.SIGNER_DAILY_MAX_USD||'1000',BTC:process.env.SIGNER_DAILY_MAX_BTC||'0.02',LTC:process.env.SIGNER_DAILY_MAX_LTC||'20'};
  const maxAmount=process.env.SIGNER_MAX_AMOUNT||'500',maxCoin={BTC:process.env.SIGNER_MAX_BTC||'0.01',LTC:process.env.SIGNER_MAX_LTC||'10'};
  const quiet=process.argv.includes('--quiet');
  if(!quiet)console.log('signer for hot wallet',account.address);
  do{
-  try{const n=await runOnce({api,account,privateKey:keys.hotPrivateKey,chains,maxAmount,maxCoin});if(n||(!quiet&&!process.argv.includes('--watch')))console.log(n,'withdrawal(s) signed');}
+  if(!alerts.configured&&!quiet)console.log('No alert channel set (ALERT_TELEGRAM_BOT_TOKEN/ALERT_TELEGRAM_CHAT_ID or ALERT_WEBHOOK_URL): payouts are only logged');
+  try{const n=await runOnce({api,account,privateKey:keys.hotPrivateKey,chains,maxAmount,maxCoin,journal,dailyMax,alert:alerts.send});if(n||(!quiet&&!process.argv.includes('--watch')))console.log(n,'withdrawal(s) signed');}
   catch(e){console.error('signer:',e.shortMessage||e.message);if(!process.argv.includes('--watch'))process.exitCode=1;}
   if(process.argv.includes('--watch'))await sleep(30000);
  }while(process.argv.includes('--watch'));

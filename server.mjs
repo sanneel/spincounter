@@ -11,6 +11,7 @@ import {makeLeetify,fixtureLeetify} from './leetify.mjs';
 import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE} from './tables.mjs';
 import {parseCryptoConfig} from './crypto/config.mjs';
 import {makeCryptoService} from './crypto/monitor.mjs';
+import {makeAlerts} from './crypto/alerts.mjs';
 import {checkMoneyMode} from './crypto/wallet.mjs';
 import {makeMatchZyProvider} from './matchzy-provider.mjs';
 import {makeFaceit,fixtureFaceit} from './faceit.mjs';
@@ -83,7 +84,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  const cryptoConfig=parseCryptoConfig(env);
  const store=openStore(env.DATABASE_PATH||':memory:',{startBalance:cryptoConfig?0:START_BALANCE}),ledger=store.ledger;
  checkMoneyMode(store,{crypto:Boolean(cryptoConfig),reset:env.CRYPTO_RESET_TEST_BALANCES==='yes'});
- const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients}):null;
+ const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients,notify:makeAlerts(env).send}):null;
  if(crypto&&!cryptoManual)crypto.start();
  const signerKey=cryptoConfig?hashed(cryptoConfig.signerToken):null;
  const fromSigner=req=>Boolean(signerKey)&&eq(hashed(String(req.headers.authorization||'').replace(/^Bearer /,'')),signerKey);

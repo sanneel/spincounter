@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
 # SpinCounter signer server: one small Ubuntu VPS (22.04 or 24.04) that holds the
-# hot wallet key and the deposit seed, and does nothing else.
-#  - Every minute it signs withdrawals the host has approved on the website.
-#  - Twice a day it sweeps deposits into the hot wallet.
+# hot wallet key and the deposit seed, and does nothing else. TESTNETS: the key
+# file it makes is marked testnet and is refused on real networks.
+#  - Every minute it signs withdrawals approved on the website, within its own
+#    24-hour cap, and logs and alerts each payout.
+#  - Twice a day it sweeps deposits into the hot wallet, then the hot wallet's
+#    balance above its float to your one cold wallet address; each logged and alerted.
+#  - The key file is encrypted. Its passphrase is never stored on disk: after a
+#    reboot nothing is signed until you run `spincounter-signer unlock`.
 #  - It accepts no connections except SSH with a key. It only calls out: to your
-#    website and to the coin networks' public APIs.
+#    website, the coin networks' public APIs and your alert channel.
 #
 # First time, as root, next to the bundle made by deploy/signer/bundle.ps1:
 #   bash setup.sh signer-bundle.tgz
 # After that the script is installed as `spincounter-signer`:
-#   spincounter-signer keygen     make the keys (once; never replaced)
+#   spincounter-signer keygen     make the keys, encrypted (once; never replaced)
+#   spincounter-signer unlock     give the passphrase after a reboot (kept in memory only)
+#   spincounter-signer lock       forget it: nothing is signed or swept until unlock
 #   spincounter-signer backup     show the seed words and hot key to write on paper
 #   spincounter-signer public     what the website needs, and the hot wallet addresses
 #   spincounter-signer start      turn signing and sweeping on
 #   spincounter-signer stop       turn them off
-#   spincounter-signer status     timers and the latest log lines
+#   spincounter-signer status     timers, lock state, the latest log lines
+#   spincounter-signer log        every payout and sweep so far
 #   spincounter-signer run        sign approved withdrawals now
-#   spincounter-signer sweep      sweep deposits now
+#   spincounter-signer sweep      sweep now
 #   spincounter-signer update signer-bundle.tgz   new code; keys and settings stay
 set -euo pipefail
 
@@ -28,6 +36,10 @@ DATA=/var/lib/spincounter-signer
 KEY=$DATA/wallet.json
 ENVF=$CONF/signer.env
 NODE=/usr/local/bin/node
+RUN=/run/spincounter-signer
+PASS=$RUN/passphrase
+LOGDIR=/var/log/spincounter-signer
+JOURNAL=$LOGDIR/payouts.jsonl
 NEW_TOKEN=
 
 say(){ printf '\n== %s\n' "$*"; }
@@ -36,6 +48,20 @@ need_root(){ [ "$(id -u)" -eq 0 ] || die "run as root (sudo spincounter-signer .
 # run as the service user, from a folder it can read
 as_signer(){ (cd / && runuser -u "$SVC" -- "$@"); }
 configured(){ [ -s "$KEY" ] && [ -f "$ENVF" ] && ! grep -q 'CHANGE_ME' "$ENVF"; }
+unlocked(){ [ -s "$PASS" ]; }
+setting(){ sed -n "s/^$1=//p" "$ENVF" 2>/dev/null | tail -n1; }
+# asks twice when making a key, once when unlocking; the answer goes to REPLY_PASS
+ask_passphrase(){
+ local again
+ read -r -s -p "Passphrase (12+ characters): " REPLY_PASS; echo
+ [ "${#REPLY_PASS}" -ge 12 ] || die "the passphrase must be at least 12 characters"
+ if [ "${1:-}" = new ]; then
+  read -r -s -p "Again: " again; echo
+  [ "$REPLY_PASS" = "$again" ] || die "the two passphrases differ"
+ fi
+}
+# in memory only (/run is tmpfs): gone after a reboot
+remember_passphrase(){ install -d -m 700 "$RUN"; (umask 077; printf '%s' "$REPLY_PASS" >"$PASS"); }
 
 check_ssh_key(){
  local f ok=0 files=(/root/.ssh/authorized_keys)
@@ -162,13 +188,20 @@ UMask=0077"
 Description=SpinCounter: $desc
 After=network-online.target time-sync.target
 Wants=network-online.target
+# locked (no passphrase since the last reboot): skipped quietly until spincounter-signer unlock
+ConditionPathExists=$PASS
 
 [Service]
 Type=oneshot
 User=$SVC
 Group=$SVC
 EnvironmentFile=$ENVF
-Environment=WALLET_FILE=$KEY
+Environment=WALLET_FILE=$KEY SIGNER_LOG=$JOURNAL
+# the passphrase reaches the service as a private copy; the key file is decrypted in memory only
+LoadCredential=passphrase:$PASS
+# the payout and sweep log: the one place it may write
+LogsDirectory=spincounter-signer
+LogsDirectoryMode=0700
 WorkingDirectory=$APP/current
 ExecStart=/usr/bin/flock --wait 900 $DATA $NODE $script
 TimeoutStartSec=30min
@@ -211,8 +244,8 @@ next_steps(){
   return
  fi
  say "Next"
- [ -s "$KEY" ] || echo "  1. spincounter-signer keygen     make the keys, then: spincounter-signer backup"
- echo "  2. nano $ENVF     set SPINCOUNTER_URL (and anything else marked CHANGE_ME)"
+ [ -s "$KEY" ] || echo "  1. spincounter-signer keygen     make the encrypted keys, then: spincounter-signer backup"
+ echo "  2. nano $ENVF     set SPINCOUNTER_URL, your alert channel, the cold wallet addresses and floats"
  echo "  3. spincounter-signer public     put those lines in the website's settings"
  echo "  4. spincounter-signer start"
 }
@@ -242,48 +275,53 @@ cmd_update(){
 cmd_keygen(){
  [ -e "$KEY" ] && die "a key file already exists at $KEY. It is never replaced: every player's deposit address comes from it"
  [ -x "$NODE" ] && [ -f "$APP/current/crypto/keygen.mjs" ] || die "install first: bash setup.sh signer-bundle.tgz"
- as_signer env CRYPTO_MAINNET=yes "$NODE" "$APP/current/crypto/keygen.mjs" "$KEY"
+ echo "Choose the passphrase that encrypts the key file. Keep it apart from the paper backup:"
+ echo "it is needed after every reboot (spincounter-signer unlock)."
+ ask_passphrase new
+ # a testnet key file (no CRYPTO_MAINNET); the passphrase goes in on stdin, never on a command line
+ printf '%s' "$REPLY_PASS" | as_signer env -u CRYPTO_MAINNET WALLET_PASSPHRASE_FILE=/dev/stdin "$NODE" "$APP/current/crypto/keygen.mjs" "$KEY"
  chmod 400 "$KEY"
+ remember_passphrase
  echo
- echo "Now write the backup on paper: spincounter-signer backup"
+ echo "Unlocked. Now write the backup on paper: spincounter-signer backup"
 }
 
 cmd_backup(){
  [ -s "$KEY" ] || die "no key file yet: spincounter-signer keygen"
+ unlocked || die "locked: spincounter-signer unlock"
  cat <<'EOF'
 
 Write ALL of this on paper. Two copies, kept in two different places.
 Never photograph it, never type it into a website, chat or cloud note.
 Anyone who has it can take every coin. Without it, a lost server means lost coins.
 EOF
- "$NODE" -e '
-  const k=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
-  const w=k.depositMnemonic.split(" ");
-  console.log("\nDeposit seed, "+w.length+" words:");
-  for(let i=0;i<w.length;i+=4)console.log("  "+w.slice(i,i+4).map((x,j)=>String(i+j+1).padStart(2)+". "+x.padEnd(9)).join("  "));
-  console.log("\nHot wallet key (not part of the words), 64 characters in groups of 4:");
-  console.log("  "+k.hotPrivateKey.slice(2).match(/.{4}/g).join(" "));
- ' "$KEY"
+ WALLET_PASSPHRASE_FILE=/dev/stdin "$NODE" "$APP/current/crypto/keyfile.mjs" backup "$KEY" <"$PASS" || die "could not open the key file"
  echo
  echo "When done, clear the screen: clear"
 }
 
 cmd_public(){
  [ -s "$KEY" ] || die "no key file yet: spincounter-signer keygen"
- "$NODE" -e '
-  const k=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
-  console.log("\nFor the website settings (public, safe to copy):");
-  console.log("HOT_WALLET_PUBKEY="+k.hotPublicKey);
-  for(const [env,x] of Object.entries(k.xpubs||{}))console.log(env+"="+x);
-  console.log("\nHot wallet addresses (send the float here; on tron also 100-200 TRX for fees):");
-  for(const [net,a] of Object.entries(k.hotAddresses||{}))console.log("  "+net.padEnd(12)+" "+a);
- ' "$KEY"
+ "$NODE" "$APP/current/crypto/keyfile.mjs" public "$KEY"
  echo
- echo "Also on the website: SIGNER_TOKEN (same as in $ENVF), CRYPTO_CHAINS, CRYPTO_MAINNET=yes"
+ echo "Also on the website: SIGNER_TOKEN (same as in $ENVF) and CRYPTO_CHAINS (same list)."
 }
+
+cmd_unlock(){
+ [ -s "$KEY" ] || die "no key file yet: spincounter-signer keygen"
+ ask_passphrase
+ printf '%s' "$REPLY_PASS" | WALLET_PASSPHRASE_FILE=/dev/stdin "$NODE" "$APP/current/crypto/keyfile.mjs" check "$KEY" >/dev/null || die "wrong passphrase"
+ remember_passphrase
+ echo "Unlocked until the next reboot or spincounter-signer lock."
+}
+
+cmd_lock(){ rm -f "$PASS"; echo "Locked: nothing is signed or swept until spincounter-signer unlock."; }
 
 cmd_start(){
  configured || die "not ready: make the keys (spincounter-signer keygen) and fill every CHANGE_ME in $ENVF"
+ unlocked || die "locked: spincounter-signer unlock"
+ if [ -z "$(setting ALERT_TELEGRAM_BOT_TOKEN)$(setting ALERT_WEBHOOK_URL)" ]; then echo "WARNING: no alert channel in $ENVF: payouts and sweeps are only logged."; fi
+ if [ -z "$(grep -E '^COLD_WALLET_[A-Z0-9_]+=.+' "$ENVF" || true)" ]; then echo "WARNING: no COLD_WALLET_ address in $ENVF: nothing above the float leaves the hot wallet."; fi
  systemctl enable --now spincounter-signer.timer spincounter-sweeper.timer
  say "Checking the website connection"
  systemctl start spincounter-signer.service || true
@@ -298,19 +336,22 @@ cmd_stop(){
 }
 
 cmd_status(){
+ if unlocked; then echo "Key file: unlocked"; else echo "Key file: LOCKED (nothing is signed or swept): spincounter-signer unlock"; fi
  systemctl list-timers 'spincounter-*' --all --no-pager
  echo
+ if [ -s "$JOURNAL" ]; then echo "Latest payouts and sweeps ($JOURNAL):"; tail -n 8 "$JOURNAL"; echo; fi
  journalctl -u spincounter-signer -u spincounter-sweeper -n 30 --no-pager -o short-iso
 }
 
 cmd_run(){ systemctl start spincounter-signer.service || true; journalctl -u spincounter-signer -n 15 --no-pager -o cat; echo "(no new lines: nothing approved to sign)"; }
+cmd_log(){ [ -s "$JOURNAL" ] && cat "$JOURNAL" || echo "No payouts or sweeps yet."; }
 cmd_sweep(){ systemctl start spincounter-sweeper.service || true; journalctl -u spincounter-sweeper -n 30 --no-pager -o cat; }
 
 need_root
 case "${1:-}" in
  install) cmd_install "${2:-}";;
  update) cmd_update "${2:-}";;
- keygen|backup|public|start|stop|status|run|sweep) "cmd_$1";;
+ keygen|unlock|lock|backup|public|start|stop|status|log|run|sweep) "cmd_$1";;
  *.tgz) cmd_install "$1";;
- *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+ *) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac

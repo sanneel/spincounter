@@ -22,12 +22,13 @@ export function rpcClient(chain,env=process.env){
  return createPublicClient({transport:http(chain.rpc,{timeout:15000,retryCount:2})});
 }
 
-export function makeCryptoService({config,store,clients={},prices:givenPrices,log=console,now=()=>Date.now()}){
+// notify(text): a message to the operator (alerts.mjs), e.g. a withdrawal waiting for approval.
+export function makeCryptoService({config,store,clients={},prices:givenPrices,log=console,now=()=>Date.now(),notify=async()=>{}}){
  const prices=givenPrices??makePrices({coins:config.priced??[],fixed:config.fixedPrices??null,log,now});
  const client=key=>clients[key]??=rpcClient(config.chains[key]);
  const status=Object.fromEntries(Object.keys(config.chains).map(k=>[k,{ready:false,error:null,head:null,safe:null,cursor:null}]));
  const watchers={},verifiers={};
- const wallet=makeWallet({store,config,prices,verifiers,now,log});
+ const wallet=makeWallet({store,config,prices,verifiers,now,log,notify});
  for(const [key,c] of Object.entries(config.chains)){
   if(c.family==='evm')continue;
   const make=c.family==='utxo'?makeUtxoWatcher:makeTronWatcher;

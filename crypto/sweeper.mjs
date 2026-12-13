@@ -10,15 +10,26 @@
 //
 // SWEEP_MIN (stablecoin amount on EVM, default 20): smaller balances wait, so gas does not eat them.
 // BTC/LTC/TRON use sweepMin from chains.json (SWEEP_MIN_<KEY> overrides, e.g. SWEEP_MIN_BITCOIN=0.005).
+//
+// Cold sweep (BTC/LTC/TRON): after the deposits, everything in the hot wallet above
+// HOT_FLOAT_<KEY> goes to COLD_WALLET_<KEY>, the one cold wallet address for that
+// network. Both come from the signer's own settings, never from the website.
+// COLD_SWEEP_MIN_<KEY> (default sweepMin) skips sweeps too small to be worth the fee.
+// e.g. COLD_WALLET_BTC_TESTNET4=tb1q... HOT_FLOAT_BTC_TESTNET4=0.005
+// A changed cold address is logged and alerted the first time it is used.
+// Every sweep is written to SIGNER_LOG and sent as an alert.
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {encodeFunctionData,erc20Abi,getAddress,parseUnits,formatUnits} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
-import {readKeyFile,chainFor,server} from './tools.mjs';
+import {readKeyFile,checkKeyNetwork,chainFor,server} from './tools.mjs';
+import {makeJournal} from './journal.mjs';
+import {makeAlerts} from './alerts.mjs';
+import {txLink} from './signer.mjs';
 import {depositAccount,addressOfKey} from './hd.mjs';
 import {envName} from './config.mjs';
-import {sweepUtxo} from './utxo.mjs';
-import {sweepTron,compressedOf} from './tron.mjs';
+import {sweepUtxo,coldSweepUtxo,outScript} from './utxo.mjs';
+import {sweepTron,coldSweepTron,compressedOf,isTronAddress} from './tron.mjs';
 
 async function send(chain,account,tx){
  const rpc=chain.client;
@@ -54,19 +65,72 @@ export async function sweep({chain,keys,addresses,hotWallet,min='20',log=console
  return moved;
 }
 
+// The hot wallet's balance above the float, to the cold wallet. -> number of transactions sent.
+export async function coldSweep({chain,keys,env=process.env,addresses=[],journal,alert=async()=>{},log=console,pause}){
+ const k=envName(chain.key),cold=String(env['COLD_WALLET_'+k]||'').trim(),float=env['HOT_FLOAT_'+k];
+ if(!cold)return 0;
+ if(chain.family==='evm')throw new Error(chain.key+': cold sweep is for BTC, LTC and TRON');
+ if(float===undefined||float===''||!(Number(float)>=0))throw new Error(`${chain.key}: set HOT_FLOAT_${k}, the amount the hot wallet keeps (COLD_WALLET_${k} is set)`);
+ if(addresses.some(a=>a.address===cold))throw new Error(`${chain.key}: the cold wallet ${cold} is a player's deposit address`);
+ const min=env['COLD_SWEEP_MIN_'+k]||chain.sweepMin||'0',name=chain.name||chain.key;
+ // checked before anything is recorded: the one allowed destination must be a valid, outside address of this network
+ const hot=addressOfKey(compressedOf(keys.hotPrivateKey),chain),script=a=>Buffer.from(outScript(a,chain)??[]).toString('hex');
+ if(chain.family==='utxo'?!script(cold):!isTronAddress(cold))throw new Error(`${chain.key}: the cold wallet ${cold} is not a ${name} address`);
+ if(chain.family==='utxo'?script(cold)===script(hot):cold===hot)throw new Error(`${chain.key}: the cold wallet is the hot wallet`);
+ // a different cold address than last time: on the record, and you hear about it
+ const prev=journal.last('cold-address',chain.key);
+ if(prev?.to!==cold){
+  journal.add('cold-address',{chain:chain.key,from:prev?.to??null,to:cold});
+  await alert(prev?`Cold wallet for ${name} CHANGED from ${prev.to} to ${cold}. If you did not change it, stop the signer now: spincounter-signer stop`:`Cold wallet for ${name} set to ${cold}`);
+ }
+ const sent=[];
+ if(chain.family==='utxo'){
+  const r=await coldSweepUtxo({chain,api:chain.api,privateKey:Buffer.from(keys.hotPrivateKey.slice(2),'hex'),publicKey:compressedOf(keys.hotPrivateKey),cold,float,min});
+  if(r.skipped)log.log(chain.key+': hot wallet within float + '+min+' (excess '+formatUnits(r.excess,8)+' '+chain.coin+')');
+  else sent.push({coin:chain.coin,amount:r.amount,decimals:8,txid:r.txid});
+ }else sent.push(...await coldSweepTron({chain,api:chain.api,hotKey:keys.hotPrivateKey,cold,float,min,pause}));
+ for(const x of sent){
+  const amount=formatUnits(x.amount,x.decimals);
+  journal.add('cold-sweep',{chain:chain.key,coin:x.coin,amount,raw:x.amount.toString(),to:cold,txid:x.txid,float:String(float)});
+  log.log('cold sweep',amount,x.coin,'->',cold,x.txid);
+  await alert(`Cold sweep: ${amount} ${x.coin} on ${name} from the hot wallet to ${cold} (the hot wallet keeps ${float}). ${txLink(chain,x.txid)}`);
+ }
+ return sent.length;
+}
+
+// One network: deposits into the hot wallet, then the hot wallet above the float to the cold wallet.
+// api: the website (signer token). Every sweep goes to the journal and to alert().
+export async function sweepChain({chain,keys,api,journal,alert=async()=>{},env=process.env,log=console,pause}){
+ const key=chain.key,name=chain.name||key;
+ checkKeyNetwork(keys,chain);
+ const {addresses,hotWallet}=await api.get('/api/signer/addresses?chain='+encodeURIComponent(key));
+ const onSwept=async x=>{
+  const amount=formatUnits(x.amount,x.decimals);
+  journal.add('sweep',{chain:key,coin:x.coin,amount,raw:x.amount.toString(),to:hotWallet,txid:x.txid,inputs:x.inputs??null,from:x.from??null});
+  await alert(`Deposit sweep: ${amount} ${x.coin} on ${name} into the hot wallet${x.inputs?' ('+x.inputs+' deposit outputs)':''}. ${txLink(chain,x.txid)}`);
+ };
+ let deposits;
+ if(chain.family==='evm')return {deposits:await sweep({chain,keys,addresses,hotWallet,min:env.SWEEP_MIN||'20',log}),cold:0};
+ const account=depositAccount(keys.depositMnemonic,chain.path),min=env['SWEEP_MIN_'+envName(key)]||chain.sweepMin;
+ if(keys.xpubs?.[chain.xpubEnv]&&keys.xpubs[chain.xpubEnv]!==account.xpub)throw new Error('key file: mnemonic and '+chain.xpubEnv+' do not match');
+ if(addressOfKey(compressedOf(keys.hotPrivateKey),chain)!==hotWallet)throw new Error(key+': server hot wallet does not match the key file');
+ if(chain.family==='utxo')deposits=await sweepUtxo({chain,api:chain.api,addresses,keyOf:i=>account.node(i),hotAddress:hotWallet,min,log,onSwept});
+ else deposits=await sweepTron({chain,api:chain.api,addresses,keyOf:i=>'0x'+Buffer.from(account.node(i).privateKey).toString('hex'),hotKey:keys.hotPrivateKey,hotAddress:hotWallet,min,log,pause,onSwept});
+ return {deposits,cold:await coldSweep({chain,keys,env,addresses,journal,alert,log,pause})};
+}
+
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
  const keys=readKeyFile(process.env.WALLET_FILE),api=server();
+ if(!process.env.SIGNER_LOG)throw new Error('Set SIGNER_LOG to the payout and sweep log file');
+ const journal=makeJournal(process.env.SIGNER_LOG),alerts=makeAlerts(process.env);
  for(const key of String(process.env.CRYPTO_CHAINS||'').split(/[ ,]+/).filter(Boolean)){
-  const chain=chainFor(key),{addresses,hotWallet}=await api.get('/api/signer/addresses?chain='+encodeURIComponent(key));
-  let n;
-  if(chain.family==='evm')n=await sweep({chain,keys,addresses,hotWallet,min:process.env.SWEEP_MIN||'20'});
-  else{
-   const account=depositAccount(keys.depositMnemonic,chain.path),min=process.env['SWEEP_MIN_'+envName(key)]||chain.sweepMin;
-   if(keys.xpubs?.[chain.xpubEnv]&&keys.xpubs[chain.xpubEnv]!==account.xpub)throw new Error('key file: mnemonic and '+chain.xpubEnv+' do not match');
-   if(addressOfKey(compressedOf(keys.hotPrivateKey),chain)!==hotWallet)throw new Error(key+': server hot wallet does not match the key file');
-   if(chain.family==='utxo')n=await sweepUtxo({chain,api:chain.api,addresses,keyOf:i=>account.node(i),hotAddress:hotWallet,min});
-   else n=await sweepTron({chain,api:chain.api,addresses,keyOf:i=>'0x'+Buffer.from(account.node(i).privateKey).toString('hex'),hotKey:keys.hotPrivateKey,hotAddress:hotWallet,min});
+  try{
+   const r=await sweepChain({chain:chainFor(key),keys,api,journal,alert:alerts.send});
+   console.log(key+':',r.deposits,'deposit sweep(s),',r.cold,'cold sweep(s)');
+  }catch(e){
+   process.exitCode=1;
+   console.error(key+':',e.shortMessage||e.message);
+   await alerts.send(`Sweep on ${key} failed: ${e.shortMessage||e.message}`);
   }
-  console.log(key+':',n,'sweep(s)');
  }
 }

@@ -88,7 +88,7 @@
   sel.replaceChildren(...d.chains.flatMap(c=>c.tokens.map(t=>{const o=el("option",t+" on "+c.name);o.value=c.key+"|"+t;return o;})));
   if(keep)sel.value=keep;
   by("wUnits").min=d.limits.min;by("wUnits").max=d.limits.max;
-  by("limits").textContent="From "+money(d.limits.min)+" to "+money(d.limits.max)+" per withdrawal, "+money(d.limits.daily)+" a day. The host approves each one by hand.";
+  by("limits").textContent="From "+money(d.limits.min)+" to "+money(d.limits.max)+" per withdrawal, "+money(d.limits.daily)+" a day. "+(d.limits.auto?"Up to "+money(d.limits.auto)+" goes out automatically; larger withdrawals are approved by hand.":"The host approves each one by hand.");
   by("withdrawals").replaceChildren(...(d.withdrawals.length?d.withdrawals.map(w=>withdrawalItem(w,false)):[el("li","None yet")]));
   quote();
  }

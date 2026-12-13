@@ -44,11 +44,20 @@
 - გასაღებები, `.env` და key ფაილი რეპოში არასდროს უნდა მოხვდეს. `keygen.mjs` რეპოს შიგნით ფაილს არ ჩაწერს.
 
 ## ტესტნეტზე გაშვება: BTC testnet4 და TRON Nile
-1. `node crypto/keygen.mjs %USERPROFILE%\.spincounter-testnet\wallet.json`: ბეჭდავს ყველა xpub-ს, `HOT_WALLET_PUBKEY`-ს და ცხელი საფულის მისამართს თითო ქსელზე.
+1. `node crypto/keygen.mjs %USERPROFILE%\.spincounter-testnet\wallet.json` (პაროლი `WALLET_PASSPHRASE_FILE`-ით ან `WALLET_PASSPHRASE`-ით, მინიმუმ 12 სიმბოლო): ფაილი დაშიფრულია და მონიშნულია როგორც testnet. ბეჭდავს ყველა xpub-ს, `HOT_WALLET_PUBKEY`-ს და ცხელი საფულის მისამართს თითო ქსელზე.
 2. ცხელი საფულე შეავსეთ: testnet4 BTC (ფაუსეტიდან), Nile TRX და Nile USDT (nileex.io-ს ფაუსეტი).
 3. სერვერი: `CRYPTO_PAYMENTS=on CRYPTO_CHAINS=btcTestnet4,tronNile DEPOSIT_XPUB_BTC_TEST=… DEPOSIT_XPUB_TRON=… HOT_WALLET_PUBKEY=… SIGNER_TOKEN=… ADMIN_STEAMID=… LOCAL_TEST_LOGIN=yes node server.mjs`
-4. `/wallet`-ზე აიღეთ დეპოზიტის მისამართები და სხვა საფულიდან გაგზავნეთ. ჩარიცხვის შემდეგ: KYC, გატანის მოთხოვნა, დამტკიცება, `node crypto/signer.mjs`. `testnet-check.mjs` ჯერ მხოლოდ EVM-ს ამოწმებს.
+4. `/wallet`-ზე აიღეთ დეპოზიტის მისამართები და სხვა საფულიდან გაგზავნეთ. ჩარიცხვის შემდეგ: გატანის მოთხოვნა, დამტკიცება, `SIGNER_LOG=… node crypto/signer.mjs`. `testnet-check.mjs` ჯერ მხოლოდ EVM-ს ამოწმებს.
 5. ltcTestnet: litecoinspace-ის სატესტო API წერის დროს არ მუშაობდა (HTTP 502). საჭიროა საკუთარი electrs და `RPC_URL_LTC_TESTNET`.
+
+## ხელმომწერის სერვერი და დაცვა (მხოლოდ ტესტნეტი)
+ნაბიჯ-ნაბიჯ ინსტრუქცია: [deploy/signer/README.md](deploy/signer/README.md). ქსელები: Bitcoin testnet4, Litecoin testnet, Tron Nile.
+- **დაშიფრული key ფაილი** (`crypto/keyfile.mjs`): სიტყვები და ცხელი გასაღები დაშიფრულია AES-256-GCM-ით, გასაღები პაროლიდან scrypt-ით მიიღება. პაროლი დისკზე არ ინახება: სერვერის გადატვირთვის შემდეგ `spincounter-signer unlock`. დაუშიფრავ ფაილს ხელმომწერი არ გამოიყენებს. testnet ფაილი რეალურ ქსელზე უარყოფილია.
+- **ავტომატური და ხელით დამტკიცება** (ვებსაიტი): `AUTO_APPROVE_MAX` S$-მდე გატანა თავისით მტკიცდება, სანამ 24 საათში ავტომატურად დამტკიცებულის ჯამი `AUTO_APPROVE_DAILY`-ს არ გადააჭარბებს. უფრო დიდი მასპინძელს ელოდება და მასპინძელი შეტყობინებას იღებს. `AUTO_APPROVE_MAX=0` (ნაგულისხმევი): ყველაფერი ხელით.
+- **ხელმომწერის ლიმიტები**, ვებსაიტისგან დამოუკიდებლად: ერთ გატანაზე `SIGNER_MAX_*`, 24 საათში `SIGNER_DAILY_MAX_USD/BTC/LTC`. ლიმიტს გადაცილებული გატანა ელოდება, შეტყობინება ერთხელ მოდის.
+- **ცივ საფულეში გადატანა** (`crypto/sweeper.mjs`): ცხელ საფულეში `HOT_FLOAT_<ქსელი>`-ზე მეტი თანხა მიდის ერთადერთ მისამართზე `COLD_WALLET_<ქსელი>`. ორივე მხოლოდ ხელმომწერის პარამეტრებშია, ვებსაიტიდან მისი შეცვლა შეუძლებელია. მისამართის ცვლილება ჩაიწერება და შეტყობინება მოდის.
+- **ჟურნალი და შეტყობინებები** (`crypto/journal.mjs`, `crypto/alerts.mjs`): ყოველი გატანა და გადატანა იწერება `SIGNER_LOG`-ში (JSON ხაზები), და თითოეულზე მოდის შეტყობინება Telegram-ში (`ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`) ან webhook-ზე (`ALERT_WEBHOOK_URL`). 24-საათიანი ლიმიტი ამ ჟურნალით ითვლება.
+- ტესტები: `crypto-testnet-safety.test.mjs` (დეპოზიტის აღმოჩენა სამივე ქსელზე, დაშიფვრა, ლიმიტები, ავტომატური დამტკიცება, ცივი გადატანა, ჟურნალი, შეტყობინებები).
 
 ## ტესტნეტზე გაშვება (Ethereum Sepolia)
 1. `node crypto/keygen.mjs %USERPROFILE%\.spincounter-testnet\wallet.json`: ახალი სატესტო seed და ცხელი გასაღები, რეპოს გარეთ.
