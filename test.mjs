@@ -98,7 +98,7 @@ test('classic 1v1: create a table with any stake, a second player joins, both re
 test('spin 2v2: four seats, the wheel fixes the prize when all are ready, the winning side splits it',async t=>{
  const {post,state,users}=await lobbyApp(t);const [a,b,c,d]=users;
  await post('/api/tables',a,{kind:'spin',format:'2v2',stake:10});
- const tb=(await state(b)).tables[0];assert.equal(tb.label,'Spin Counter 2v2');assert.equal(tb.top,50);assert.equal(tb.total,4);
+ const tb=(await state(b)).tables[0];assert.equal(tb.label,'Spin Counter 2v2');assert.equal(tb.top,100);assert.equal(tb.total,4);
  await post('/api/join',b,{tableId:tb.id,team:0});await post('/api/join',c,{tableId:tb.id});await post('/api/join',d,{tableId:tb.id});
  const teams=(await state(a)).table.teams;assert.equal(teams[0].length,2);assert.equal(teams[1].length,2);
  for(const u of [a,b,c])await post('/api/ready',u);
@@ -176,7 +176,7 @@ test('Spin Counter 1v1 is a 4-player bracket: two semifinals queue for servers, 
   async poll(){return {ready:true,address:'192.0.2.70:27015',status:'ready'}},async stop(){return {stopped:true}}};
  const {post,state,users}=await lobbyApp(t,{},{provider});const [a,b,c,d]=users;
  await post('/api/tables',a,{kind:'spin',format:'1v1',stake:10});
- const tb=(await state(b)).tables[0];assert.equal(tb.bracket,true);assert.equal(tb.total,4);assert.equal(tb.top,50);
+ const tb=(await state(b)).tables[0];assert.equal(tb.bracket,true);assert.equal(tb.total,4);assert.equal(tb.top,100);
  for(const u of [b,c,d])assert.equal((await post('/api/join',u,{tableId:tb.id})).status,200);
  for(const u of [a,b,c,d])await post('/api/ready',u);await tick();
  let s=await state(a);assert.equal(s.table.phase,'playing');assert.deepEqual(s.table.matches.map(m=>m.state),['live','queued']);

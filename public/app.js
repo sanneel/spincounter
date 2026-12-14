@@ -65,35 +65,48 @@
 
   /* ---------- the SpinCounter wheel ---------- */
   const times = n => n+"×";
-  // The wheel's faces: equal slices to the eye, the most common multiple between the others.
-  // The real chances are always listed next to it.
+  // The wheel's faces: one equal slice per multiple, small and big taking turns (3× 10× 4× 50× 5× 100×).
+  // The slices are equal to the eye; the real chances are always listed next to it.
   function wheelFaces(segs){
-    if(!segs?.length)return [];
-    const common=segs.reduce((a,b)=>b.chance>a.chance?b:a),top=segs.reduce((a,b)=>b.times>a.times?b:a);
-    const others=segs.filter(x=>x!==common).map(x=>({times:x.times,left:x===top?1:Math.max(1,Math.round(Math.sqrt(x.chance)/2))}));
-    const rest=[];while(others.some(x=>x.left>0))for(const x of others)if(x.left>0){rest.push(x.times);x.left--;}
-    const n=Math.max(12,Math.min(24,rest.length*3)),faces=Array(n).fill(common.times);
-    rest.slice(0,Math.floor(n/2)).forEach((t,k,list)=>{faces[(Math.floor(k*n/list.length)+1)%n]=t;});
+    const list=(segs||[]).map(x=>x.times).sort((a,b)=>a-b),half=Math.ceil(list.length/2),faces=[];
+    for(let i=0;i<half;i++){faces.push(list[i]);if(list[half+i]!==undefined)faces.push(list[half+i]);}
     return faces;
   }
   const SVG="http://www.w3.org/2000/svg";
   function svgEl(tag,attrs){const n=document.createElementNS(SVG,tag);for(const [k,v] of Object.entries(attrs||{}))n.setAttribute(k,v);return n;}
   // The wheel of the SpinCounter room: a metal rim, the faces, the mark in the hub and the pin on top.
-  function drawWheel(svg,faces,top){
-    const n=faces.length,R=108,g=svgEl("g",{class:"wheel-rot"});
+  // Every multiple has its own colour, from cool (small prizes) to hot (big ones); the biggest is always SpinCounter orange.
+  // [light, dark, dark text]
+  const SLICE_COLORS=[["#4f8dff","#1d4ed8"],["#2dd4bf","#0f766e"],["#b47cff","#6d28d9"],["#ff5fa8","#be185d"],["#ffd23f","#c98a00",true],["#4ade80","#15803d",true],["#ff5a5a","#b91c1c"],["#38d5f0","#0e7490"],["#c0f055","#4d7c0f",true],["#f08cff","#a21caf"],["#7dd3fc","#0369a1",true]];
+  const TOP_COLOR=["#ffa04d","#e2490b"];
+  function sliceColors(segs){
+    const list=segs.map(x=>x.times).sort((a,b)=>a-b),out=new Map();
+    list.forEach((t,r)=>out.set(t,r===list.length-1?TOP_COLOR:SLICE_COLORS[r%SLICE_COLORS.length]));
+    return out;
+  }
+  // The amount on a slice: "1,250", or "12.5K" from 10,000 up; the unit goes under it.
+  const shortAmount = v => v>=10000?(Math.round(v/100)/10).toLocaleString("en-US")+"K":(Math.round(v*100)/100).toLocaleString("en-US");
+  // The wheel of the SpinCounter room: a metal rim, a coloured slice for every prize with its amount, the mark in the hub and the pin on top.
+  function drawWheel(svg,faces,colors,stake){
+    const n=faces.length,R=108,g=svgEl("g",{class:"wheel-rot"}),few=n<=8;
     const defs=svgEl("defs");
-    const grad=(id,attrs,stops)=>{const l=svgEl("linearGradient",{id,...attrs});for(const [o,c] of stops)l.append(svgEl("stop",{offset:o,"stop-color":c}));defs.append(l);};
+    const grad=(id,attrs,stops,tag="linearGradient")=>{const l=svgEl(tag,{id,...attrs});for(const [o,c,a] of stops)l.append(svgEl("stop",{offset:o,"stop-color":c,...(a!==undefined?{"stop-opacity":a}:{})}));defs.append(l);};
     grad("wheelRim",{x2:".35",y2:"1"},[[0,"#e0ddd7"],[.18,"#80786e"],[.43,"#373633"],[.71,"#141313"],[1,"#71685f"]]);
-    grad("wheelTop",{x2:".18",y2:"1"},[[0,"#ffad54"],[.5,"#ff7024"],[1,"#b73808"]]);
+    grad("wheelGloss",{x1:"0",y1:"0",x2:"0",y2:"1"},[[0,"#fff",.2],[.45,"#fff",0],[1,"#000",.18]]);
+    const ids=new Map();
+    for(const [t,c] of colors){const id="wc"+t;ids.set(t,id);grad(id,{cx:0,cy:0,r:R,gradientUnits:"userSpaceOnUse"},[[0,c[1]],[.42,c[1]],[1,c[0]]],"radialGradient");}
+    const unit=state?.wallet?"S$":"PTS",big=few?(n<=4?27:24):14,small=few?9:7,ry=few?-74:-80;
     faces.forEach((t,i)=>{
-      const a0=(i/n)*2*Math.PI-Math.PI/2,a1=((i+1)/n)*2*Math.PI-Math.PI/2,mid=(i+0.5)/n*360;
-      const p=svgEl("path",{d:"M0 0L"+(R*Math.cos(a0)).toFixed(2)+" "+(R*Math.sin(a0)).toFixed(2)+"A"+R+" "+R+" 0 0 1 "+(R*Math.cos(a1)).toFixed(2)+" "+(R*Math.sin(a1)).toFixed(2)+"Z",class:"slice"+(t===top?" top":i%2?" b":"")});
-      p.dataset.i=i;g.append(p);
-      // labels on the lower half are turned so they never read upside down
-      const flip=mid>90&&mid<270?" rotate(180 0 -78)":"";
-      const txt=svgEl("text",{x:0,y:-78,transform:"rotate("+mid.toFixed(2)+")"+flip,class:"lab"+(t===top?" top":"")});
-      txt.textContent=times(t);g.append(txt);
-      g.append(svgEl("circle",{cy:-100,r:1.2,transform:"rotate("+mid.toFixed(2)+")",class:"stud"+(t===top?" top":"")}));
+      const a0=(i/n)*2*Math.PI-Math.PI/2,a1=((i+1)/n)*2*Math.PI-Math.PI/2,mid=(i+0.5)/n*360,c=colors.get(t);
+      const face=svgEl("g",{class:"face"+(c[2]?" dark":"")});face.dataset.i=i;
+      face.append(svgEl("path",{d:"M0 0L"+(R*Math.cos(a0)).toFixed(2)+" "+(R*Math.sin(a0)).toFixed(2)+"A"+R+" "+R+" 0 0 1 "+(R*Math.cos(a1)).toFixed(2)+" "+(R*Math.sin(a1)).toFixed(2)+"Z",class:"wslice",fill:"url(#"+ids.get(t)+")"}));
+      const at="rotate("+mid.toFixed(2)+")";
+      const label=shortAmount(stake*t),size=label.length>=5?Math.round(big*0.8):big;
+      const amount=svgEl("text",{x:0,y:ry,transform:at,class:"wlab","font-size":size});amount.textContent=label;
+      const u=svgEl("text",{x:0,y:ry+size*0.72+2,transform:at,class:"wunit","font-size":small});u.textContent=unit;
+      for(const x of [amount,u]){x.dataset.mid=mid;x.dataset.pivot=ry+8;}
+      face.append(amount,u,svgEl("circle",{cy:-101,r:1.3,transform:"rotate("+mid.toFixed(2)+")",class:"wstud"}));
+      g.append(face);
     });
     const hub=svgEl("g",{class:"wheel-hub"});
     hub.append(svgEl("circle",{r:30,fill:"#090909",stroke:"url(#wheelRim)","stroke-width":2.5}),svgEl("circle",{r:26,fill:"#191818",stroke:"#3c3834","stroke-width":.6}),
@@ -103,9 +116,18 @@
       svgEl("circle",{r:121,fill:"#181817",stroke:"url(#wheelRim)","stroke-width":3}),
       svgEl("circle",{r:115.5,fill:"none",stroke:"#b4aca2","stroke-width":2.4,pathLength:360,"stroke-dasharray":".5 3.5"}),
       svgEl("circle",{r:110,fill:"#101010",stroke:"#ff7627","stroke-width":1}),
-      g,hub,
+      g,svgEl("circle",{r:R,fill:"url(#wheelGloss)",class:"gloss"}),hub,
       svgEl("path",{class:"pin",d:"M-11 -124Q-12 -128 -8 -128H8Q12 -128 11 -124L0 -100Z"}));
+    orientLabels(svg,0);
     return g;
+  }
+  // Labels that sit on the lower half of the wheel (after it turned by `turn` degrees) are flipped,
+  // so they never read upside down; the winning slice, at the top, always reads upright.
+  function orientLabels(svg,turn){
+    for(const x of svg.querySelectorAll(".wlab,.wunit")){
+      const mid=Number(x.dataset.mid),at=((mid+turn)%360+360)%360;
+      x.setAttribute("transform","rotate("+mid.toFixed(2)+")"+(at>90&&at<270?" rotate(180 0 "+x.dataset.pivot+")":""));
+    }
   }
   // Which face the wheel stops on: one of the faces with the result, the same one on every screen.
   function landing(faces,w){
@@ -118,12 +140,14 @@
   // The wheel, the prize above it and the odds under it. Returns whether the wheel has stopped.
   function renderWheel(t){
     const w=t.wheel,stage=by("stage");
-    const faces=wheelFaces(w.segments),list=w.segments.map(x=>x.times),top=Math.max(...list),svg=by("wheelSvg");
-    if(wheelFor!==t.id+JSON.stringify(w.segments)){wheelFor=t.id+JSON.stringify(w.segments);wheelSpun="";drawWheel(svg,faces,top);}
+    const faces=wheelFaces(w.segments),list=w.segments.map(x=>x.times),top=Math.max(...list),svg=by("wheelSvg"),colors=sliceColors(w.segments);
+    const key=t.id+JSON.stringify(w.segments)+t.stake+Boolean(state.wallet);
+    if(wheelFor!==key){wheelFor=key;wheelSpun="";drawWheel(svg,faces,colors,t.stake);}
     const g=svg.querySelector(".wheel-rot");
     by("wheelOdds").replaceChildren(...w.segments.map(x=>{
-      const li=el("li");li.append(el("b",times(x.times)),el("span",money(t.stake*x.times)),el("small",x.chance+"%"));
-      if(x.times===top)li.className="top";
+      const li=el("li");li.style.setProperty("--c",colors.get(x.times)[0]);
+      li.title=times(x.times)+" the entry";
+      li.append(el("i",undefined,"dot"),el("b",money(t.stake*x.times)),el("small",x.chance+"%"));
       if(w.result&&stage.classList.contains("landed")&&x.times===w.result.times)li.classList.add("hit");
       return li;
     }));
@@ -131,7 +155,7 @@
     show("wheelSeedRow",Boolean(w.result));if(w.result)set("wheelSeed",w.result.seed);
     if(!w.result){
       stage.classList.remove("landed");
-      g.style.transition="none";g.style.transform="";svg.querySelectorAll(".hit").forEach(x=>x.classList.remove("hit"));
+      g.style.transition="none";g.style.transform="";svg.querySelectorAll(".hit").forEach(x=>x.classList.remove("hit"));orientLabels(svg,0);
       set("stPrizeLabel","Match prize");set("stPrize",moneyRange(t.stake*Math.min(...list),t.stake*top));
       return false;
     }
@@ -144,12 +168,12 @@
       g.style.transition=fresh?"transform 5.2s cubic-bezier(.12,.72,.08,1)":"none";
       g.style.transform="rotate("+(turn-360*(fresh?6:0))+"deg)";
       stage.classList.toggle("landed",!fresh);
-      if(fresh)setTimeout(()=>{if(wheelSpun!==t.id)return;stage.classList.add("landed");g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");render();},5300);
-      else g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");
+      if(fresh)setTimeout(()=>{if(wheelSpun!==t.id)return;stage.classList.add("landed");orientLabels(svg,turn);g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");render();},5300);
+      else{orientLabels(svg,turn);g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");}
     }
     const landed=stage.classList.contains("landed");
-    set("stPrizeLabel",landed?"The wheel landed on":"The wheel is spinning");
-    set("stPrize",landed?times(w.result.times)+" · "+money(t.stake*w.result.times):"Spinning…");
+    set("stPrizeLabel",landed?"The wheel landed on "+times(w.result.times):"The wheel is spinning");
+    set("stPrize",landed?money(t.stake*w.result.times):"Spinning…");
     return landed;
   }
   let oddsKey="";

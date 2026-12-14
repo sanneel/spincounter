@@ -263,15 +263,16 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 .big-wheel{width:100%;max-width:440px;margin:0 auto;aspect-ratio:1;filter:drop-shadow(0 17px 17px #0009)}
 .big-wheel svg{display:block;width:100%;height:100%;overflow:visible}
 .big-wheel .wheel-rot{transform-origin:0 0}
-.big-wheel .slice{fill:#1c1c1c;stroke:#0c0b09;stroke-width:1.1}
-.big-wheel .slice.b{fill:#272726}
-.big-wheel .slice.top{fill:url(#wheelTop)}
-.big-wheel .slice.hit{fill:#f8f2eb}
-.big-wheel .lab{fill:#f9f3e9;font:900 15px Club,sans-serif;text-anchor:middle;dominant-baseline:middle;letter-spacing:-.3px}
-.big-wheel .lab.top{fill:#170c06}
-.big-wheel .slice.hit+.lab{fill:#170c06}
-.big-wheel .stud{fill:#7e7a73}
-.big-wheel .stud.top{fill:#fff}
+.big-wheel .wslice{stroke:#0b0a09;stroke-width:1.6;stroke-linejoin:round}
+.big-wheel .wlab{fill:#fff;font-family:Club,sans-serif;font-weight:900;text-anchor:middle;dominant-baseline:middle;letter-spacing:-.5px;paint-order:stroke;stroke:#00000059;stroke-width:2px}
+.big-wheel .wunit{fill:#ffffffd0;font-family:Club,sans-serif;font-weight:800;text-anchor:middle;dominant-baseline:middle;letter-spacing:1.2px}
+.big-wheel .dark .wlab{fill:#1a1206;stroke:#ffffff40}
+.big-wheel .dark .wunit{fill:#1a1206cc}
+.big-wheel .wstud{fill:#ffffffb3}
+.big-wheel .gloss{pointer-events:none}
+.big-wheel .face{transition:opacity .5s}
+.stage.landed .big-wheel .face:not(.hit){opacity:.38}
+.big-wheel .face.hit .wslice{stroke:#fff;stroke-width:2.6}
 .big-wheel .pin{fill:#ff6c1c;stroke:#ffd59e;stroke-width:1}
 
 /* the semifinals */
@@ -335,13 +336,18 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 
 /* the odds */
 .stage-odds{display:flex;align-items:center;gap:clamp(20px,3.6vw,53px);min-height:94px;padding:12px clamp(20px,2.6vw,38px);border-radius:20px;background:#151516}
-.stage-odds ul{flex:1;display:flex;justify-content:space-between;gap:10px;margin:0;padding:0;list-style:none}
-.stage-odds li{display:flex;align-items:center;gap:12px;padding:6px 8px;border-radius:12px}
-.stage-odds b{font:850 19px Club,sans-serif}
+.stage-odds ul{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px 8px;margin:0;padding:0;list-style:none}
+.stage-odds li{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 9px;padding:7px 10px;border-radius:12px}
+.stage-odds li .dot{grid-row:1/3}
+.stage-odds li small{justify-self:start;padding:2px 7px}
+.stage-odds b{font:850 18px Club,sans-serif;white-space:nowrap}
 .stage-odds span{color:#d5d2cc;font:620 17px Club,sans-serif;white-space:nowrap}
 .stage-odds small{padding:7px 9px;border-radius:7px;background:#ffffff0b;color:#aeadaa;font:600 14px Club,sans-serif}
-.stage-odds li.top b{color:var(--o)}
-.stage-odds li.hit{background:#ff6b211c;box-shadow:inset 0 0 0 1.4px #ff7025b0}
+.stage-odds li{position:relative}
+.stage-odds .dot{flex:none;width:12px;height:12px;border-radius:4px;background:var(--c);box-shadow:0 0 12px color-mix(in srgb,var(--c) 55%,transparent)}
+.stage-odds li b{color:var(--c)}
+.stage-odds li span{color:#8d8b88;font-size:14px}
+.stage-odds li.hit{background:color-mix(in srgb,var(--c) 14%,transparent);box-shadow:inset 0 0 0 1.4px var(--c)}
 .stage:not(.open) .stage-odds{display:none}
 .stage .fair{margin:14px 0 0;color:#8d8b88;font:500 13px Club,sans-serif;text-align:center}
 .stage .fair summary{cursor:pointer}
@@ -391,10 +397,10 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .stage-loss{font-size:14px}
  .stage-ready{height:60px;font-size:21px!important}
  .stage-odds{padding:16px 12px}
- .stage-odds ul{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+ .stage-odds ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
  .stage-odds b{font-size:16px}
  .stage-odds li{display:grid;justify-items:center;gap:4px;padding:6px 2px;text-align:center}
- .stage-odds span{font-size:11px}
+ .stage-odds li span{font-size:11px}
  .stage-odds small{padding:3px 6px;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){.st-chip.live:before{animation:none}}

@@ -7,14 +7,16 @@
 // that the result was fixed before anybody sat down.
 import {createHash,createHmac,randomBytes} from 'node:crypto';
 
-// Weights are out of 10,000 (basis points). Default: 3x 80%, 4x 14%, 6x 4%, 10x 1.5%, 50x 0.5%.
+// Weights are out of 10,000 (basis points). Six segments, one slice each on the wheel:
+// 3x 80%, 4x 10.5%, 5x 7.6%, 10x 1.5%, 50x 0.3%, 100x 0.1%.
 // Average payout 3.6 entries of a 4-entry pot: 90% back to players, 10% to the house.
 export const DEFAULT_WHEEL=Object.freeze({segments:Object.freeze([
  Object.freeze({times:3,weight:8000}),
- Object.freeze({times:4,weight:1400}),
- Object.freeze({times:6,weight:400}),
+ Object.freeze({times:4,weight:1050}),
+ Object.freeze({times:5,weight:760}),
  Object.freeze({times:10,weight:150}),
- Object.freeze({times:50,weight:50}),
+ Object.freeze({times:50,weight:30}),
+ Object.freeze({times:100,weight:10}),
 ])});
 export const SEATS=4, WEIGHT_TOTAL=10000;
 

@@ -16,7 +16,8 @@ test('the default wheel: 3x on 80% of spins, 90% of entries paid back, 10% to th
  const m=wheelMath(DEFAULT_WHEEL);
  assert.equal(DEFAULT_WHEEL.segments.find(s=>s.times===3).weight,8000);
  assert.ok(Math.abs(m.ev-3.6)<1e-9);assert.ok(Math.abs(m.rtp-0.9)<1e-9);assert.ok(Math.abs(m.edge-0.1)<1e-9);
- assert.equal(m.top,50);
+ assert.equal(m.top,100);
+ assert.deepEqual(DEFAULT_WHEEL.segments.map(s=>s.times),[3,4,5,10,50,100]);
  // 20,000 spins land close to the configured chances
  const seed=newSeed(),seen=new Map();
  for(let i=0;i<20000;i++){const r=spin(DEFAULT_WHEEL,seed,'m'+i);seen.set(r.times,(seen.get(r.times)||0)+1);}
