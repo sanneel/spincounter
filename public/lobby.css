@@ -222,6 +222,183 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 .mcard .art.clip-on>.mark,.mcard .art.clip-on>span:not(.x-tag){opacity:0}
 @media(prefers-reduced-motion:reduce){video.clip{display:none}}
 
+/* SpinCounter match room, "Center Stage": semifinal 01 | prize and wheel | semifinal 02 */
+.room.spin{padding-top:10px}
+.room.spin>.back,.room.spin .room-head,.room.spin .steps,.room.spin .room-side,.room.spin #waitPanel,.room.spin #bracketCard{display:none}
+.room.spin .room-grid{grid-template-columns:minmax(0,1fr);margin-top:16px}
+.stage{--o:#ff6b21;--dim:#aba9a6;position:relative;isolation:isolate;overflow:hidden;padding:0 clamp(18px,3.4vw,52px) 26px;border-radius:28px;color:#f8f5ef;
+ background:radial-gradient(ellipse 46% 52% at 50% 44%,#f866171f,transparent 70%),linear-gradient(#0c0c0c,#0a0a0a 60%,#080808)}
+.stage:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.5;pointer-events:none;
+ background:repeating-linear-gradient(116deg,transparent 0 46px,#ffffff04 46px 47px),radial-gradient(ellipse at 50% 120%,#ff6b2114,transparent 60%)}
+.stage :where(button){font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.stage .ic{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.stage-label{display:flex;align-items:center;gap:10px;margin:0;white-space:nowrap;color:#b0afae;font:800 13px/1 Club,sans-serif;letter-spacing:1.85px;text-transform:uppercase}
+.stage-label .ic{color:var(--o)}
+
+/* top: where you are, the three steps, leave */
+.stage-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;min-height:76px}
+.stage-where,.stage-leave,.stage-back,.stage-copy{display:flex;align-items:center;gap:9px;color:var(--dim);font:600 15px Club,sans-serif;white-space:nowrap}
+.stage-where{flex-wrap:wrap;gap:6px 9px}
+.stage-back{color:#fff;margin-right:9px}
+.stage-where>span:not(.stage-copied):after{content:"";display:inline-block;width:4px;height:4px;margin-left:9px;border-radius:50%;background:#696764;vertical-align:middle}
+.stage-where>span:has(+ [hidden]):after{display:none}
+.stage-copied{color:var(--o);font-size:13px}
+.stage-back:hover,.stage-copy:hover,.stage-leave:hover{color:#fff}
+.stage-leave{justify-self:end}
+.stage-steps{display:flex;align-items:center;gap:14px;margin:0;padding:0;list-style:none;color:#8c8c90;font:700 15px Club,sans-serif;white-space:nowrap}
+.stage-steps li{display:flex;align-items:center;gap:8px}
+.stage-steps li+li:before{content:"";width:36px;height:2px;margin-right:6px;background:#373737}
+.stage-steps .done{color:#d8d5d0}
+.stage-steps .current{color:var(--o)}
+
+/* the arena */
+.arena{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,440px) minmax(0,1fr);gap:clamp(20px,3.6vw,58px);align-items:center;padding:6px 0 4px}
+.st-hub{text-align:center;min-width:0}
+.stage-meta{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;margin:0 0 18px;color:#e2deda;font:700 15px Club,sans-serif}
+.stage-meta span{display:flex;align-items:center;gap:8px}
+.stage-meta span+span:before{content:"";width:4px;height:4px;margin-right:4px;border-radius:50%;background:#696764}
+.st-hub .stage-label{justify-content:center;color:#e2dcd6}
+.stage-prize{margin:10px 0 12px;font:850 clamp(32px,3.4vw,46px)/1.05 Club,sans-serif;letter-spacing:-.04em;color:#fff}
+.stage.landed .stage-prize{color:var(--o)}
+.big-wheel{width:100%;max-width:440px;margin:0 auto;aspect-ratio:1;filter:drop-shadow(0 17px 17px #0009)}
+.big-wheel svg{display:block;width:100%;height:100%;overflow:visible}
+.big-wheel .wheel-rot{transform-origin:0 0}
+.big-wheel .slice{fill:#1c1c1c;stroke:#0c0b09;stroke-width:1.1}
+.big-wheel .slice.b{fill:#272726}
+.big-wheel .slice.top{fill:url(#wheelTop)}
+.big-wheel .slice.hit{fill:#f8f2eb}
+.big-wheel .lab{fill:#f9f3e9;font:900 15px Club,sans-serif;text-anchor:middle;dominant-baseline:middle;letter-spacing:-.3px}
+.big-wheel .lab.top{fill:#170c06}
+.big-wheel .slice.hit+.lab{fill:#170c06}
+.big-wheel .stud{fill:#7e7a73}
+.big-wheel .stud.top{fill:#fff}
+.big-wheel .pin{fill:#ff6c1c;stroke:#ffd59e;stroke-width:1}
+
+/* the semifinals */
+.semi{display:grid;gap:0;min-width:0}
+.semi-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px;min-height:24px}
+.semi .stage-label{color:#e5e2dd}
+.st-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;background:#ffffff12;color:#d8d5d0;font:800 12px Club,sans-serif;white-space:nowrap}
+.st-chip.live{background:#ff6b2122;color:#ff9a5c}
+.st-chip.live:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--o);animation:stBlink 1.4s infinite}
+@keyframes stBlink{50%{opacity:.25}}
+.player{position:relative;display:flex;align-items:center;gap:16px;min-height:96px;padding:14px 17px;border-radius:16px;background:#1c1c1df0;box-shadow:0 8px 26px #0003;min-width:0}
+.player.me{background:linear-gradient(125deg,#512a15,#241a12);box-shadow:inset 0 0 0 1.4px #ff7025b0,0 8px 26px #0003}
+.player.won{box-shadow:inset 0 0 0 1.4px #ff7025b0,0 8px 26px #0003}
+.player.lost{opacity:.42}
+.player.open{background:none;box-shadow:inset 0 0 0 1.5px #ffffff1c;color:#8d8b88}
+.player.open .face{display:grid;place-items:center;background:#ffffff08;color:#6b6966;font:400 28px Club,sans-serif}
+.player .face{position:relative;flex:none;width:64px;height:64px;border-radius:13px;overflow:hidden;background:linear-gradient(120deg,#46494c,#262628)}
+.player .face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.player .face.agent img{inset:auto;left:-62%;top:-6%;width:224%;height:auto;object-fit:initial}
+.player.me .face.agent{background:linear-gradient(140deg,#ff9146,#843411)}
+.who{display:grid;gap:5px;min-width:0}
+.who b{overflow:hidden;font:760 21px/1.1 Club,sans-serif;letter-spacing:-.4px;text-overflow:ellipsis;white-space:nowrap}
+.who .tags{display:flex;align-items:center;gap:6px}
+.who .ptag{margin:0}
+.player>b{font:700 17px Club,sans-serif}
+.player em{display:flex;align-items:center;gap:4px;margin-left:auto;color:#c1c0bc;font:700 14px Club,sans-serif;font-style:normal;white-space:nowrap}
+.player em .ic{width:15px;height:15px;color:#eae7df}
+.player em.wait{color:var(--o)}
+.player em.out{color:#8d8b88}
+.player .add-bot,.player .bot-remove{margin-left:auto;height:32px;padding:0 12px;border-radius:999px;background:#ffffff12;color:#fff;font:700 13px Club,sans-serif}
+.player .bot-remove{margin-left:8px;width:32px;padding:0}
+.semi .vs,.stage-final .vs{display:block;color:#a4a19c;font:italic 700 21px/46px SprintDisplay,sans-serif;text-align:center}
+
+/* under the wheel: who is ready, the button and the stake */
+.stage-go{display:grid;grid-template-columns:1fr minmax(240px,350px) 1fr;align-items:center;gap:clamp(16px,2.4vw,34px);margin:22px 0 0}
+.stage-count{display:flex;align-items:center;gap:5px;justify-self:end}
+.pills{display:flex;gap:5px}
+.pills i{width:29px;height:6px;border-radius:10px;background:#46423f}
+.pills i.in{background:#7a4a2f}
+.pills i.on{background:var(--o)}
+.stage-count b{margin-left:8px;font:730 16px Club,sans-serif;white-space:nowrap}
+.stage-ready{display:flex;align-items:center;justify-content:center;gap:12px;height:70px;border-radius:40px!important;background:var(--o)!important;color:#100e0b!important;font:890 24px Club,sans-serif!important;box-shadow:0 14px 34px #ff6b2133;transition:background .2s,transform .15s}
+.stage-ready .ic{width:25px;height:25px;stroke-width:3.2}
+.stage-ready:hover:not(:disabled){background:#ff934d!important}
+.stage-ready:active:not(:disabled){transform:scale(.98)}
+.stage-ready:disabled{cursor:default}
+.stage-ready.done{background:#262626!important;color:#f8f5ef!important;box-shadow:none}
+.stage-ready.done .ic{color:var(--o)}
+.stage-ready:focus-visible,.stage button:focus-visible{outline:2px solid #ff994e;outline-offset:3px}
+.stage-loss{color:var(--dim);font:600 16px Club,sans-serif;white-space:nowrap}
+.stage-loss b{margin-left:5px;color:#fff}
+.stage-final{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 22px;margin:22px auto 0;padding:18px 26px;max-width:760px;border-radius:20px;background:#151516}
+.stage-final b{font:760 20px Club,sans-serif}
+.stage-final b.me{color:#ffb27d}
+.stage-final b.won{color:var(--o)}
+.stage-final b.won:after{content:" ✓"}
+.stage-final .tbd{color:#8d8b88;font:600 16px Club,sans-serif}
+.stage-final .vs{line-height:1}
+.stage-note{min-height:21px;margin:16px 0 22px;color:var(--dim);font:500 14px/1.5 Club,sans-serif;text-align:center}
+.stage-note.warn{color:#ffb27d}
+
+/* the odds */
+.stage-odds{display:flex;align-items:center;gap:clamp(20px,3.6vw,53px);min-height:94px;padding:12px clamp(20px,2.6vw,38px);border-radius:20px;background:#151516}
+.stage-odds ul{flex:1;display:flex;justify-content:space-between;gap:10px;margin:0;padding:0;list-style:none}
+.stage-odds li{display:flex;align-items:center;gap:12px;padding:6px 8px;border-radius:12px}
+.stage-odds b{font:850 19px Club,sans-serif}
+.stage-odds span{color:#d5d2cc;font:620 17px Club,sans-serif;white-space:nowrap}
+.stage-odds small{padding:7px 9px;border-radius:7px;background:#ffffff0b;color:#aeadaa;font:600 14px Club,sans-serif}
+.stage-odds li.top b{color:var(--o)}
+.stage-odds li.hit{background:#ff6b211c;box-shadow:inset 0 0 0 1.4px #ff7025b0}
+.stage:not(.open) .stage-odds{display:none}
+.stage .fair{margin:14px 0 0;color:#8d8b88;font:500 13px Club,sans-serif;text-align:center}
+.stage .fair summary{cursor:pointer}
+.stage .fair p{margin:6px 0 0;overflow-wrap:anywhere}
+
+@container main (max-width:1320px){.arena{grid-template-columns:minmax(0,1fr) minmax(260px,390px) minmax(0,1fr)}}
+/* the state moves under the name so names keep their room */
+@container main (max-width:1400px){
+ .player{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:12px;row-gap:3px;min-height:84px;padding:12px 13px}
+ .player .face{grid-row:1/3}
+ .player>.who,.player>b{grid-column:2;align-self:end}
+ .player em,.player .add-bot{grid-column:2;grid-row:2;justify-self:start;align-self:start;margin:0}
+ .player .add-bot{height:28px}
+ .player .bot-remove{grid-column:3;grid-row:1/3;margin:0}
+ .who{grid-auto-flow:column;justify-content:start;align-items:center;gap:8px}
+ .player .face{width:52px;height:52px;border-radius:11px}
+ .who b{font-size:18px}
+ .stage-odds{flex-direction:column;align-items:stretch;gap:12px}
+}
+/* narrower: the prize and the wheel first, then the button, then the semifinals side by side */
+@container main (max-width:920px){
+ .stage{display:flex;flex-wrap:wrap;column-gap:14px}
+ .stage>*{flex:1 1 100%;min-width:0}
+ .arena{display:contents}
+ .stage-top{order:0}.st-hub{order:1;flex-basis:100%}.stage-go,.stage-final{order:2}.stage-note{order:3}.semi{order:4;flex:1 1 calc(50% - 7px)}.stage-odds{order:5;margin-top:24px}.stage .fair{order:6}
+ .big-wheel{max-width:min(380px,82vw)}
+ .stage-go{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"go go" "count loss";gap:14px 16px}
+ .stage-ready{grid-area:go}.stage-count{grid-area:count;justify-self:start}.stage-loss{grid-area:loss}
+ .stage-note{margin:14px 0 20px}
+}
+@container main (max-width:620px){
+ .stage{padding:0 14px 20px;border-radius:22px}
+ .stage-top{grid-template-columns:1fr auto;gap:6px 12px;padding:14px 0 10px}
+ .stage-steps{grid-column:1/-1;grid-row:2;justify-content:center;font-size:13px;gap:8px}
+ .stage-steps li+li:before{width:18px}
+ .stage-where,.stage-leave{font-size:14px}
+ .stage-meta{font-size:13px;margin-bottom:12px}
+ .stage-prize{font-size:34px}
+ .semi{flex-basis:100%}
+ #semiB{margin-top:18px}
+ .stage-copy{font-size:0;gap:0}
+ #stNo{display:none}
+ .stage-where{flex-wrap:nowrap}
+ .stage-back{margin-right:4px}
+ .pills i{width:18px}
+ .stage-count b{font-size:14px;margin-left:6px}
+ .stage-loss{font-size:14px}
+ .stage-ready{height:60px;font-size:21px!important}
+ .stage-odds{padding:16px 12px}
+ .stage-odds ul{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+ .stage-odds b{font-size:16px}
+ .stage-odds li{display:grid;justify-items:center;gap:4px;padding:6px 2px;text-align:center}
+ .stage-odds span{font-size:11px}
+ .stage-odds small{padding:3px 6px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){.st-chip.live:before{animation:none}}
+
 /* footer */
 .canvas>footer{margin:0;padding:0 var(--pad);border:0}
 .canvas .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding:24px 0;border-top:1px solid #1e1e1e;color:#888;font:500 12px Club,sans-serif}

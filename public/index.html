@@ -209,6 +209,40 @@
   </section>
  
   <section id="tableView" class="room" hidden>
+   <div class="stage" id="stage" hidden>
+    <div class="stage-top">
+     <div class="stage-where">
+      <button type="button" class="stage-back" id="stBack"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7 7-7-7 7-7"/></svg>Matches</button>
+      <span id="stNo">Match</span>
+      <button type="button" class="stage-copy" id="stCopy"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l4-4a4.25 4.25 0 0 0-6-6l-2 2M14 10a4 4 0 0 0-6 0l-4 4a4.25 4.25 0 0 0 6 6l2-2"/></svg>Copy link</button>
+      <span class="stage-copied" id="stCopied" role="status"></span>
+     </div>
+     <ol class="stage-steps" id="stSteps" aria-label="Match progress"><li data-step="lobby"><b>01</b>Lobby</li><li data-step="match"><b>02</b>Match</li><li data-step="result"><b>03</b>Result</li></ol>
+     <button type="button" class="stage-leave" id="stLeave"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m-1-8h12l-4-4m4 4-4 4"/></svg>Leave match</button>
+    </div>
+    <div class="arena">
+     <div class="semi" id="semiA"></div>
+     <div class="st-hub">
+      <p class="stage-meta" id="stMeta"></p>
+      <p class="stage-label" id="stPrizeLabel">Match prize</p>
+      <h1 class="stage-prize" id="stPrize">—</h1>
+      <div class="big-wheel"><svg id="wheelSvg" viewBox="-130 -130 260 260" role="img" aria-label="Prize wheel"></svg></div>
+     </div>
+     <div class="semi" id="semiB"></div>
+    </div>
+    <div class="stage-go" id="stGo">
+     <div class="stage-count"><span class="pills" id="stPills"></span><b id="stCount"></b></div>
+     <button type="button" class="stage-ready" id="stReady"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 10-11"/></svg><span id="stReadyText">Ready</span></button>
+     <div class="stage-loss" id="stLoss"></div>
+    </div>
+    <div class="stage-final" id="stFinal" hidden></div>
+    <p class="stage-note" id="wheelNote" role="status"></p>
+    <div class="stage-odds">
+     <p class="stage-label"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3q0 7 5 7m9-7h4q0 7-5 7m-4 2v6m-4 1h8"/></svg>Prize odds</p>
+     <ul id="wheelOdds" aria-label="Wheel chances"></ul>
+    </div>
+    <details class="fair"><summary>Check this spin</summary><p>Hash before the spin: <code id="wheelHash"></code></p><p id="wheelSeedRow" hidden>Seed: <code id="wheelSeed"></code></p><p class="muted small">Result = HMAC-SHA256(seed, match id), first 6 bytes mod 10,000, mapped onto the chances in order.</p></details>
+   </div>
    <button id="back" class="link back">Back to matches</button>
    <header class="card room-head">
     <div class="room-title">
@@ -239,16 +273,6 @@
       </div>
      </div>
  
-     <div class="card panel wheel-panel" id="wheelPanel" hidden>
-      <div class="wheel"><svg id="wheelSvg" viewBox="-100 -100 200 200" aria-hidden="true"></svg><i class="pointer" aria-hidden="true"></i></div>
-      <div class="wheel-info">
-       <h2 id="wheelTitle" class="x">Up to 50×</h2>
-       <p class="muted" id="wheelNote"></p>
-       <ul class="odds" id="wheelOdds" aria-label="Wheel chances"></ul>
-       <details class="fair"><summary>Check this spin</summary><p>Hash before the spin: <code id="wheelHash"></code></p><p id="wheelSeedRow" hidden>Seed: <code id="wheelSeed"></code></p><p class="muted small">Result = HMAC-SHA256(seed, match id), first 6 bytes mod 10,000, mapped onto the chances in order.</p></details>
-      </div>
-     </div>
-
      <div id="matchBox" hidden>
       <div class="card panel server" id="connection" hidden>
        <div class="panel-head"><h2 class="x">Game server</h2><span class="badge ok">Ready to join</span></div>

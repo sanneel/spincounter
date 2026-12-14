@@ -78,17 +78,33 @@
   }
   const SVG="http://www.w3.org/2000/svg";
   function svgEl(tag,attrs){const n=document.createElementNS(SVG,tag);for(const [k,v] of Object.entries(attrs||{}))n.setAttribute(k,v);return n;}
+  // The wheel of the SpinCounter room: a metal rim, the faces, the mark in the hub and the pin on top.
   function drawWheel(svg,faces,top){
-    const n=faces.length,g=svgEl("g",{class:"wheel-rot"}),R=96;
+    const n=faces.length,R=108,g=svgEl("g",{class:"wheel-rot"});
+    const defs=svgEl("defs");
+    const grad=(id,attrs,stops)=>{const l=svgEl("linearGradient",{id,...attrs});for(const [o,c] of stops)l.append(svgEl("stop",{offset:o,"stop-color":c}));defs.append(l);};
+    grad("wheelRim",{x2:".35",y2:"1"},[[0,"#e0ddd7"],[.18,"#80786e"],[.43,"#373633"],[.71,"#141313"],[1,"#71685f"]]);
+    grad("wheelTop",{x2:".18",y2:"1"},[[0,"#ffad54"],[.5,"#ff7024"],[1,"#b73808"]]);
     faces.forEach((t,i)=>{
-      const a0=(i/n)*2*Math.PI-Math.PI/2,a1=((i+1)/n)*2*Math.PI-Math.PI/2;
+      const a0=(i/n)*2*Math.PI-Math.PI/2,a1=((i+1)/n)*2*Math.PI-Math.PI/2,mid=(i+0.5)/n*360;
       const p=svgEl("path",{d:"M0 0L"+(R*Math.cos(a0)).toFixed(2)+" "+(R*Math.sin(a0)).toFixed(2)+"A"+R+" "+R+" 0 0 1 "+(R*Math.cos(a1)).toFixed(2)+" "+(R*Math.sin(a1)).toFixed(2)+"Z",class:"slice"+(t===top?" top":i%2?" b":"")});
       p.dataset.i=i;g.append(p);
-      const mid=(i+0.5)/n*360,txt=svgEl("text",{x:0,y:-R*0.72,transform:"rotate("+mid.toFixed(2)+")",class:"lab"+(t===top?" top":"")});
+      // labels on the lower half are turned so they never read upside down
+      const flip=mid>90&&mid<270?" rotate(180 0 -78)":"";
+      const txt=svgEl("text",{x:0,y:-78,transform:"rotate("+mid.toFixed(2)+")"+flip,class:"lab"+(t===top?" top":"")});
       txt.textContent=times(t);g.append(txt);
+      g.append(svgEl("circle",{cy:-100,r:1.2,transform:"rotate("+mid.toFixed(2)+")",class:"stud"+(t===top?" top":"")}));
     });
-    g.append(svgEl("circle",{r:24,class:"hub"}));
-    svg.replaceChildren(g);
+    const hub=svgEl("g",{class:"wheel-hub"});
+    hub.append(svgEl("circle",{r:30,fill:"#090909",stroke:"url(#wheelRim)","stroke-width":2.5}),svgEl("circle",{r:26,fill:"#191818",stroke:"#3c3834","stroke-width":.6}),
+      svgEl("path",{fill:"#ff681e",d:"M1.5 -1.5V-15A15 15 0 0 1 15 -1.5Z"}),svgEl("path",{fill:"#fff3e7",d:"M-1.5 -1.5H-15A15 15 0 0 1 -1.5 -15ZM1.5 1.5H15A15 15 0 0 1 1.5 15ZM-1.5 1.5V15A15 15 0 0 1 -15 1.5Z"}));
+    svg.replaceChildren(defs,
+      svgEl("circle",{r:124,fill:"#090909",stroke:"#030303","stroke-width":4}),
+      svgEl("circle",{r:121,fill:"#181817",stroke:"url(#wheelRim)","stroke-width":3}),
+      svgEl("circle",{r:115.5,fill:"none",stroke:"#b4aca2","stroke-width":2.4,pathLength:360,"stroke-dasharray":".5 3.5"}),
+      svgEl("circle",{r:110,fill:"#101010",stroke:"#ff7627","stroke-width":1}),
+      g,hub,
+      svgEl("path",{class:"pin",d:"M-11 -124Q-12 -128 -8 -128H8Q12 -128 11 -124L0 -100Z"}));
     return g;
   }
   // Which face the wheel stops on: one of the faces with the result, the same one on every screen.
@@ -96,23 +112,30 @@
     const at=faces.map((t,i)=>t===w.result.times?i:-1).filter(i=>i>=0);
     return at[parseInt(w.seedHash.slice(0,8),16)%at.length];
   }
+  // "S$30–500" with a wallet, "30–500 pts" with test points
+  const moneyRange = (a,b) => money(a).replace(/ pts$/,"")+"–"+money(b).replace(/^S\$/,"");
   let wheelFor="",wheelSpun="";
+  // The wheel, the prize above it and the odds under it. Returns whether the wheel has stopped.
   function renderWheel(t){
-    const w=t.wheel;show("wheelPanel",Boolean(w));if(!w)return;
-    const faces=wheelFaces(w.segments),top=Math.max(...w.segments.map(x=>x.times)),svg=by("wheelSvg");
+    const w=t.wheel,stage=by("stage");
+    const faces=wheelFaces(w.segments),list=w.segments.map(x=>x.times),top=Math.max(...list),svg=by("wheelSvg");
     if(wheelFor!==t.id+JSON.stringify(w.segments)){wheelFor=t.id+JSON.stringify(w.segments);wheelSpun="";drawWheel(svg,faces,top);}
     const g=svg.querySelector(".wheel-rot");
-    by("wheelOdds").replaceChildren(...w.segments.map(x=>{const li=el("li");li.append(el("b",times(x.times)),el("span",x.chance+"%"));if(w.result&&x.times===w.result.times)li.className="hit";return li;}));
+    by("wheelOdds").replaceChildren(...w.segments.map(x=>{
+      const li=el("li");li.append(el("b",times(x.times)),el("span",money(t.stake*x.times)),el("small",x.chance+"%"));
+      if(x.times===top)li.className="top";
+      if(w.result&&stage.classList.contains("landed")&&x.times===w.result.times)li.classList.add("hit");
+      return li;
+    }));
     set("wheelHash",w.seedHash);
     show("wheelSeedRow",Boolean(w.result));if(w.result)set("wheelSeed",w.result.seed);
     if(!w.result){
-      set("wheelTitle","Up to "+times(top));
-      set("wheelNote","The wheel spins when all "+t.total+" players are ready. The winner of the final takes the prize it lands on.");
-      by("wheelPanel").classList.remove("landed");
-      return;
+      stage.classList.remove("landed");
+      g.style.transition="none";g.style.transform="";svg.querySelectorAll(".hit").forEach(x=>x.classList.remove("hit"));
+      set("stPrizeLabel","Match prize");set("stPrize",moneyRange(t.stake*Math.min(...list),t.stake*top));
+      return false;
     }
     const i=landing(faces,w),turn=-(i+0.5)*360/faces.length;
-    const prize=money(t.stake*w.result.times);
     if(wheelSpun!==t.id){
       wheelSpun=t.id;
       // a spin seen late (reload) is shown where it stopped
@@ -120,13 +143,14 @@
       g.style.transition="none";g.style.transform="rotate(0deg)";g.getBoundingClientRect();
       g.style.transition=fresh?"transform 5.2s cubic-bezier(.12,.72,.08,1)":"none";
       g.style.transform="rotate("+(turn-360*(fresh?6:0))+"deg)";
-      by("wheelPanel").classList.toggle("landed",!fresh);
-      set("wheelTitle",fresh?"Spinning…":times(w.result.times)+" · "+prize);
-      if(fresh)setTimeout(()=>{if(wheelSpun!==t.id)return;by("wheelPanel").classList.add("landed");render();g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");},5300);
+      stage.classList.toggle("landed",!fresh);
+      if(fresh)setTimeout(()=>{if(wheelSpun!==t.id)return;stage.classList.add("landed");g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");render();},5300);
       else g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");
     }
-    if(by("wheelPanel").classList.contains("landed"))set("wheelTitle",times(w.result.times)+" · "+prize);
-    set("wheelNote",by("wheelPanel").classList.contains("landed")?"Prize "+times(w.result.times)+" the entry. The winner of the final takes "+prize+".":"Every player is ready. The wheel decides the prize.");
+    const landed=stage.classList.contains("landed");
+    set("stPrizeLabel",landed?"The wheel landed on":"The wheel is spinning");
+    set("stPrize",landed?times(w.result.times)+" · "+money(t.stake*w.result.times):"Spinning…");
+    return landed;
   }
   let oddsKey="";
   function renderOdds(){
@@ -521,6 +545,96 @@
     return {min:Number(pick.lvMin||1),max:Number(pick.lvMax||10)};
   }
 
+  /* ---------- the SpinCounter room: semifinal 01 | prize and wheel | semifinal 02 ---------- */
+  // A player without a Steam picture gets an agent, always the same one for the same name.
+  const AGENTS=["darryl_royale","ava","ksk","chemhaz","blueberries","gendarm_b","sas_g"];
+  function stageFace(s){
+    const f=el("span",undefined,"face"),img=document.createElement("img");img.alt="";
+    if(typeof s.avatar==="string"&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(s.avatar)){img.src=s.avatar;img.referrerPolicy="no-referrer";}
+    else{img.src="/assets/agents/"+AGENTS[[...String(s.label)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%AGENTS.length]+".png";f.classList.add("agent");}
+    f.append(img);return f;
+  }
+  const check=()=>{const n=svgEl("svg",{viewBox:"0 0 24 24",class:"ic","aria-hidden":"true"});n.append(svgEl("path",{d:"M5 12l5 5 10-11"}));return n;};
+  function stageSeat(s,t,result){
+    if(!s){
+      const row=el("div",undefined,"player open");row.append(el("span","+","face"),el("b","Open seat"));
+      if(t.canAddBot){const add=el("button","Add bot","add-bot");add.type="button";add.disabled=busy;add.addEventListener("click",()=>act("add-bot"));row.append(add);}
+      return row;
+    }
+    const row=el("div",undefined,"player"+(s.me?" me":"")+(result?" "+result:""));
+    row.append(stageFace(s));
+    const who=el("div",undefined,"who"),name=el("b",s.me?"You":s.label);if(s.me)name.title=s.label;
+    who.append(name);
+    if(s.level||s.tag){const tags=el("span",undefined,"tags");if(s.level)tags.append(lvlTag(s.level));if(s.tag)tags.append(el("span",TAG_TEXT[s.tag]||s.tag,"ptag"));who.append(tags);}
+    row.append(who);
+    let st;
+    if(result==="won")st=el("em","Won","ok");
+    else if(result==="lost")st=el("em","Out","out");
+    else if(t.phase==="open"){st=el("em",s.ready?" Ready":"Waiting",s.ready?"ok":"wait");if(s.ready)st.prepend(check());}
+    if(st)row.append(st);
+    if(s.bot&&t.canRemoveBot){const x=el("button","×","bot-remove");x.type="button";x.disabled=busy;x.setAttribute("aria-label","Remove "+s.label);x.addEventListener("click",()=>act("remove-bot",{botId:s.bot}));row.append(x);}
+    return row;
+  }
+  const MATCH_CHIP={queued:"In queue",waiting:"Waiting",starting:"Starting",live:"Live"};
+  function renderSemi(id,side,t){
+    const m=t.matches?.find(x=>x.label==="Semifinal "+"AB"[side]),done=m?.state==="done"&&m.winnerTeam!==null&&m.winnerTeam!==undefined;
+    const head=el("div",undefined,"semi-head");head.append(el("p","Semifinal 0"+(side+1),"stage-label"));
+    if(m&&(done||MATCH_CHIP[m.state]))head.append(el("span",done?(m.score||"Done"):MATCH_CHIP[m.state],"st-chip"+(m.state==="live"?" live":"")));
+    const seats=t.teams[side],row=i=>stageSeat(seats[i],t,done?(i===m.winnerTeam?"won":"lost"):"");
+    by(id).replaceChildren(head,row(0),el("i","VS","vs"),row(1));
+  }
+  function renderFinal(t){
+    const m=t.matches?.find(x=>x.label==="Final"),box=by("stFinal");
+    const side=(k)=>{
+      if(!m){
+        // a semifinal already decided sends its winner to the final
+        const semi=t.matches?.find(x=>x.label==="Semifinal "+"AB"[k]);
+        const p=semi?.state==="done"?semi.teams[semi.winnerTeam]?.[0]:null;
+        return p?el("b",p.me?"You":p.label,p.me?"me":""):el("span","Winner of semifinal 0"+(k+1),"tbd");
+      }
+      const names=m.teams[k].map(p=>p.me?"You":p.label).join(" + ");
+      return el("b",names,m.state==="done"&&m.winnerTeam===k?"won":m.teams[k].some(p=>p.me)?"me":"");
+    };
+    box.replaceChildren(el("p","Final","stage-label"),side(0),el("i","VS","vs"),side(1));
+    if(m&&(m.state==="done"||MATCH_CHIP[m.state]))box.append(el("span",m.state==="done"?(m.score||"Done"):MATCH_CHIP[m.state],"st-chip"+(m.state==="live"?" live":"")));
+  }
+  function renderStage(t){
+    const landed=renderWheel(t),open=t.phase==="open";
+    // after the spin the odds step aside, so the game server panel sits right under the room
+    by("stage").classList.toggle("open",open);
+    set("stNo","Match #"+(t.no||t.id.slice(0,6).toUpperCase()));
+    show("stCopy",open);if(!open)set("stCopied","");
+    show("stLeave",open);by("stLeave").disabled=busy;
+    by("stMeta").replaceChildren(...[t.map||"aim_map",t.total+" players",money(t.stake)+" entry",t.levels&&levelText(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map((x,i)=>{
+      const n=el("span",x);
+      if(!i){const ic=svgEl("svg",{viewBox:"0 0 24 24",class:"ic","aria-hidden":"true"});ic.append(svgEl("path",{d:"M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"}));n.prepend(ic);}
+      return n;
+    }));
+    renderSemi("semiA",0,t);renderSemi("semiB",1,t);
+    const seated=t.teams.flat(),seat=seated.find(s=>s.me),readyN=seated.filter(s=>s.ready).length,missing=t.total-t.taken;
+    show("stGo",open);show("stFinal",!open);
+    if(open){
+      by("stPills").replaceChildren(...Array.from({length:t.total},(_,i)=>el("i",undefined,i<readyN?"on":i<t.taken?"in":"")));
+      set("stCount",missing?t.taken+"/"+t.total+" players":readyN+"/"+t.total+" ready");
+      const can=Boolean(seat&&!seat.ready);
+      by("stReady").disabled=busy||!can;by("stReady").classList.toggle("done",Boolean(seat?.ready));
+      set("stReadyText",seat?.ready?"You're ready":"Ready");
+      by("stLoss").replaceChildren("Max loss ",el("b",money(t.stake)));
+    }else renderFinal(t);
+    let note;
+    if(open){
+      const left=t.readyLeft!==null&&t.readyLeft!==undefined;
+      note=t.notice||(left?(seat&&!seat.ready?"Press Ready within "+t.readyLeft+" s or you lose your seat.":"Players not ready in "+t.readyLeft+" s lose their seat.")
+        :missing?missing+(missing===1?" more player":" more players")+" needed. The wheel spins when all "+t.total+" are ready."
+        :"The wheel spins when all "+t.total+" players are ready. The winner of the final takes the prize it lands on.");
+      by("wheelNote").classList.toggle("warn",Boolean(left&&seat&&!seat.ready));
+    }else{
+      by("wheelNote").classList.remove("warn");
+      note=landed?"Prize "+times(t.wheel.result.times)+" the entry. The winner of the final takes "+money(t.stake*t.wheel.result.times)+".":"Every player is ready. The wheel decides the prize.";
+    }
+    set("wheelNote",note);
+  }
+
   /* ---------- table view ---------- */
   function rosterSeat(s,t){
     if(!s){
@@ -542,7 +656,9 @@
     return n;
   }
   function renderTable(t){
-    const fmt=state.formats[t.format].label;
+    const spin=Boolean(t.wheel);
+    by("tableView").classList.toggle("spin",spin);show("stage",spin);
+    if(spin)renderStage(t);
     set("tvLabel",modeName(t.kind,t.format));
     show("shareTable",t.phase==="open");if(t.phase!=="open")set("shareFeedback","");
     by("tvMeta").replaceChildren(...[money(t.stake)+" entry",t.taken+" of "+t.total+" players",t.map&&"Map: "+t.map,t.levels&&levelText(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map(x=>el("li",x)));
@@ -566,10 +682,9 @@
     renderBracket(t);
     set("tvStatus",status);by("tvStatus").classList.toggle("bad",t.phase==="error");
     for(const side of [0,1])by(side?"rosterB":"rosterA").replaceChildren(...Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i],t)));
-    renderWheel(t);
     if(t.kind==="spin"){
       set("potLabel","Prize");
-      if(t.wheel?.result&&by("wheelPanel").classList.contains("landed")){set("potValue",money(t.prize));set("potNote",times(t.wheel.result.times)+" the entry. The winner of the final takes it.");}
+      if(t.wheel?.result&&by("stage").classList.contains("landed")){set("potValue",money(t.prize));set("potNote",times(t.wheel.result.times)+" the entry. The winner of the final takes it.");}
       else{set("potValue",t.wheel?.result?"…":"Up to "+money(t.stake*t.top));set("potNote",t.wheel?.result?"The wheel is spinning.":"Decided by the wheel when everyone is ready.");}
     }else{set("potLabel","Pot");set("potValue",money(t.pot));set("potNote","Split by the winning team");}
     const seat=t.teams.flat().find(s=>s.me),seated=t.teams.flat(),readyN=seated.filter(s=>s.ready).length;
@@ -588,7 +703,7 @@
     // where the match is, for the step bar and the badge
     const step=t.phase==="open"?"lobby":["complete","error"].includes(t.phase)?"result":"match";
     const order=["lobby","match","result"];
-    for(const li of by("steps").children){
+    for(const li of [...by("steps").children,...by("stSteps").children]){
       const s=li.dataset.step;
       li.classList.toggle("current",s===step);li.classList.toggle("done",order.indexOf(s)<order.indexOf(step)||(step==="result"&&s==="result"&&t.phase==="complete"));
     }
@@ -731,12 +846,17 @@
     }
   }
   by("back").addEventListener("click",backToTables);
-  by("shareTable").addEventListener("click",async()=>{
+  by("stBack").addEventListener("click",backToTables);
+  async function copyTableLink(out,done){
     const t=state?.table;if(!t)return;
     const link=location.origin+"/#/table/"+t.id;
-    try{await navigator.clipboard.writeText(link);set("shareFeedback","Link copied. Anyone with it can join this match.");}
-    catch{set("shareFeedback",link);}
-  });
+    try{await navigator.clipboard.writeText(link);set(out,done);}
+    catch{set(out,link);}
+  }
+  by("shareTable").addEventListener("click",()=>copyTableLink("shareFeedback","Link copied. Anyone with it can join this match."));
+  by("stCopy").addEventListener("click",()=>copyTableLink("stCopied","Copied"));
+  by("stReady").addEventListener("click",()=>act("ready"));
+  by("stLeave").addEventListener("click",()=>act("leave"));
   by("dismiss").addEventListener("click",()=>act("dismiss"));
   by("cancel").addEventListener("click",()=>{if(confirm("Cancel the match? The server stops and everyone gets their entry back."))act("cancel");});
   by("logout").addEventListener("click",()=>act("logout"));
