@@ -17,6 +17,7 @@ import {makeMatchZyProvider} from './matchzy-provider.mjs';
 import {makeFaceit,fixtureFaceit} from './faceit.mjs';
 import {parseServers,REGION_NAMES} from './servers.mjs';
 import {openStore} from './store.mjs';
+import {makePromotions,parsePromo} from './promotions.mjs';
 import {makeDemo} from './demo.mjs';
 import {makeClips} from './clips.mjs';
 import {parseSecret,verify as verifyCode} from './totp.mjs';
@@ -32,7 +33,7 @@ const hashed=token=>createHash('sha256').update(String(token)).digest('base64url
 const MAX_SESSIONS=200000, MAX_AUTH_FLOWS=20000, MAX_NONCES=100000;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length===y.length&&timingSafeEqual(x,y)};
-const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/assets/banners/operator-ember.webp':['assets/banners/operator-ember.webp','image/webp'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],'/clips.js':['clips.js','text/javascript; charset=utf-8'],'/admin':['admin.html','text/html; charset=utf-8'],'/admin.js':['admin.js','text/javascript; charset=utf-8'],'/admin.css':['admin.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>['/assets/agents/'+f+'.png',['assets/agents/'+f+'.png','image/png']])),...Object.fromEntries(['Ignition','Pack','duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.png',['assets/banners/'+f+'.png','image/png']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
+const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/coin.js':['coin.js','text/javascript; charset=utf-8'],'/coin.css':['coin.css','text/css; charset=utf-8'],'/lobby-promos.js':['lobby-promos.js','text/javascript; charset=utf-8'],'/lobby-promos.css':['lobby-promos.css','text/css; charset=utf-8'],'/daily-bonus.js':['daily-bonus.js','text/javascript; charset=utf-8'],'/daily-bonus.css':['daily-bonus.css','text/css; charset=utf-8'],'/promo-terms.js':['promo-terms.js','text/javascript; charset=utf-8'],...Object.fromEntries([['promo-hero.jpg','image/jpeg'],['invite.jpg','image/jpeg'],['cup.jpg','image/jpeg'],['chip-bonus.png','image/png'],['chip-invite.png','image/png']].map(([f,t])=>['/assets/promo/'+f,['assets/promo/'+f,t]])),'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/assets/banners/operator-ember.webp':['assets/banners/operator-ember.webp','image/webp'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],'/clips.js':['clips.js','text/javascript; charset=utf-8'],'/admin':['admin.html','text/html; charset=utf-8'],'/admin.js':['admin.js','text/javascript; charset=utf-8'],'/admin.css':['admin.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>['/assets/agents/'+f+'.png',['assets/agents/'+f+'.png','image/png']])),...Object.fromEntries(['Ignition','Pack','duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.png',['assets/banners/'+f+'.png','image/png']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
 
 // Network-free stand-in for local tests: the server is "ready" at once, results come from /api/mock-result.
 // GAME_SERVERS shapes the fake pool too; without it there are two servers that take any format.
@@ -84,7 +85,13 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  const cryptoConfig=parseCryptoConfig(env);
  const store=openStore(env.DATABASE_PATH||':memory:',{startBalance:cryptoConfig?0:START_BALANCE}),ledger=store.ledger;
  checkMoneyMode(store,{crypto:Boolean(cryptoConfig),reset:env.CRYPTO_RESET_TEST_BALANCES==='yes'});
- const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients,notify:makeAlerts(env).send}):null;
+ // Promotions (promotions.mjs). The salt for linked-account
+ // hashes is made once and kept in the database.
+ if(!store.meta('promo_salt'))store.setMeta('promo_salt',randomBytes(24).toString('hex'));
+ let promoConfig=(()=>{try{const raw=store.meta('promo');return parsePromo(raw?JSON.parse(raw):{});}catch(e){console.error('[config] ignoring saved promo:',e.message);return parsePromo({});}})();
+ const promotions=makePromotions({store,salt:store.meta('promo_salt'),config:()=>promoConfig});
+ const walletHooks={onDeposit:(u,n)=>promotions.onDeposit(u,n),onWithdrawal:(u,a)=>promotions.note(u,'payout',a),onKyc:(u,h)=>promotions.note(u,'kyc',h)};
+ const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients,notify:makeAlerts(env).send,hooks:walletHooks}):null;
  if(crypto&&!cryptoManual)crypto.start();
  const signerKey=cryptoConfig?hashed(cryptoConfig.signerToken):null;
  const fromSigner=req=>Boolean(signerKey)&&eq(hashed(String(req.headers.authorization||'').replace(/^Bearer /,'')),signerKey);
@@ -105,7 +112,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  // Bans and flags, kept in memory for every request and in the database for restarts.
  const bans=new Map(store.bans().map(b=>[b.user,b]));
  const flags=new Map();
- const canPlay=uid=>bans.has(uid)?'Your account is banned from matches: '+bans.get(uid).reason:null;
+ const canPlay=(uid,ctx)=>bans.has(uid)?'Your account is banned from matches: '+bans.get(uid).reason
+  :promotions.canPlay(uid,ctx);
  let averages=null,averagesAt=0;
  const avg=()=>{if(!averages||Date.now()-averagesAt>10*60e3){averages=levelAverages(store.levelRows(riskConfig.minMatches),riskConfig.sampleSize);averagesAt=Date.now();}return averages;};
  function banUser(user,{reason,actor,auto}){
@@ -131,7 +139,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  }
  const flagOf=user=>{if(!flags.has(user)){const c=store.check(user);flags.set(user,c?{warning:c.warning,tag:c.tag}:null);}return flags.get(user);};
  const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,faceit,ledger,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
-  maxOpen:Number(env.MAX_OPEN_TABLES||5000),onResult:r=>{saveResult(r);for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,canPlay,tag:u=>flagOf(u)?.tag||null,
+  maxOpen:Number(env.MAX_OPEN_TABLES||5000),onResult:r=>{saveResult(r);try{promotions.onResult(r,wheelMath(wheel).edge);}catch(e){console.error('[promo] result:',String(e?.message||e).slice(0,200));}for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,canPlay,tag:u=>flagOf(u)?.tag||null,
   readySeconds:Number(env.READY_SECONDS||90),openExpireMin:Number(env.OPEN_MATCH_MINUTES||45),bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
@@ -165,7 +173,18 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   lastStep=step;store.setMeta('totp_last',String(step));failed.count=0;
  }
  function session(req){const x=sessions.get(sessionKey(req));return x?.expires>=Date.now()?x.id:null}
- function login(req,res,id){capMap(sessions,MAX_SESSIONS);endSession(req);const token=random(),expires=Date.now()+8*3600e3;sessions.set(hashed(token),{id,expires});store.saveSession(hashed(token),id,expires);ledger.ensure(id);res.setHeader('Set-Cookie',[setCookie('sc_session',token,8*3600),setCookie('sc_openid','',0)])}
+ // The visitor's address, for the linked-account check only (kept as a salted hash).
+ // Behind Render's proxy the last X-Forwarded-For entry is the one the proxy added.
+ function clientIp(req){const xff=String(req.headers['x-forwarded-for']||'').split(',').map(x=>x.trim()).filter(Boolean);return (env.RENDER||env.TRUST_PROXY==='yes')&&xff.length?xff[xff.length-1]:req.socket.remoteAddress||'';}
+ const loopback=ip=>/^(127\.|::1$|::ffff:127\.)/.test(ip);
+ function login(req,res,id){
+  capMap(sessions,MAX_SESSIONS);endSession(req);const token=random(),expires=Date.now()+8*3600e3;sessions.set(hashed(token),{id,expires});store.saveSession(hashed(token),id,expires);
+  const isNew=!ledger.exists(id);ledger.ensure(id);
+  const ip=clientIp(req);if(ip&&!loopback(ip))promotions.note(id,'ip',ip);
+  // arrived through a referral link (/r/CODE): only a brand-new account is attached
+  const ref=cookie(req,'sc_ref');if(ref)try{promotions.attach(id,ref,{isNew});}catch(e){console.error('[promo] referral:',e.message);}
+  res.setHeader('Set-Cookie',[setCookie('sc_session',token,8*3600),setCookie('sc_openid','',0),...(ref?[setCookie('sc_ref','',0)]:[])]);
+ }
  function reply(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body))}
  function redirect(res,to){res.writeHead(303,{Location:to});res.end()}
  function enforce(req){if(req.headers.origin!==origin||req.headers['x-spin-action']!=='1')throw fail(403,'Request rejected')}
@@ -194,7 +213,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  function snapshot(id){
   const f=id?faceit?.peek(id):null;
   const flag=id?flagOf(id):null;
-  return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,wallet:crypto?{testnet:cryptoConfig.testnet}:null,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo,nickname:f.nickname||null,url:f.url||null,stats:f.stats||null}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),host:id===admin,
+  return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,wallet:crypto?{testnet:cryptoConfig.testnet}:null,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo,nickname:f.nickname||null,url:f.url||null,stats:f.stats||null}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),bonus:ledger.bonus(id),host:id===admin,
     warning:flag?.warning||null,tag:flag?.tag||null,banned:bans.get(id)?.reason||null}:null,
    canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,wheel:wheelPublic(),stake:{min:STAKE_MIN,max:STAKE_MAX},
    maps,allowCustomMap,clips:clips.list,...lobby.view(id),
@@ -230,6 +249,11 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     if(!/^text\//.test(type))res.setHeader('Cache-Control','public, max-age=604800');res.writeHead(200,{'Content-Type':type});return res.end(data)}
    if((method==='GET'||method==='HEAD')&&p.startsWith('/assets/clips/')){if(clips.serve(req,res,p))return;return reply(res,404,{error:'not found'});}
    if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
+   // A referral link: remember the code for 30 days, then the lobby.
+   const refLink=p.match(/^\/r\/([A-Za-z0-9]{4,12})$/);
+   if(method==='GET'&&refLink){res.setHeader('Set-Cookie',setCookie('sc_ref',refLink[1].toUpperCase(),30*86400));return redirect(res,'/');}
+   if(method==='GET'&&p==='/api/promo')return reply(res,200,{...(id?{signedIn:true,...promotions.view(id)}:promotions.publicView()),realMoney:Boolean(cryptoConfig)});
+   if(method==='GET'&&p==='/promotions')return redirect(res,'/#/promotions');
    if(method==='GET'&&p==='/api/state')return sendState(req,res,id);
    const sharedTable=p.match(/^\/api\/table\/([\w-]{8,64})$/);
    if(method==='GET'&&sharedTable){const t=lobby.peek(sharedTable[1],id);if(!t)throw fail(404,'That table has started or no longer exists');return reply(res,200,{table:t});}
@@ -251,7 +275,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      chains:Object.values(cryptoConfig.chains).map(c=>({key:c.key,family:c.family,name:c.name,testnet:c.testnet,tokens:Object.keys(c.tokens),explorer:c.explorer,
       priced:Object.fromEntries(Object.values(c.tokens).filter(t=>t.price).map(t=>[t.symbol,t.price])),address:at[c.key].address,fee:at[c.key].fee,
       wait:c.family==='tron'?'about a minute (solidified)':c.finality==='finalized'?'finalized':c.confirmations+' confirmations',error:crypto.status[c.key].error?'Network check failing':null})),
-     ...mine});
+     ...mine,bonus:ledger.bonus(id)});
    }
    if(method==='GET'&&p==='/api/admin/wallet'){
     if(!crypto)throw fail(404,'Crypto payments are off');
@@ -278,9 +302,10 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      const c=store.check(user),level=c?.faceit?.status==='ok'?c.faceit.level:null;
      return reply(res,200,{user,profile:person(user),balance:ledger.balance(user),stats:store.stats(user),check:c,average:level?avg()[level]:null,
       ban:bans.get(user)||null,table:lobby.tableOf(user),history:store.history(user,20).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,times:r.times,at:r.finishedAt})),
-      ledger:store.ledgerFor(user,30),log:store.logs(30,user)});
+      ledger:store.ledgerFor(user,30),bonusLedger:store.bonusFor(user,20),promo:promotions.playerAdmin(user),log:store.logs(30,user)});
     }
     if(p==='/api/admin/log')return reply(res,200,{log:store.logs(200)});
+    if(p==='/api/admin/promo')return reply(res,200,{...promotions.adminView(),edge:wheelMath(wheel).edge,codeRequired:!codeFree});
     throw fail(404,'not found');
    }
    // The signer (crypto/signer.mjs) has its own secret, not a player session.
@@ -343,6 +368,10 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      return reply(res,200,{ok:true,minutes:unlockMin});
     }
     if(p==='/api/admin/lock'){unlocks.delete(sessionKey(req));return reply(res,200,{ok:true});}
+    // Offers: deposit wheel spin, daily pack
+    if(p==='/api/promo/spin')return reply(res,200,promotions.spin(id));
+    if(p==='/api/promo/daily')return reply(res,200,promotions.openPack(id,(await body(req)).choice));
+    if(p==='/api/promo/optin'){const b=await body(req);return reply(res,200,promotions.optIn(id,String(b.offer||''),Boolean(b.on)));}
     if(p.startsWith('/api/admin/')&&!['/api/admin/approve','/api/admin/reject','/api/admin/kyc'].includes(p)){
      if(id!==admin)throw fail(403,'Host only');
      const b=await body(req),user=String(b.user||'');
@@ -356,6 +385,11 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      else if(p==='/api/admin/cancel-table'){lobby.adminCancel(String(b.tableId||''));store.log(id,'cancel-match',null,String(b.tableId||'').slice(0,8).toUpperCase());}
      else if(p==='/api/admin/unblock-server'){lobby.unblock(b.slot);store.log(id,'unblock-server',null,'slot '+Number(b.slot));}
      else if(p==='/api/admin/wheel'){const next=parseWheel(b);store.setMeta('wheel',JSON.stringify(next));wheel=next;const m=wheelMath(next);store.log(id,'wheel',null,next.segments.map(x=>x.times+'x '+x.weight/100+'%').join(', ')+' · RTP '+(m.rtp*100).toFixed(1)+'%');}
+     else if(p==='/api/admin/promo'){const next=parsePromo(b.config);store.setMeta('promo',JSON.stringify(next));promoConfig=next;store.log(id,'promo-settings',null,JSON.stringify(next));}
+     else if(p==='/api/admin/promo/void'){needUser();promotions.voidOffer(user,String(b.reason||'').slice(0,200)||'voided by the operator',id);}
+     else if(p==='/api/admin/promo/referral'){promotions.setReferralStatus(id,String(b.friend||''),String(b.status||''),b.note);}
+     // money leaves the house: an authenticator code, as for withdrawals
+     else if(p==='/api/admin/promo/pay'){checkCode(b.code,id,'pay referrals');return reply(res,200,promotions.payReferrals(id));}
      else if(p==='/api/admin/risk'){const next=parseRisk({...riskConfig,...b.config});store.setMeta('risk',JSON.stringify(next));riskConfig=next;averages=null;store.log(id,'risk-settings',null,JSON.stringify(next));}
      else throw fail(404,'not found');
      return reply(res,200,{ok:true});
@@ -392,7 +426,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
    return reply(res,404,{error:'not found'});
   }catch(e){if(!res.headersSent)reply(res,typeof e.code==='number'?e.code:500,{error:typeof e.code==='number'?e.message:'Server error'});else res.end()}
  });
- const sweep=setInterval(()=>store.expireSessions(),3600e3).unref();
+ const sweep=setInterval(()=>{store.expireSessions();try{promotions.expire();}catch(e){console.error('[promo] expire:',e.message);}},3600e3).unref();
  server.on('close',()=>{clearInterval(timer);clearInterval(sweep);clearInterval(demoTimer);crypto?.stop();});
  return {server,origin,local,store,crypto,demo};
 }

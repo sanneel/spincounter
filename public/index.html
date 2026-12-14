@@ -4,16 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#050505">
-<meta name="description" content="SpinCounter: CS2 matches on test points. SpinCounter, 1v1 and 5v5.">
+<meta name="description" content="SpinCounter: CS2 matches for SD (SpinDollar). SpinCounter, 1v1 and 5v5.">
 <title>SpinCounter</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/archivo-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/coin.css">
 <link rel="stylesheet" href="/promo.css">
 <link rel="stylesheet" href="/lobby.css">
+<link rel="stylesheet" href="/lobby-promos.css">
+<link rel="stylesheet" href="/daily-bonus.css">
+<script defer src="/coin.js"></script>
 <script defer src="/clips.js"></script>
 <script defer src="/promo.js"></script>
+<script defer src="/promo-terms.js"></script>
+<script defer src="/daily-bonus.js"></script>
+<script defer src="/lobby-promos.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
@@ -22,9 +29,9 @@
  <div class="brandline"><a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a></div>
  <nav aria-label="Lobby">
   <a href="#/" data-route="play" data-icon="tables">Tables <b id="tablesCount" hidden></b></a>
-  <button type="button" data-icon="promo" data-action="promo">Promotions</button>
+  <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
   <a href="#/leaderboard" data-route="leaderboard" data-icon="cup">Leaderboard</a>
-  <button type="button" data-icon="gift" data-action="gift">Gift</button>
+  <button type="button" data-icon="gift" data-action="daily">Daily Bonus</button>
  </nav>
  <nav aria-label="Game modes">
   <small>Game modes</small>
@@ -51,7 +58,7 @@
    <div class="me" id="account" hidden>
     <button type="button" class="profile" id="meBtn" aria-haspopup="true" aria-expanded="false" aria-controls="meMenu" aria-label="Account menu"><span class="avatar" id="meAvatar"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <div class="me-menu" id="meMenu" hidden>
-     <div class="me-head"><strong id="meName">—</strong><span class="mode" id="mode">Test points</span><span class="me-faceit" id="faceitBox" hidden>FACEIT <b id="faceitValue">—</b></span></div>
+     <div class="me-head"><strong id="meName">—</strong><span class="mode" id="mode">Test SD</span><span class="me-faceit" id="faceitBox" hidden>FACEIT <b id="faceitValue">—</b></span></div>
      <a href="#/profile" data-route="profile">Profile</a>
      <a href="#/matches" data-route="matches">My matches</a>
      <a href="/wallet" id="walletLink" hidden>Wallet</a>
@@ -86,16 +93,16 @@
     <div class="deck">
      <div class="layout v3">
       <div class="pick">
-       <div class="cap" id="entryField">Entry <small>pts</small></div>
+       <div class="cap" id="entryField">Entry <i class="coin-ic" title="SD (SpinDollar)">$</i></div>
        <div class="choices" role="group" aria-labelledby="entryField">
-        <button type="button" class="value" data-pts="5" aria-label="5 points"><b>5</b></button>
-        <button type="button" class="value" data-pts="10" aria-label="10 points"><b>10</b></button>
-        <button type="button" class="value" data-pts="25" aria-label="25 points"><b>25</b></button>
-        <button type="button" class="value" data-pts="50" aria-label="50 points"><b>50</b></button>
-        <button type="button" class="value" data-pts="100" aria-label="100 points"><b>100</b></button>
+        <button type="button" class="value" data-pts="5" aria-label="5 SD"><b>5</b></button>
+        <button type="button" class="value" data-pts="10" aria-label="10 SD"><b>10</b></button>
+        <button type="button" class="value" data-pts="25" aria-label="25 SD"><b>25</b></button>
+        <button type="button" class="value" data-pts="50" aria-label="50 SD"><b>50</b></button>
+        <button type="button" class="value" data-pts="100" aria-label="100 SD"><b>100</b></button>
        </div>
       </div>
-      <button type="button" class="go" id="qPlay"><span id="qPlayName">Play</span><em id="qPlayPts">10 pts</em><i><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M4 2L21 12 4 22Z"/></svg></i></button>
+      <button type="button" class="go" id="qPlay"><span id="qPlayName">Play</span><em id="qPlayPts">$10</em><i><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M4 2L21 12 4 22Z"/></svg></i></button>
      </div>
     </div>
     <div class="maps" id="mapPick" role="group" aria-labelledby="mapField" hidden><div class="field" id="mapField">Host map</div></div>
@@ -115,7 +122,7 @@
    </section>
 
    <section id="faq" class="block" aria-labelledby="faqTitle">
-    <div class="line"><div><h1 id="faqTitle">How to play</h1><p class="sub">Points, matches and the game server</p></div></div>
+    <div class="line"><div><h1 id="faqTitle">How to play</h1><p class="sub">SD, matches and the game server</p></div></div>
     <div class="card faq">
      <details><summary>How does a SpinCounter match work?</summary><p>Four players meet in two semifinals and a final on SpinCounter's own map. The winner of the final takes the prize.</p></details>
      <details><summary>How is the SpinCounter prize decided?</summary><p>By the wheel. It spins once all four players are ready, and the winner of the final takes what it lands on, a multiple of the entry. These are the real chances:</p><ul class="legend" id="wheelLegend" aria-label="What the wheel pays"></ul><p>Every spin can be checked. When a match opens we show a hash of a secret seed; after the spin the seed is shown. The result is HMAC-SHA256(seed, match id), so it was fixed before anyone sat down.</p></details>
@@ -123,7 +130,7 @@
      <details><summary>What counts as smurfing?</summary><p>Playing on an account below your real level. We compare FACEIT stats with the average for each level and look at how many matches an account has on FACEIT and Leetify. Flagged accounts see a warning; a flagged account that keeps winning here is banned.</p></details>
      <details><summary>Which map do we play?</summary><p>SpinCounter and 1v1 always play on their own map with their own rules. In 5v5 the player who opens the match chooses the map.</p></details>
      <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
-     <details><summary>What are test points?</summary><p>Test points have no cash value and no payments are processed. Every player starts with 1,000 test points.</p></details>
+     <details><summary>What is SD?</summary><p>SD (SpinDollar) is SpinCounter's virtual money, shown with the orange <i class="coin-ic" title="SD (SpinDollar)">$</i> coin. While SpinCounter is in testing, SD have no cash value and no payments are processed. Every player starts with $1,000.</p></details>
      <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
      <details><summary>When do I get my entry back?</summary><p>If you leave a match before it starts, if the server fails to start, or if the match is cancelled. A match that runs past the time limit is cancelled and refunded too.</p></details>
      <details><summary>What if a player never joins the server?</summary><p>The player who opened the match can cancel it while it runs, and every entry goes back.</p></details>
@@ -150,7 +157,7 @@
     <p id="rvError" class="error" role="alert" hidden></p>
     <button id="rvGo" type="button" class="rv-go">Play</button>
     <a id="rvLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam to play</a>
-    <p class="fine">Test points have no cash value. Your entry is held when you sit down and comes back if you leave before the start.</p>
+    <p class="fine">SD (SpinDollar) is virtual money with no cash value while we test. Your entry is held when you sit down and comes back if you leave before the start.</p>
    </form>
   </dialog>
 
@@ -164,7 +171,7 @@
  
   <section id="leaderboardView" class="page" hidden>
    <div class="page-head lb-head">
-    <div><h1 class="x">Leaderboard</h1><p class="muted" id="lbNote">Points won in finished matches</p></div>
+    <div><h1 class="x">Leaderboard</h1><p class="muted" id="lbNote">SD won in finished matches</p></div>
     <div class="lb-filters">
      <div class="choice seg" id="lbPeriod" role="group" aria-label="Period"></div>
      <div class="choice kind-tabs" id="lbMode" role="group" aria-label="Mode"></div>
@@ -174,6 +181,14 @@
    <ol class="card lb-list" id="lbList"></ol>
   </section>
  
+  <section id="promotionsView" class="page promos" hidden>
+   <div id="promosList">
+    <div class="promos-head"><h1 class="x">Promotions</h1><div class="filters" id="promosFilter" role="group" aria-label="Show"></div></div>
+    <div class="promos-grid" id="promosGrid"></div>
+   </div>
+   <div id="promosDetail" hidden></div>
+  </section>
+
   <section id="matchesView" class="page" hidden>
    <div class="page-head"><h1 class="x">Your matches</h1><p class="muted" id="matchesSummary"></p></div>
    <div class="card"><ul class="history" id="historyList"></ul></div>
@@ -327,7 +342,7 @@
    </div>
   </section>
  </main>
- <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span>Test points have no cash value. No payments are processed.</span><span>Game art © Valve Corporation.</span></div></footer>
+ <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span class="sd-note"><i class="coin-ic" title="SD (SpinDollar)">$</i>SD = SpinDollar, SpinCounter's virtual money. It has no cash value while we test; no payments are processed.</span><span>Game art © Valve Corporation.</span></div></footer>
 </div>
 
 <dialog id="info" class="info-dialog" aria-labelledby="infoTitle"><h2 id="infoTitle"></h2><div id="infoText"></div><button type="button" id="infoClose">Close</button></dialog>

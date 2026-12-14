@@ -39,7 +39,10 @@ export function checkMoneyMode(store,{crypto,reset=false}){
 // "0.00041234" from base units
 export const formatUnits=(raw,decimals)=>{const v=BigInt(raw),d=10n**BigInt(decimals),f=(v%d).toString().padStart(decimals,'0').replace(/0+$/,'');return (v/d).toString()+(f?'.'+f:'');};
 
-export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.now(),log=console,notify=async()=>{}}){
+// hooks (promotions.mjs): onDeposit(user,units) after a deposit is credited, onWithdrawal(user,address)
+// when a withdrawal is asked for, onKyc(user,docHash) when KYC is approved. A failing hook never stops the money.
+export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.now(),log=console,notify=async()=>{},hooks={}}){
+ const hook=(name,...args)=>{try{hooks[name]?.(...args);}catch(e){log.error('[wallet] '+name+' hook failed:',String(e?.message||e).slice(0,200));}};
  const {db,tx,credit,ensure}=store.money;
  db.exec(`
   CREATE TABLE IF NOT EXISTS deposit_addresses(user TEXT PRIMARY KEY,idx INTEGER NOT NULL UNIQUE,address TEXT NOT NULL UNIQUE,created INTEGER NOT NULL);
@@ -174,7 +177,7 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
   const amount=BigInt(raw);if(amount<=0n)return null;
   if(q.hasDeposit.get(chain,txid,logIndex))return null;
   const price=priceOf(t),cents=Number(toCents(amount,t.decimals,price));
-  return tx(()=>{
+  const credited=tx(()=>{
    if(!q.addDeposit.run(chain,txid,logIndex,Number(block),c.family==='evm'?getAddress(to):String(to),user,t.symbol,amount.toString(),cents,0,now(),t.price?Number(price):null).changes)return null;
    const total=(q.change.get(user)?.cents??0)+cents, units=Math.floor(total/config.unitCents);
    q.setChange.run(user,total%config.unitCents);
@@ -183,6 +186,8 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
    log.log('[wallet] deposit',chain,t.symbol,txid,'->',user,units,'S$');
    return units;
   });
+  if(credited)hook('onDeposit',user,credited);
+  return credited;
  }
 
  const kycOf=user=>q.kyc.get(user)||{status:'none'};
@@ -217,6 +222,7 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
    if(other&&other.user!==user)throw fail(409,'This ID document is already used by another account');
   }
   q.setKyc.run(user,status,docHash,status==='approved'?birthDate:null,admin,now(),note?String(note).slice(0,300):null);
+  if(docHash)hook('onKyc',user,docHash);
   return kycOf(user);
  }
 
@@ -253,6 +259,7 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
    credit(user,-units,'withdraw',id);
    q.addW.run(id,user,chain,t.symbol,dest,units,raw.toString(),'requested',now(),fee);
   });
+  hook('onWithdrawal',user,c.addrKey+':'+norm(c.addrKey,dest));
   // small ones go straight to the signer; large ones, or past the 24-hour auto budget, wait for the host
   const a=config.autoApprove,why=!(a?.max>0)?null:units>a.max?'over S$'+a.max:q.autoDay.get(now()-DAY).total+units>a.daily?'auto-approve budget for today used':null;
   let auto=false;

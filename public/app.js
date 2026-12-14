@@ -26,8 +26,9 @@
     if(content!==undefined&&content!==null)n.textContent=String(content);
     return n;
   }
-  // Test points read "10 pts"; with a wallet switched on, money is the site coin: "S$10" (spindollar, 1 S$ = $1 in USDC/USDT).
-  const money = n => { const v=(Math.round(n*100)/100).toLocaleString("en-US"); return state?.wallet?"S$"+v:v+" pts"; };
+  // Money is SD (SpinDollar), written "$10"; coin.js shows the "$" as the orange SD coin.
+  // With a wallet switched on, 1 SD = 1 USD in USDC/USDT; in test mode SD have no cash value.
+  const money = n => "$"+(Math.round(n*100)/100).toLocaleString("en-US");
   const levelText = l => "FACEIT "+(l.min===l.max?l.min:l.min+"–"+l.max);
   const regionName = code => state.regionNames?.[code]||code.toUpperCase();
   // Can this viewer sit at a table with this level limit?
@@ -95,7 +96,7 @@
     grad("wheelGloss",{x1:"0",y1:"0",x2:"0",y2:"1"},[[0,"#fff",.2],[.45,"#fff",0],[1,"#000",.18]]);
     const ids=new Map();
     for(const [t,c] of colors){const id="wc"+t;ids.set(t,id);grad(id,{cx:0,cy:0,r:R,gradientUnits:"userSpaceOnUse"},[[0,c[1]],[.42,c[1]],[1,c[0]]],"radialGradient");}
-    const unit=state?.wallet?"S$":"PTS",big=few?(n<=4?27:24):14,small=few?9:7,ry=few?-74:-80;
+    const big=few?(n<=4?27:24):14,small=few?9:7,ry=few?-74:-80;
     faces.forEach((t,i)=>{
       const a0=(i/n)*2*Math.PI-Math.PI/2,a1=((i+1)/n)*2*Math.PI-Math.PI/2,mid=(i+0.5)/n*360,c=colors.get(t);
       const face=svgEl("g",{class:"face"+(c[2]?" dark":"")});face.dataset.i=i;
@@ -103,7 +104,10 @@
       const at="rotate("+mid.toFixed(2)+")";
       const label=shortAmount(stake*t),size=label.length>=5?Math.round(big*0.8):big;
       const amount=svgEl("text",{x:0,y:ry,transform:at,class:"wlab","font-size":size});amount.textContent=label;
-      const u=svgEl("text",{x:0,y:ry+size*0.72+2,transform:at,class:"wunit","font-size":small});u.textContent=unit;
+      // the SD coin under the amount
+      const cy=ry+size*0.72+2-small*0.35,u=svgEl("g",{transform:at,class:"wunit"});
+      u.append(svgEl("circle",{cx:0,cy,r:small*0.85,fill:"#ff7029",stroke:"#a63a06","stroke-width":.6}));
+      const d=svgEl("text",{x:0,y:cy+.3,"font-size":small,fill:"#fff","text-anchor":"middle","font-weight":900});d.textContent="$";u.append(d);
       for(const x of [amount,u]){x.dataset.mid=mid;x.dataset.pivot=ry+8;}
       face.append(amount,u,svgEl("circle",{cy:-101,r:1.3,transform:"rotate("+mid.toFixed(2)+")",class:"wstud"}));
       g.append(face);
@@ -134,8 +138,8 @@
     const at=faces.map((t,i)=>t===w.result.times?i:-1).filter(i=>i>=0);
     return at[parseInt(w.seedHash.slice(0,8),16)%at.length];
   }
-  // "S$30–500" with a wallet, "30–500 pts" with test points
-  const moneyRange = (a,b) => money(a).replace(/ pts$/,"")+"–"+money(b).replace(/^S\$/,"");
+  // "$30–500"
+  const moneyRange = (a,b) => money(a)+"–"+money(b).slice(1);
   let wheelFor="",wheelSpun="";
   // The wheel, the prize above it and the odds under it. Returns whether the wheel has stopped.
   function renderWheel(t){
@@ -349,7 +353,7 @@
   }
 
   /* ---------- profile and matches ---------- */
-  const routeName=()=>({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile"})[location.hash]||"play";
+  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile"})[location.hash]||"play";
   // A table has its own link, #/table/<id>, so it can be shared and the back button means "back to tables".
   const hashTable=()=>location.hash.match(/^#\/table\/([\w-]{8,64})$/)?.[1]||null;
   let seatedIn=null;
@@ -415,7 +419,7 @@
     choices("lbMode",[["all","All"],["spin","SpinCounter"],["1v1","1v1"],["5v5","5v5"]],lb.mode,v=>{lb.mode=v;});
     const data=lbData[lb.period+"|"+lb.mode],key=JSON.stringify([lb,data]);
     if(key===lbKey)return;lbKey=key;
-    set("lbNote",(lb.period==="week"?"The last 7 days":"All time")+" · ranked by points won in finished matches");
+    set("lbNote",(lb.period==="week"?"The last 7 days":"All time")+" · ranked by SD won in finished matches");
     if(!data){by("lbPodium").replaceChildren();by("lbList").replaceChildren(el("li","Loading…","empty"));return;}
     const rows=data.rows;
     by("lbPodium").replaceChildren(...rows.slice(0,3).map(x=>{
@@ -424,7 +428,7 @@
       return li;
     }));
     const rest=rows.slice(3);
-    by("lbList").replaceChildren(...(!rows.length?[el("li",lb.period==="week"?"No finished matches this week yet.":"No finished matches yet.","empty")]:rest.length?[(()=>{const head=el("li",undefined,"lb-row lb-headrow");head.append(el("span","#"),el("span","Player"),el("span","Matches"),el("span","Wins"),el("span","Win rate"),el("span","Points"));return head;})(),...rest.map(x=>{
+    by("lbList").replaceChildren(...(!rows.length?[el("li",lb.period==="week"?"No finished matches this week yet.":"No finished matches yet.","empty")]:rest.length?[(()=>{const head=el("li",undefined,"lb-row lb-headrow");head.append(el("span","#"),el("span","Player"),el("span","Matches"),el("span","Wins"),el("span","Win rate"),el("span","SD won"));return head;})(),...rest.map(x=>{
       const li=el("li",undefined,"lb-row"+(x.me?" me":""));
       li.append(el("span",x.rank,"lb-rank"),lbName(x),el("span",x.played),el("span",x.wins),el("span",Math.round(100*x.wins/x.played)+"%"),el("span",signed(x.net),"lb-net"+(x.net>0?" pos":x.net<0?" neg":"")));
       return li;
@@ -796,7 +800,7 @@
   function render(){
     if(!state){set("error",pollError);show("error",Boolean(pollError));return;}
     const me=state.me;
-    set("mode",state.wallet?(state.wallet.testnet?"Testnet S$":"S$"):state.mode==="mock"?"Simulation":"Test points");show("account",Boolean(me));
+    set("mode",state.wallet?(state.wallet.testnet?"Testnet SD":"SD"):state.mode==="mock"?"Simulation":"Test SD");show("account",Boolean(me));
     show("walletLink",Boolean(me&&state.wallet));show("adminLink",Boolean(me?.host));show("deposit",Boolean(me));
     show("faceitBox",Boolean(me&&state.faceit&&me.faceitStatus));
     if(me&&state.faceit)set("faceitValue",me.faceit?"Level "+me.faceit.level+(me.faceit.elo?" · "+me.faceit.elo+" ELO":""):"Not linked");
@@ -814,12 +818,13 @@
     }
     const play=route==="play";
     show("home",play&&!t);show("tableView",play&&Boolean(t));
-    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&route!=="leaderboard");show("leaderboardView",route==="leaderboard");
+    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&route!=="leaderboard"&&route!=="promotions");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
       renderOdds();
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();}
       if(reviewBox.open)renderReview();
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
+    }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
     }else if(me){renderAccount(route);loadProfile();}
     // a match that just ended changes the profile
     if(t?.phase==="complete"&&lastPhase!=="complete")profileAt=0;
@@ -960,17 +965,16 @@
   by("deposit").addEventListener("click",e=>{
     if(state?.wallet)return;
     e.preventDefault();
-    info("Deposit","Deposits are not open yet. SpinCounter runs on test points for now, and test points have no cash value.");
+    info("Deposit","Deposits are not open yet. SpinCounter runs on test SD (SpinDollar) for now, and they have no cash value.");
   });
   // Go to the lobby (from any page), then do something there once it is drawn.
   function toLobby(then){
     if(routeName()!=="play"||hashTable()){location.hash="#/";setTimeout(then,60);}else then();
   }
   const ACTIONS={
-    promo(){toLobby(()=>{by("banner").scrollIntoView({block:"nearest",behavior:"smooth"});window.spinPromo?.details();});},
-    gift(){info("Gift","There are no gifts right now. Gifts and bonuses will show up here once they start.");},
+    daily(){window.spinDaily?.open();},
     help(){toLobby(()=>by("faq").scrollIntoView({behavior:"smooth"}));},
-    safer(){info("Responsible play","18+ only. Set a time and a spending limit before you play, and never chase losses.\n\nSpinCounter runs on test points, which have no cash value.");},
+    safer(){info("Responsible play","18+ only. Set a time and a spending limit before you play, and never chase losses.\n\nSpinCounter runs on test SD (SpinDollar), which have no cash value.");},
     reset(){by("search").value="";kindFilter="all";render();}
   };
   document.addEventListener("click",e=>{

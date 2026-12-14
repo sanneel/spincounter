@@ -42,17 +42,31 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   CREATE TABLE IF NOT EXISTS bans(user TEXT PRIMARY KEY,reason TEXT NOT NULL,actor TEXT NOT NULL,auto INTEGER NOT NULL,at INTEGER NOT NULL);
   -- What the operator did, and what the site did on its own (actor 'auto').
   CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY,at INTEGER NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT,detail TEXT);
-  CREATE INDEX IF NOT EXISTS results_kind ON results(kind,finished);`);
+  CREATE INDEX IF NOT EXISTS results_kind ON results(kind,finished);
+  -- Bonus S$: kept apart from the cash balance. Only wheel (SpinCounter) entries can use it,
+  -- and it becomes cash only when its wagering is done (promotions.mjs).
+  CREATE TABLE IF NOT EXISTS bonus(user TEXT PRIMARY KEY,balance INTEGER NOT NULL CHECK(balance>=0));
+  CREATE TABLE IF NOT EXISTS bonus_ledger(id INTEGER PRIMARY KEY,user TEXT NOT NULL,amount INTEGER NOT NULL,kind TEXT NOT NULL,ref TEXT,at INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS bonus_ledger_user ON bonus_ledger(user,id);`);
+ // the part of a held entry that came from bonus S$ (added with promotions)
+ if(!new Set(db.prepare('PRAGMA table_info(holds)').all().map(c=>c.name)).has('bonus'))db.exec('ALTER TABLE holds ADD COLUMN bonus INTEGER NOT NULL DEFAULT 0');
 
  const q={
   balance:db.prepare('SELECT balance FROM balances WHERE user=?'),
   ensure:db.prepare('INSERT OR IGNORE INTO balances(user,balance) VALUES(?,?)'),
   add:db.prepare('UPDATE balances SET balance=balance+? WHERE user=?'),
-  hold:db.prepare('INSERT INTO holds(table_id,user,amount) VALUES(?,?,?)'),
-  held:db.prepare('SELECT amount FROM holds WHERE table_id=? AND user=?'),
+  hold:db.prepare('INSERT INTO holds(table_id,user,amount,bonus) VALUES(?,?,?,?)'),
+  held:db.prepare('SELECT amount,bonus FROM holds WHERE table_id=? AND user=?'),
+  heldAll:db.prepare('SELECT user,amount,bonus FROM holds WHERE table_id=?'),
+  exists:db.prepare('SELECT 1 FROM balances WHERE user=?'),
+  bonus:db.prepare('SELECT balance FROM bonus WHERE user=?'),
+  bonusEnsure:db.prepare('INSERT OR IGNORE INTO bonus(user,balance) VALUES(?,0)'),
+  bonusAdd:db.prepare('UPDATE bonus SET balance=ROUND(balance+?,2) WHERE user=?'),
+  bonusJournal:db.prepare('INSERT INTO bonus_ledger(user,amount,kind,ref,at) VALUES(?,?,?,?,?)'),
+  bonusFor:db.prepare('SELECT amount,kind,ref,at FROM bonus_ledger WHERE user=? ORDER BY id DESC LIMIT ?'),
   unhold:db.prepare('DELETE FROM holds WHERE table_id=? AND user=?'),
   unholdTable:db.prepare('DELETE FROM holds WHERE table_id=?'),
-  holds:db.prepare('SELECT user,amount FROM holds'),
+  holds:db.prepare('SELECT user,amount,bonus FROM holds'),
   clearHolds:db.prepare('DELETE FROM holds'),
   session:db.prepare('INSERT OR REPLACE INTO sessions(token,user,expires) VALUES(?,?,?)'),
   dropSession:db.prepare('DELETE FROM sessions WHERE token=?'),
@@ -109,27 +123,51 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
  const ensure=user=>{if(q.ensure.run(user,startBalance).changes&&startBalance)q.journal.run(user,startBalance,'start',null,Date.now());};
  // Callers run this inside tx(). The CHECK on balances refuses to go below zero.
  const credit=(user,amount,kind,ref=null)=>{ensure(user);q.add.run(amount,user);q.journal.run(user,amount,kind,ref,Date.now());};
+ // Bonus S$ moves, inside tx() like credit. The CHECK refuses to go below zero.
+ // Bonus S$ can hold cents (a daily pack gives $0.15); it pays for entries in whole dollars
+ // only, so cash balances stay whole.
+ const bonusCredit=(user,amount,kind,ref=null)=>{amount=Math.round(amount*100)/100;if(!amount)return;q.bonusEnsure.run(user);q.bonusAdd.run(amount,user);q.bonusJournal.run(user,amount,kind,ref,Date.now());};
+ const bonusOf=user=>q.bonus.get(user)?.balance??0;
+ // A held entry goes back: the cash part to the balance, the bonus part to bonus S$.
+ const giveBack=(user,row,kind,ref)=>{const b=row.bonus||0;if(row.amount-b)credit(user,row.amount-b,kind,ref);if(b)bonusCredit(user,b,'bonus_back',ref);};
 
  const ledger={
   balance:user=>q.balance.get(user)?.balance??startBalance,
+  bonus:bonusOf,
+  // What a player can put down: cash, plus bonus S$ where bonus is allowed (wheel tables).
+  available:(user,useBonus=false)=>(q.balance.get(user)?.balance??startBalance)+(useBonus?Math.floor(bonusOf(user)):0),
+  exists:user=>Boolean(q.exists.get(user)),
   ensure:user=>tx(()=>ensure(user)),
   // A player sits down: the stake leaves the balance and is held for the table.
-  hold:(user,tableId,amount)=>tx(()=>{credit(user,-amount,'stake',tableId);q.hold.run(tableId,user,amount);}),
+  // useBonus: bonus S$ pays first (whole dollars), cash the rest.
+  hold:(user,tableId,amount,{useBonus=false}={})=>tx(()=>{
+   const b=useBonus?Math.min(Math.floor(bonusOf(user)),amount):0;
+   if(amount-b)credit(user,-(amount-b),'stake',tableId);
+   if(b)bonusCredit(user,-b,'bonus_stake',tableId);
+   q.hold.run(tableId,user,amount,b);
+  }),
   // A player leaves before the start: their stake comes back.
-  release:(user,tableId)=>tx(()=>{const row=q.held.get(tableId,user);if(row){credit(user,row.amount,'stake_back',tableId);q.unhold.run(tableId,user);}}),
+  release:(user,tableId)=>tx(()=>{const row=q.held.get(tableId,user);if(row){giveBack(user,row,'stake_back',tableId);q.unhold.run(tableId,user);}}),
   // The table is over: nothing is held any more, these players are paid, and the
   // house keeps what is left (or pays in, when a colour's prize is above the pot).
+  // A payout on an entry made with bonus S$ is paid back as bonus S$ in the same share.
   settle:(tableId,payouts)=>tx(()=>{
+   const rows=new Map(q.heldAll.all(tableId).map(r=>[r.user,r]));
    const held=q.heldTable.get(tableId).total;let paid=0;
    q.unholdTable.run(tableId);
-   for(const [user,amount] of payouts){credit(user,amount,'payout',tableId);paid+=amount;}
+   for(const [user,amount] of payouts){
+    const r=rows.get(user),b=r&&r.bonus?Math.floor(amount*r.bonus/r.amount):0;
+    if(amount-b)credit(user,amount-b,'payout',tableId);
+    if(b)bonusCredit(user,b,'bonus_payout',tableId);
+    paid+=amount;
+   }
    if(held!==paid)q.journal.run('#house',held-paid,'house',tableId,Date.now());
   }),
  };
 
  const refunded=refundHolds?tx(()=>{
   const rows=q.holds.all();
-  for(const {user,amount} of rows)credit(user,amount,'stake_back','restart');
+  for(const row of rows)giveBack(row.user,row,'stake_back','restart');
   q.clearHolds.run();return rows.length;
  }):0;
  if(refunded)log.log('[store] refunded',refunded,'stake(s) held by tables that ended with the last restart');
@@ -175,7 +213,9 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   flagCounts:()=>{const f=q.flagCounts.get();return {warned:f.warned??0,tagged:f.tagged??0,flagged:f.flagged??0,banned:q.banCount.get().n};},
   ledgerFor:(user,n=30)=>q.ledgerFor.all(user,n),
   // For crypto/wallet.mjs: its own tables in the same file, and the same all-or-nothing money moves.
-  money:{db,tx,credit,ensure},
+  bonusFor:(user,n=30)=>q.bonusFor.all(user,n),
+  // journal: a ledger line with no balance behind it ('#house': what promotions cost or give back)
+  money:{db,tx,credit,ensure,bonusCredit,bonusOf,journal:(user,amount,kind,ref=null)=>q.journal.run(user,amount,kind,ref,Date.now())},
   close:()=>db.close(),
  };
 }

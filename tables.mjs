@@ -1,6 +1,6 @@
 // Many tables at once. Each table has a kind (spin = the wheel sets the prize
 // when every seat is ready, classic = winners split the pot), a format (1v1, 2v2, 5v5, 1v1 AWP) and a
-// stake in test points. Stakes are held when a player sits down and returned
+// stake in SD (SpinDollar). Stakes are held when a player sits down and returned
 // on leave, cancel or a failed start.
 //
 // Spin Counter 1v1 and 1v1 AWP are 4-player brackets: two semifinals, then a
@@ -129,14 +129,18 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  }
  function sit(t,uid,team){
   if(byUser.has(uid))throw fail(409,'You are already at another table');
-  const blocked=canPlay(uid);if(blocked)throw fail(403,blocked);
   checkLevel(t.levels,uid);
-  if(ledger.balance(uid)<t.stake)throw fail(409,'Not enough test balance');
+  // bonus S$ can only pay for wheel (SpinCounter) entries
+  const useBonus=t.kind==='spin';
+  if((ledger.available?ledger.available(uid,useBonus):ledger.balance(uid))<t.stake)throw fail(409,'Not enough balance');
   const free=[0,1].filter(i=>t.teams[i].length<t.size);
   if(!free.length)throw fail(409,'The table is full');
   const side=free.includes(team)?team:free.sort((a,b)=>t.teams[a].length-t.teams[b].length)[0];
+  // who would be on each side: the promotion and limit rules look at linked accounts and the entry
+  const ids=list=>list.map(x=>x.id).filter(x=>!isBotId(x));
+  const blocked=canPlay(uid,{kind:t.kind,format:t.format,stake:t.stake,mates:ids(t.teams[side]),opponents:ids(t.teams[1-side])});if(blocked)throw fail(403,blocked);
   // money first: if it cannot be recorded, nobody is seated
-  ledger.hold(uid,t.id,t.stake);
+  ledger.hold(uid,t.id,t.stake,{useBonus});
   t.teams[side].push({id:uid,ready:false});byUser.set(uid,t.id);
   touch(t);
  }
@@ -154,7 +158,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  }
  function create(uid,{kind,format,stake,map,customMap,minLevel,maxLevel,region}){
   stake=Number(stake);check(kind,format,stake);
-  const blocked=canPlay(uid);if(blocked)throw fail(403,blocked);
+  const blocked=canPlay(uid,{kind,format,stake,mates:[],opponents:[]});if(blocked)throw fail(403,blocked);
   const levels=levelRange(minLevel,maxLevel);
   if(region&&!regions.includes(region))throw fail(400,'There is no server in that region');
   // One region in the pool: every table is there, nothing to choose.

@@ -2,14 +2,14 @@
  "use strict";
  const by=id=>document.getElementById(id);
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
- // S$ (spindollar) is the site coin. A deposit is credited in S$ at once (stablecoins 1:1, BTC/LTC at the price when it confirms);
+ // SD (SpinDollar) is the site coin, written "$10" (coin.js shows the coin icon); real dollars are written "USD". A deposit is credited in S$ at once (stablecoins 1:1, BTC/LTC at the price when it confirms);
  // a withdrawal sells S$ back: stablecoins at the same rate, BTC/LTC at the price when the host approves.
- const money=n=>"S$"+Number(n).toLocaleString("en-US");
- const usd=n=>"$"+Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
+ const money=n=>"$"+Number(n).toLocaleString("en-US");
+ const usd=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:2})+" USD";
  const when=ms=>new Date(ms).toLocaleString();
  const link=(href,text)=>{const a=el("a",text);a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;};
  const PLACEHOLDER={evm:"0x…",tron:"T…",bitcoin:"bc1…",btcTestnet4:"tb1…",litecoin:"ltc1…",ltcTestnet:"tltc1…"};
- let data=null,codeRequired=false;
+ let data=null,codeRequired=false,promo=null;
 
  function error(msg){const e=by("error");e.textContent=msg||"";e.hidden=!msg;}
  async function get(path){const r=await fetch(path,{headers:{accept:"application/json"}});const b=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(b.error||"HTTP "+r.status),{status:r.status});return b;}
@@ -33,7 +33,7 @@
 
  function withdrawalItem(w,admin){
   const li=el("li");
-  li.append(el("span",money(w.units)+" → "+payout(w)+" on "+w.network+(w.fee?" (S$"+w.fee+" network fee)":"")+(admin?" · "+w.user+(w.kyc?" (KYC "+w.kyc+(w.withdrawn!==undefined?", "+money(w.withdrawn)+" withdrawn in total":"")+(w.kycNeeded?", needs KYC before approval":"")+")":""):"")),el("span",w.to),el("span",w.status,"w-status"),el("small",when(w.created)));
+  li.append(el("span",money(w.units)+" → "+payout(w)+" on "+w.network+(w.fee?" ($"+w.fee+" network fee)":"")+(admin?" · "+w.user+(w.kyc?" (KYC "+w.kyc+(w.withdrawn!==undefined?", "+money(w.withdrawn)+" withdrawn in total":"")+(w.kycNeeded?", needs KYC before approval":"")+")":""):"")),el("span",w.to),el("span",w.status,"w-status"),el("small",when(w.created)));
   if(w.explorer)li.append(link(w.explorer,"transaction"));
   if(w.note)li.append(el("small",w.note));
   if(!admin&&w.status==="requested"){const b=el("button","Cancel","btn");b.type="button";b.onclick=()=>act(()=>post("/api/withdraw/cancel",{id:w.id}));li.append(b);}
@@ -46,6 +46,13 @@
    }};
    no.onclick=()=>{const note=prompt("Reason (the player sees it)")??"";act(()=>post("/api/admin/reject",{id:w.id,note}));};
    li.append(ok,no);
+  }
+  // Approved but not signed yet, e.g. held by the signer's 24-hour cap: the host can still stop it.
+  // The server refuses if the signer got to it first.
+  if(admin&&w.status==="approved"){
+   const no=el("button","Reject","btn");no.type="button";
+   no.onclick=()=>{const note=prompt("Reject this approved withdrawal before it is signed? The player gets "+money(w.units)+" back. Reason (the player sees it)");if(note!==null)act(()=>post("/api/admin/reject",{id:w.id,note}));};
+   li.append(no);
   }
   return li;
  }
@@ -68,7 +75,7 @@
   const [chain,token]=by("wToken").value.split("|"),c=chainOf(chain);if(!c)return;
   by("wTo").placeholder=PLACEHOLDER[c.family==="evm"?"evm":c.family==="tron"?"tron":c.key]||"";
   const units=Number(by("wUnits").value),e=units?estimate(chain,token,units):null;
-  by("wQuote").textContent=(c.fee?"Network fee S$"+c.fee+", taken from the amount. ":"")+(e?"You receive "+e+(c.priced?.[token]?", fixed at the price when the host approves.":"."):"");
+  by("wQuote").textContent=(c.fee?"Network fee $"+c.fee+", taken from the amount. ":"")+(e?"You receive "+e+(c.priced?.[token]?", fixed at the price when the host approves.":"."):"");
  }
 
  function render(){
@@ -76,9 +83,9 @@
   by("balance").textContent=money(d.balance);
   by("testnet").hidden=!d.testnet;by("mode").textContent=d.testnet?"Testnet":"Wallet";
   by("deposit").hidden=by("withdraw").hidden=false;
-  const groups=new Map();for(const c of d.chains){if(!groups.has(c.address))groups.set(c.address,[]);groups.get(c.address).push(c);}
+  const groups=new Map();for(const c of d.chains){if(!c.address)continue;if(!groups.has(c.address))groups.set(c.address,[]);groups.get(c.address).push(c);}
   by("networks").replaceChildren(...[...groups].map(([a,nets])=>addressRow(a,nets)));
-  by("unitNote").textContent="Deposits turn into S$ (spindollar) right away: 1 S$ = "+usd(d.unitCents/100)+". USDC and USDT count 1:1; BTC and LTC at the market price when they confirm. Cents below a whole S$ wait for your next deposit"+(d.changeCents?" (now "+d.changeCents+"¢)":"")+".";
+  by("unitNote").textContent="Deposits turn into SD (SpinDollar) right away: 1 SD = "+usd(d.unitCents/100)+". USDC and USDT count 1:1; BTC and LTC at the market price when they confirm. Cents below a whole SD wait for your next deposit"+(d.changeCents?" (now "+d.changeCents+"¢)":"")+".";
   by("deposits").replaceChildren(...(d.deposits.length?d.deposits.map(x=>{const li=el("li");li.append(el("span",x.amount+" "+x.token+" on "+x.network+(x.price?" at "+usd(x.price):"")),el("span","+"+money(x.units)),el("small",when(x.at)));if(x.explorer)li.append(link(x.explorer,"transaction"));return li;}):[el("li","No deposits yet")]));
   by("kycNote").textContent=d.kyc==="approved"?"Identity verified."
    :d.kyc!=="none"?"We need to verify your identity (18+, one person, one account) before your next withdrawal. Status: "+d.kyc+"."
@@ -102,7 +109,37 @@
    +"\nPrices "+JSON.stringify(a.prices)+(a.priceError?" ("+a.priceError+")":"")+"\n"+JSON.stringify(a.networks,null,1);
  }
 
+ // Bonus S$ and the invite link (promotions). Shown even while crypto payments are off.
+ function renderPromo(p){
+  promo=p;
+  const b=p.bonus,o=b.offer;
+  by("bonus").hidden=!(b.balance||o);
+  by("bonusBalance").textContent=money(b.balance);
+  by("bonusRule").textContent="Wheel entries only";
+  by("bonusMeter").hidden=!o;
+  if(o){by("bonusBar").style.width=Math.round(100*(o.wagerTotal-o.wagerLeft)/o.wagerTotal)+"%";
+   by("bonusLeft").textContent=money(o.wagerLeft)+" of wheel entries left to play by "+new Date(o.expires).toLocaleDateString()+". Then up to "+money(o.cashCap)+" becomes cash.";}
+  else by("bonusLeft").textContent="";
+  const f=p.firstDeposit;
+  by("fdOffer").hidden=!f.available;
+  by("fdOptin").checked=f.optedIn;
+  by("fdText").textContent=f.percent+"% first-deposit bonus, up to "+money(f.cap);
+  const r=p.referral;by("invite").hidden=!r;
+  if(r){by("inviteLink").textContent=location.origin+"/r/"+r.code;by("invFriends").textContent=r.friends;by("invActive").textContent=r.active;by("invOpen").textContent=money(r.open);by("invPaid").textContent=money(r.paid);}
+ }
+ function showTerms(kind){
+  if(!promo)return;
+  by("termsTitle").textContent=kind==="bonus"?"Bonus terms":"Invite terms";
+  by("termsList").replaceChildren(...window.promoTerms(promo,money)[kind].map(t=>el("li",t)));
+  by("terms").showModal();
+ }
+ document.addEventListener("click",e=>{const t=e.target.closest?.("[data-terms]");if(t)showTerms(t.dataset.terms);});
+ by("termsClose").onclick=()=>by("terms").close();
+ by("inviteCopy").onclick=()=>navigator.clipboard?.writeText(by("inviteLink").textContent);
+ by("fdOptin").onchange=e=>act(async()=>renderPromo(await post("/api/promo/optin",{offer:"first-deposit",on:e.target.checked})));
+
  async function load(){
+  try{renderPromo(await get("/api/promo"));}catch(e){if(e.status===401){by("signin").hidden=false;return;}}
   try{
    data=await get("/api/wallet");render();
    if(data.host){
@@ -111,7 +148,7 @@
     catch(e){if(e.status!==401)throw e;by("admin").hidden=true;by("adminLocked").hidden=false;}
    }
    error("");
-  }catch(e){if(e.status===401){by("signin").hidden=false;}else error(e.message);}
+  }catch(e){if(e.status===401){by("signin").hidden=false;}else if(e.status===404&&promo){/* crypto payments off: only the bonus and invite cards */}else error(e.message);}
  }
  async function act(work){try{const r=await work();if(r&&r.waiting)renderAdmin(r);await load();}catch(e){error(e.message);}}
 

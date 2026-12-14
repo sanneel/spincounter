@@ -19,7 +19,8 @@
   headline:'deposit bonus',
   action:'View offer',
   terms:'Terms apply',
-  details:'The first-deposit bonus is 20% of the deposit amount. Deposits are not open yet: the site runs on test points for now. Eligibility, limits and full terms will be published here before deposits open.',
+  // the same short terms as the wallet (wallet.js TERMS.bonus), with the default numbers
+  details:'Opt in on the Wallet page before your first deposit: 20% of it as a bonus, up to $100. The bonus pays for SpinCounter wheel entries only. Play 10× the bonus within 30 days and it becomes cash, up to 10× the bonus. One per person.',
   href:''
  };
  const svg=(path,width)=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'" stroke="currentColor" stroke-width="'+(width||2.6)+'" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';

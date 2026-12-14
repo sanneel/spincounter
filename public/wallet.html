@@ -8,7 +8,10 @@
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/coin.css">
 <link rel="stylesheet" href="/wallet.css">
+<script defer src="/coin.js"></script>
+<script defer src="/promo-terms.js"></script>
 <script defer src="/wallet.js"></script>
 </head>
 <body>
@@ -18,6 +21,7 @@
  <div class="bar-right">
   <span class="mode" id="mode">Wallet</span>
   <div class="stat"><small>Balance</small><b id="balance">—</b></div>
+  <a class="btn" href="/#/promotions">Promotions</a>
   <a class="btn" href="/">Back to the lobby</a>
  </div>
 </div>
@@ -29,6 +33,7 @@
 
  <section id="deposit" class="w-card" hidden>
   <h2>Deposit</h2>
+  <p class="w-note" id="fdOffer" hidden><label class="w-check"><input type="checkbox" id="fdOptin"> <span id="fdText"></span></label> <button type="button" class="link" data-terms="bonus">Bonus terms</button></p>
   <p>Your deposit addresses. Send only the coins listed, on the network listed next to each address: anything else is lost.</p>
   <ul id="networks" class="w-list"></ul>
   <p class="muted" id="unitNote"></p>
@@ -36,13 +41,30 @@
   <ul id="deposits" class="w-list"></ul>
  </section>
 
+ <section id="bonus" class="w-card" hidden>
+  <h2>Bonus</h2>
+  <div class="w-bonus"><b id="bonusBalance">—</b><span class="muted" id="bonusRule"></span></div>
+  <div class="w-meter" id="bonusMeter" hidden><i id="bonusBar"></i></div>
+  <p class="muted" id="bonusLeft"></p>
+  <button type="button" class="link" data-terms="bonus">Bonus terms</button>
+ </section>
+
+ <section id="invite" class="w-card" hidden>
+  <h2>Invite</h2>
+  <div class="w-addr"><code id="inviteLink"></code><button type="button" class="btn" id="inviteCopy">Copy</button></div>
+  <div class="w-stats"><div><small>Friends</small><b id="invFriends">0</b></div><div><small>Earning</small><b id="invActive">0</b></div><div><small>To be paid</small><b id="invOpen">$0</b></div><div><small>Paid</small><b id="invPaid">$0</b></div></div>
+  <button type="button" class="link" data-terms="invite">Invite terms</button>
+ </section>
+
+ <dialog id="terms" class="w-terms"><h2 id="termsTitle"></h2><ul id="termsList"></ul><button type="button" class="btn" id="termsClose">Close</button></dialog>
+
  <section id="withdraw" class="w-card" hidden>
   <h2>Withdraw</h2>
   <p id="kycNote" class="w-note"></p>
   <form id="wForm" class="w-form">
    <label>Network and token <select id="wToken"></select></label>
    <label>Your address <input id="wTo" placeholder="0x…" autocomplete="off" spellcheck="false" required></label>
-   <label>Amount in S$ <input id="wUnits" type="number" min="1" step="1" required></label>
+   <label>Amount in SD <input id="wUnits" type="number" min="1" step="1" required></label>
    <p class="muted" id="wQuote"></p>
    <button class="btn primary" type="submit">Request withdrawal</button>
   </form>

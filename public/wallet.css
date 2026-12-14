@@ -17,3 +17,24 @@
 .w-net small{opacity:.75}
 /* main.wrap children get auto side margins (style.css): keep the wallet cards full width */
 .wallet>.w-card{width:100%}
+/* bonus S$, invite and the short terms (promotions); the final look comes from the design pass */
+.w-bonus{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.w-bonus b{font-size:1.8rem}
+.w-meter{height:8px;border-radius:8px;background:var(--line,#2a2d33);overflow:hidden;margin:10px 0 4px}
+.w-meter i{display:block;height:100%;width:0;background:#ff681d}
+.w-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:12px 0}
+.w-stats div{display:grid;gap:2px;padding:10px;border:1px solid var(--line,#2a2d33);border-radius:8px}
+.w-stats small{opacity:.7}
+.w-check{display:inline-flex;gap:8px;align-items:center}
+.w-terms{max-width:min(460px,92vw);border:1px solid var(--line,#2a2d33);border-radius:12px;background:#111;color:inherit;padding:20px}
+.w-terms::backdrop{background:#000c}
+.w-terms ul{padding-left:18px;display:grid;gap:6px}
+.link{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+.w-set{border:1px solid var(--line,#2a2d33);border-radius:8px;padding:10px 12px;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.w-set legend{padding:0 4px;opacity:.8}
+.w-radios{display:grid;gap:6px}
+/* narrow screens: cards include their padding, and the header buttons wrap */
+.w-card{box-sizing:border-box;min-width:0}
+.w-form input,.w-form select{box-sizing:border-box;width:100%;min-width:0}
+.top .bar{flex-wrap:wrap;gap:8px;height:auto;min-height:60px;padding-block:8px}
+.top .bar-right{flex-wrap:wrap;gap:8px}
