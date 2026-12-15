@@ -7,3 +7,11 @@ node_modules/
 data/
 screenshots/
 signer-bundle.tgz
+
+# Local files kept out of the repository: design drops, video kits, screenshots, notes
+/Betlive*/
+/SpinCounter - */
+/SpinCounter*.zip
+/admin-screens/
+/deploy/local-testnet/
+/prompts/
