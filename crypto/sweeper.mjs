@@ -81,7 +81,7 @@ export async function coldSweep({chain,keys,env=process.env,addresses=[],journal
  const prev=journal.last('cold-address',chain.key);
  if(prev?.to!==cold){
   journal.add('cold-address',{chain:chain.key,from:prev?.to??null,to:cold});
-  await alert(prev?`Cold wallet for ${name} CHANGED from ${prev.to} to ${cold}. If you did not change it, stop the signer now: spincounter-signer stop`:`Cold wallet for ${name} set to ${cold}`);
+  await alert(prev?`Cold wallet for ${name} CHANGED from ${prev.to} to ${cold}. If you did not change it, lock the signer now (spincounter-signer lock; on a test PC, close the signer window)`:`Cold wallet for ${name} set to ${cold}`);
  }
  const sent=[];
  if(chain.family==='utxo'){

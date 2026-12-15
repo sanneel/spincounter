@@ -16,7 +16,7 @@ import {openStore} from './store.mjs';
 import {parseCryptoConfig,PRESETS} from './crypto/config.mjs';
 import {depositAccount,chainAddresses,addressOfKey} from './crypto/hd.mjs';
 import {makeCryptoService} from './crypto/monitor.mjs';
-import {runOnce} from './crypto/signer.mjs';
+import {runOnce,signerRound} from './crypto/signer.mjs';
 import {coldSweep,sweepChain} from './crypto/sweeper.mjs';
 import {checkKeyNetwork} from './crypto/tools.mjs';
 import {encryptKeys,decryptKeys,openKeyFile} from './crypto/keyfile.mjs';
@@ -151,6 +151,23 @@ test('key file: sealed with a passphrase, public parts bound to it, testnet file
  assert.doesNotThrow(()=>checkKeyNetwork(opened,{key:'btcTestnet4',testnet:true}));
 });
 
+test('a byte-order mark in front of the passphrase is dropped: Windows PowerShell adds one when it pipes to node',t=>{
+ const keys={depositMnemonic:MNEMONIC,hotPrivateKey:HOT_KEY,hotPublicKey:hex(HOT_PUB),xpubs:{},hotAddresses:{},network:'testnet'};
+ const dir=mkdtempSync(join(tmpdir(),'spin-bom-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const sealed=join(dir,'sealed.json');
+ writeFileSync(sealed,JSON.stringify(encryptKeys(keys,'correct horse battery',{kdf:{N:2**14,r:8,p:1}})));
+ // from a file saved with a BOM (Notepad) and CRLF
+ writeFileSync(join(dir,'pass'),'\uFEFFcorrect horse battery\r\n');
+ assert.equal(openKeyFile(sealed,{env:{WALLET_PASSPHRASE_FILE:join(dir,'pass')}}).hotPrivateKey,HOT_KEY);
+ // from standard input, as testnet.ps1 sends it: BOM, passphrase, CRLF
+ const read=input=>execFileSync(process.execPath,['--input-type=module','-e',"import {readPassphrase} from './crypto/keyfile.mjs';process.stdout.write(JSON.stringify(readPassphrase()))"],
+  {cwd:fileURLToPath(new URL('.',import.meta.url)),input,encoding:'utf8',env:{...process.env,WALLET_PASSPHRASE_FILE:'-',CREDENTIALS_DIRECTORY:''}});
+ assert.equal(JSON.parse(read('\uFEFFcorrect horse battery\r\n')),'correct horse battery');
+ assert.equal(JSON.parse(read('correct horse battery\n')),'correct horse battery');
+ // only a leading mark goes: one inside the passphrase stays (and so does every other character)
+ assert.equal(JSON.parse(read('ab\uFEFFcd-ქართ\n')),'ab\uFEFFcd-ქართ');
+});
+
 // ---- approval, signer cap, payout log and alerts ----
 
 test('small withdrawals are approved automatically, large ones wait for the host; the signer keeps its own 24-hour cap, logs and alerts every payout',async()=>{
@@ -202,6 +219,36 @@ test('small withdrawals are approved automatically, large ones wait for the host
  assert.equal(sent.filter(x=>x.startsWith('Payout:')).length,3,'an alert for each payout');
 });
 
+test('a withdrawal the signer holds at its cap can still be rejected by the host: the player is refunded and it can never be delivered',async()=>{
+ const {svc,wallet,config,tron,addr,balance}=service({AUTO_APPROVE_MAX:'25',AUTO_APPROVE_DAILY:'200'});
+ tron.deposit(addr(PLAYER,'tronNile'),100_000_000);await svc.tick();
+ tron.balances.set(tronAddress(HOT_PUB),1_000_000_000n);
+ let signedTx=null;
+ const api={get:async()=>({withdrawals:wallet.approved(),hotWallet:null,hot:{tronNile:config.chains.tronNile.hot}}),
+  post:async(p,b)=>{signedTx=b.signedTx;return svc.signed(b.id,b.signedTx);}};
+ const sign=(USD)=>runOnce({api,account:privateKeyToAccount(HOT_KEY),privateKey:HOT_KEY,chains:()=>({...NILE,api:tron}),log:quiet,pause:0,journal:makeJournal(null),dailyMax:{USD},alert:async()=>{}});
+ const w=wallet.requestWithdrawal(PLAYER,{chain:'tronNile',token:'USDT',to:TRON_TO,units:10});
+ assert.equal(wallet.get(w.id).status,'approved');
+ assert.equal(await sign('5'),0,'held: 8 USDT is over a cap of 5');
+ assert.equal(balance(PLAYER),90);
+ wallet.reject(HOST,w.id,'held at the signer cap');
+ assert.equal(wallet.get(w.id).status,'rejected');assert.equal(balance(PLAYER),100,'refunded');
+ assert.equal(wallet.approved().length,0,'the signer no longer sees it');
+ assert.equal(await sign('100'),0,'nothing to sign even with room under the cap');
+ assert.equal(tron.broadcast.length,0);
+ // a signer that signed it just before the reject cannot deliver it afterwards
+ const w2=wallet.requestWithdrawal(PLAYER,{chain:'tronNile',token:'USDT',to:TRON_TO,units:10});
+ const {signTronWithdrawal}=await import('./crypto/tron.mjs');
+ const raw=await signTronWithdrawal({w:wallet.approved()[0],privateKey:HOT_KEY,chain:{...NILE,api:tron},api:tron});
+ wallet.reject(HOST,w2.id,'stopped');
+ await assert.rejects(svc.signed(w2.id,raw));
+ assert.equal(tron.broadcast.length,0,'never broadcast');assert.equal(balance(PLAYER),100);
+ // and once signed, a reject is refused (the money may already be on its way)
+ const w3=wallet.requestWithdrawal(PLAYER,{chain:'tronNile',token:'USDT',to:TRON_TO,units:10});
+ assert.equal(await sign('100'),1);
+ assert.throws(()=>wallet.reject(HOST,w3.id,'too late'),/not yet signed/);
+});
+
 // ---- sweeps: deposits into the hot wallet, the hot wallet above its float to cold ----
 
 test('BTC testnet4 sweeps: deposits into the hot wallet, then everything above the float to the one cold address; each logged and alerted',async()=>{
@@ -236,7 +283,7 @@ test('BTC testnet4 sweeps: deposits into the hot wallet, then everything above t
  const cold2=strangerBtc();
  esplora.utxos.set(hot,[{txid:'bb'.repeat(32),vout:0,value:2_000_000,status:{confirmed:true}}]);
  assert.equal(await coldSweep({chain,keys,env:{...env,COLD_WALLET_BTC_TESTNET4:cold2},journal,alert,log:quiet}),1);
- assert.ok(sent.some(x=>x.includes(`CHANGED from ${cold} to ${cold2}`)));
+ assert.ok(sent.some(x=>x.includes(`CHANGED from ${cold} to ${cold2}`)&&x.includes('spincounter-signer lock')),'the alert says to lock (stop everything, forget the passphrase), not just stop the timers');
  assert.deepEqual(journal.last('cold-address','btcTestnet4'),{...journal.last('cold-address','btcTestnet4'),from:cold,to:cold2});
  // only one valid outside address of this network
  const sweepTo=(extra,addresses=[])=>coldSweep({chain,keys,env:{...env,...extra},addresses,journal,alert,log:quiet});
@@ -314,4 +361,23 @@ test('a missing payout log stops payouts and sweeps (one alert), and so does one
  await assert.rejects(runOnce({api:{get:async()=>({withdrawals:[{id:'w3',chain:'tronNile',family:'tron',token:'USDT',tokenAddress:NILE.tokens.USDT.address,to:TRON_TO,raw:'1000000',units:3}],hot:{tronNile:tronAddress(HOT_PUB)}})},
   account:privateKeyToAccount(HOT_KEY),privateKey:HOT_KEY,chains:()=>({...NILE,api:{post:async()=>{signed++;return {};}}}),log:quiet,journal:jr,dailyMax:{USD:'100'}}),/disappeared/);
  assert.equal(signed,0);
+});
+
+test('a signer left running (--watch) whose log is deleted stops paying and alerts once, even with nothing to sign',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'spin-watch-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const path=join(dir,'payouts.jsonl'),sent=[],alert=async x=>{sent.push(x);};
+ let asked=0;
+ const round=()=>signerRound({logPath:path,alert,api:{get:async()=>{asked++;return {withdrawals:[],hot:{}};}},
+  account:privateKeyToAccount(HOT_KEY),privateKey:HOT_KEY,chains:()=>NILE,log:quiet,dailyMax:{USD:'100'}});
+ writeFileSync(path,'');
+ assert.equal(await round(),0);assert.equal(asked,1);assert.equal(sent.length,0);
+ rmSync(path);                     // deleted while the signer keeps running
+ await assert.rejects(round(),/missing/);
+ await assert.rejects(round(),/missing/);
+ assert.equal(asked,1,'the website is not even asked for withdrawals');
+ assert.equal(sent.length,1,'one alert, not one every 30 seconds');
+ assert.match(sent[0],/payout log .* is missing/);
+ writeFileSync(path,'');           // put back: rounds go on, and a later loss alerts again
+ assert.equal(await round(),0);assert.equal(asked,2);
+ rmSync(path);await assert.rejects(round(),/missing/);assert.equal(sent.length,2);
 });

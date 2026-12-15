@@ -52,13 +52,17 @@ export function decryptKeys(file,passphrase){
  return {...file.public,...secret};
 }
 
+const clean=s=>s.replace(/^\uFEFF/,'').replace(/\r?\n$/,'');
 export function readPassphrase(env=process.env){
  const file=env.WALLET_PASSPHRASE_FILE||(env.CREDENTIALS_DIRECTORY?join(env.CREDENTIALS_DIRECTORY,'passphrase'):'');
  if(file){
   // standard input: the passphrase never appears on a command line or in the environment
-  if(['/dev/stdin','/proc/self/fd/0','-'].includes(file))return readFileSync(0,'utf8').replace(/\r?\n$/,'');
+  // A byte-order mark is never part of a passphrase: Windows PowerShell puts one in front of
+  // what it pipes to node (and Notepad in front of a file); left in, the same passphrase
+  // typed anywhere else would not open the file.
+  if(['/dev/stdin','/proc/self/fd/0','-'].includes(file))return clean(readFileSync(0,'utf8'));
   if(!existsSync(file))throw new Error('The key file is locked: no passphrase at '+file+'. Run: spincounter-signer unlock');
-  return readFileSync(file,'utf8').replace(/\r?\n$/,'');
+  return clean(readFileSync(file,'utf8'));
  }
  if(env.WALLET_PASSPHRASE)return env.WALLET_PASSPHRASE;
  throw new Error('The key file is encrypted: set WALLET_PASSPHRASE_FILE (or run under spincounter-signer, which passes it in)');

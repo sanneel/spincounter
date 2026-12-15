@@ -98,18 +98,27 @@ export async function runOnce({api,account,privateKey,chains,maxAmount,maxCoin={
  return done;
 }
 
+// One round of the signer: the payout log is looked for every round, not only at start, so a log
+// that disappears while the signer runs (--watch) stops payouts AND sends its one alert.
+export async function signerRound({logPath,alert=async()=>{},now,...rest}){
+ const journal=await openRequiredJournal(logPath,{alert,now});
+ return runOnce({...rest,journal,alert});
+}
+
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
  const keys=readKeyFile(process.env.WALLET_FILE);
  const account=privateKeyToAccount(keys.hotPrivateKey),api=server(),cache={};
  const chains=key=>{if(!cache[key]){const c=chainFor(key);checkKeyNetwork(keys,c);cache[key]=c;}return cache[key];};
- const alerts=makeAlerts(process.env),journal=await openRequiredJournal(process.env.SIGNER_LOG,{alert:alerts.send});
+ const alerts=makeAlerts(process.env),logPath=process.env.SIGNER_LOG;
+ // checked at start too: a missing log stops the signer before it waits for anything
+ await openRequiredJournal(logPath,{alert:alerts.send});
  const dailyMax={USD:process.env.SIGNER_DAILY_MAX_USD||'1000',BTC:process.env.SIGNER_DAILY_MAX_BTC||'0.02',LTC:process.env.SIGNER_DAILY_MAX_LTC||'20'};
  const maxAmount=process.env.SIGNER_MAX_AMOUNT||'500',maxCoin={BTC:process.env.SIGNER_MAX_BTC||'0.01',LTC:process.env.SIGNER_MAX_LTC||'10'};
  const quiet=process.argv.includes('--quiet');
  if(!quiet)console.log('signer for hot wallet',account.address);
  do{
   if(!alerts.configured&&!quiet)console.log('No alert channel set (ALERT_TELEGRAM_BOT_TOKEN/ALERT_TELEGRAM_CHAT_ID or ALERT_WEBHOOK_URL): payouts are only logged');
-  try{const n=await runOnce({api,account,privateKey:keys.hotPrivateKey,chains,maxAmount,maxCoin,journal,dailyMax,alert:alerts.send});if(n||(!quiet&&!process.argv.includes('--watch')))console.log(n,'withdrawal(s) signed');}
+  try{const n=await signerRound({logPath,api,account,privateKey:keys.hotPrivateKey,chains,maxAmount,maxCoin,dailyMax,alert:alerts.send});if(n||(!quiet&&!process.argv.includes('--watch')))console.log(n,'withdrawal(s) signed');}
   catch(e){console.error('signer:',e.shortMessage||e.message);if(!process.argv.includes('--watch'))process.exitCode=1;}
   if(process.argv.includes('--watch'))await sleep(30000);
  }while(process.argv.includes('--watch'));
