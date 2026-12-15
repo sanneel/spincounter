@@ -15,7 +15,7 @@
   const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",provisioning:"Preparing the server…",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
   let state = null, busy = false, pollError = "", refreshing = false, kindFilter = "all";
   let actionError = loginState==="denied" ? "This account does not have access." : loginState==="failed" ? "Sign-in failed. Try again." : "";
-  const pick = {kind:"spin", format:"1v1", stake:10, lvMin:"", lvMax:"", region:"", map:""};
+  const pick = {kind:"spin", format:"1v1", stake:10, lvMin:"", lvMax:"", region:"", map:"", pay:"each"};
   // Quick FACEIT level limits in the create popup; the two lists below them set any range.
   const LEVEL_PRESETS = [["","Anyone"],["-3","Up to 3"],["-6","Up to 6"],["4-7","4–7"],["8-","8+"]];
 
@@ -279,23 +279,36 @@
       if(pick.region&&!state.regions.includes(pick.region))pick.region="";
       choices("regionPick",[["","Any region"],...state.regions.map(code=>[code,regionName(code)])],pick.region,v=>{pick.region=v;});
     }
-    // 5v5 with a party: the leader's whole party sits on one team, each paying their own entry
+    // 5v5 with a party: the leader's whole party sits on one team. The leader picks who pays:
+    // each member their own entry, or the leader all of them. When a member cannot pay their own, only the leader can.
     const party=state.party,squad=Boolean(me&&party&&party.members.length>1&&kind==="classic"&&format==="5v5");
-    show("rvPartyField",squad);
+    const leading=squad&&party.leader,n=squad?party.members.length:1;
+    const eachOk=!leading||party.eachUpTo==null||party.eachUpTo>=stake;
+    if(leading&&!eachOk)pick.pay="leader";
+    const leaderPays=leading&&pick.pay==="leader";
+    show("rvPartyField",squad);show("rvPayPick",leading);
     if(squad){
       set("rvPartyCount",party.members.length+" of "+party.max);
       by("rvParty").replaceChildren(...party.members.map(m=>{const li=el("li",undefined,m.me?"me":undefined);li.append(avatarNode(m.label,m.avatar),el("span",m.label));if(m.leader)li.append(el("small","Leader"));return li;}));
-      set("rvPartyNote",party.leader?"All "+party.members.length+" sit on one team. Each pays "+money(stake)+" from their own balance.":"Only "+party.leaderName+" can pick the party's 5v5 table.");
+      if(leading){
+        choices("rvPayPick",[["each","Each pays",money(stake)+" each"],["leader","I pay for all",money(stake*n)]],pick.pay,v=>{pick.pay=v;});
+        by("rvPayPick").children[0].disabled=!eachOk;
+      }
+      set("rvPartyNote",!leading?"Only "+party.leaderName+" can pick the party's 5v5 table and who pays."
+        :leaderPays?"You pay all "+n+" entries from your balance. Refunds and winnings for those seats come back to you."+(eachOk?"":" Not everyone in the party can pay "+money(stake)+" alone. Only you can pay.")
+        :"All "+n+" sit on one team. Each pays "+money(stake)+" from their own balance.");
+      if(leaderPays)set("rvLoss",money(stake*n));
     }
     show("rvGo",Boolean(me));show("rvLogin",!me);
     if(!me)return;
     const range=t?t.levels:pickedLevels(),outside=Boolean(range&&!levelOk({levels:range}));
-    const poor=me.balance<stake,full=Boolean(t&&t.taken>=t.total),banned=Boolean(me.banned);
+    const cost=leaderPays?stake*n:stake;
+    const poor=me.balance<cost,full=Boolean(t&&t.taken>=t.total),banned=Boolean(me.banned);
     const badStake=!t&&ownStake.bad;
     const notLeader=squad&&!party.leader,need=squad?party.members.length:1;
     const noRoom=Boolean(squad&&t&&t.teams&&!t.teams.some(x=>t.size-x.length>=need));
     by("rvGo").disabled=busy||Boolean(state.table)||poor||outside||full||banned||badStake||notLeader||noRoom;
-    set("rvGo",banned?"Your account is banned":state.table?"Finish your current match first":notLeader?"Your party leader picks the table":badStake?"Entry: "+state.stake.min+" to "+state.stake.max.toLocaleString("en-US")+" SD":poor?"Not enough balance":full?"This match is full":noRoom?"No team has "+need+" free seats":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):squad?(t?"Join with your party · "+money(stake):"Create table with your party"):(t?"Join · "+money(stake):"Create table"));
+    set("rvGo",banned?"Your account is banned":state.table?"Finish your current match first":notLeader?"Your party leader picks the table":badStake?"Entry: "+state.stake.min+" to "+state.stake.max.toLocaleString("en-US")+" SD":poor?(leaderPays?"Not enough balance for "+n+" entries":"Not enough balance"):full?"This match is full":noRoom?"No team has "+need+" free seats":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):squad?(leaderPays?(t?"Join":"Create table")+" · you pay "+money(cost):t?"Join with your party · "+money(stake):"Create table with your party"):(t?"Join · "+money(stake):"Create table"));
   }
   // Entry: a preset, or (pencil) any whole amount from state.stake.min to .max.
   const ownStake={on:false,bad:false};
@@ -353,10 +366,12 @@
   by("rvGo").addEventListener("click",async()=>{
     if(!review||!state)return;
     const t=review.table;
-    if(t)await act("join",{tableId:t.id});
+    // who pays for a party at 5v5; the server ignores it anywhere else
+    const pay=state.party?.leader&&state.party.members.length>1?pick.pay:undefined;
+    if(t)await act("join",{tableId:t.id,pay});
     else{
       const range=pickedLevels();
-      await act("tables",{kind:pick.kind,format:pick.format,stake:pick.stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined});
+      await act("tables",{kind:pick.kind,format:pick.format,stake:pick.stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined,pay});
     }
     if(state?.table){if(reviewBox.open)reviewBox.close();}
     else if(actionError){set("rvError",actionError);show("rvError",true);}
@@ -462,28 +477,35 @@
     return s<60?"just now":s<3600?Math.floor(s/60)+" min ago":s<86400?Math.floor(s/3600)+" h ago":Math.floor(s/86400)+" d ago";
   }
   let feedKey="";
+  // Recent results run as a one-line reel that never stops: the cards twice in a row, moved left by
+  // one set's width and round again. Only a new result rebuilds it; the "4 min ago" times update in place.
   function renderFeed(){
-    const list=state.recent||[];
+    const list=state.recent||[],feed=by("feed");
     show("recentSec",list.length>0);
-    // redrawn once a minute at most, so "4 min ago" stays right without rebuilding every poll
-    const key=JSON.stringify(list)+Math.floor(Date.now()/60000);
-    if(key===feedKey)return;feedKey=key;
-    by("feed").replaceChildren(...list.map((r,i)=>{
-      const li=el("li",undefined,"win-card"+(i===0?" newest":""));
-      const who=r.winners[0]||{name:"Player"};
+    const key=JSON.stringify(list);
+    if(key===feedKey){feed.querySelectorAll(".win-time[data-at]").forEach(x=>{const at=Number(x.dataset.at);x.textContent=ago(at);x.classList.toggle("fresh",Date.now()-at<600000);});return;}
+    feedKey=key;
+    const card=(r,copy)=>{
+      const li=el("li",undefined,"win-card");
+      if(copy)li.setAttribute("aria-hidden","true");
+      const captain=r.winners[0]||{name:"Player"};
       const faces=el("span",undefined,"faces");
-      for(const w of r.winners.slice(0,2))faces.append(avatarNode(w.name,w.avatar));
+      for(const w of r.winners.slice(0,r.winners.length>2?1:2))faces.append(avatarNode(w.name,w.avatar));
       const body=el("div",undefined,"win-body");
-      body.append(el("strong",r.winners.map(w=>w.name).join(" & "),"win-name"));
+      // a 5v5 team goes by its captain: Team_name
+      body.append(el("strong",r.format==="5v5"?"Team_"+captain.name:r.winners.map(w=>w.name).join(" & ")||captain.name,"win-name"));
       const meta=el("span",undefined,"win-meta");
-      meta.append(el("span",modeName(r.kind,r.format),"chip"),el("span",ago(r.at),"win-time"+(Date.now()-r.at<600000?" fresh":"")));
+      const time=el("span",ago(r.at),"win-time"+(Date.now()-r.at<600000?" fresh":""));time.dataset.at=r.at;
+      meta.append(el("span",modeName(r.kind,r.format),"chip"),time);
       body.append(meta);
       const amount=el("div",undefined,"win-amt");
       if(r.kind==="spin")amount.append(el("b","+"+money(r.each)),el("small",r.times?times(r.times)+" on the wheel":money(r.stake)+" entry"));
       else amount.append(el("b","+"+money(r.each)),el("small",money(r.stake)+" entry"+(r.winners.length>1?", each":"")));
       li.append(faces,body,amount);
       return li;
-    }));
+    };
+    feed.style.setProperty("--reel-time",Math.max(20,list.length*6)+"s");
+    feed.replaceChildren(...list.map(r=>card(r,false)),...list.map(r=>card(r,true)));
   }
 
   /* ---------- profile and matches ---------- */

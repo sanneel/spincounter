@@ -74,8 +74,9 @@ body{background:#050505;color:#fafafa}
 #config{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(220px,1fr);align-items:end;gap:2.2%;margin:25px 0 0;font:var(--bold)}
 #config .field{grid-column:1/-1;margin-bottom:4px;font:var(--bold);font-size:clamp(16px,1.42cqw,24px);letter-spacing:-.015em}
 #config .field span{display:inline;margin-left:3px;color:var(--mute);font:650 13px Club,sans-serif}
-#config .modes{display:grid;grid-template-columns:1.09fr .79fr 1.12fr;grid-template-rows:auto auto;align-items:center;gap:8px}
-#config .modes button{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:flex-end;align-items:start;height:clamp(99px,8.8cqw,150px);padding:0 0 12px 13px;overflow:hidden;border-radius:15px;background:linear-gradient(145deg,#434343,#252525);color:#fff;text-align:left;font:var(--display);text-transform:uppercase}
+/* the three mode cards share the 16:9 shape of their hover clips, so the picture and the clip fit the same at any width */
+#config .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto;align-items:center;gap:8px}
+#config .modes button{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:flex-end;align-items:start;aspect-ratio:16/9;height:auto;padding:0 0 12px 13px;overflow:hidden;border-radius:15px;background:linear-gradient(145deg,#434343,#252525);color:#fff;text-align:left;font:var(--display);text-transform:uppercase}
 #config .modes button[aria-pressed=true]{background:radial-gradient(ellipse at 70% 27%,#ffaa51,#f66a1b 38%,#b43d09)}
 #config .modes button:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#000d,transparent 77%)}
 #config .modes button[aria-pressed=true]:after{background:linear-gradient(0deg,#441606ed,transparent 76%),linear-gradient(90deg,#7c20065c,transparent 70%)}
@@ -198,6 +199,10 @@ body{background:#050505;color:#fafafa}
 .rv-party li.me{box-shadow:inset 0 0 0 1px #ff702980}
 .rv-party .avatar{width:26px;height:26px;font-size:11px}
 .rv-party small{color:var(--orange);font:800 10px Club,sans-serif;text-transform:uppercase;letter-spacing:.06em}
+.rv-pay{margin-top:10px}
+.rv .rv-pay .opt{min-height:50px;gap:1px}
+.rv-pay .opt-sub{font-size:12px;font-weight:800;color:inherit;opacity:.8}
+.rv-pay .opt:disabled{opacity:.35;cursor:not-allowed}
 .pt-code{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 6px;padding:14px 16px;border:1px solid #2a2a2a;border-radius:14px;background:#0e0e0e}
 .pt-code small{display:block;margin-bottom:4px;color:var(--mute);font:700 11px Club,sans-serif;text-transform:uppercase;letter-spacing:.08em}
 .pt-code b{color:var(--orange);font:italic 34px/1 SprintDisplay,sans-serif;letter-spacing:.06em}
@@ -449,7 +454,6 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 @container main (max-width:1160px){
  #config{grid-template-columns:1fr;gap:18px}
  #config .modes{grid-template-columns:repeat(3,1fr)}
- #config .modes button{height:115px}
  #config .modes strong{font-size:25px}
  #config .modes button>span:not(.squad){font-size:12px}
  #config .maps{margin-top:0}
@@ -503,8 +507,8 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #config{display:flex;flex-direction:column;align-items:stretch;gap:16px;margin-top:19px}
  #config .field{font-size:16px}
  #config .field span{font-size:12px}
- #config .modes{grid-template-columns:1.1fr .8fr 1.14fr;gap:8px 6px}
- #config .modes button{height:89px;padding:0 0 10px 8px;border-radius:12px}
+ #config .modes{gap:8px 6px}
+ #config .modes button{aspect-ratio:5/4;padding:0 0 10px 8px;border-radius:12px}
  #config .modes button[aria-pressed=true]:before{top:6px;left:6px;width:14px;height:14px;font-size:10px}
  #config .modes [data-mode="2"][aria-pressed=true]:before{top:3px;left:4px;width:12px;height:12px;font-size:9px}
  #config .modes strong{font-size:clamp(15px,4.8vw,23px)}
@@ -536,4 +540,19 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #topWallet{gap:5px}
  #topWallet .avatar{width:24px;height:24px}
  #topWallet .deposit{padding:0 9px}
+}
+
+/* Recent results: a framed one-line reel that keeps rolling left (renderFeed draws the cards twice,
+   so moving by half the strip lands exactly where it began). Hover or focus pauses it. */
+.reel-frame{position:relative;overflow:hidden;padding:14px 0;border-radius:22px;background:#0f0f0f;box-shadow:inset 0 0 0 1px #ffffff14,inset 0 1px 0 #ffffff0d;
+ -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.canvas .feed.reel{display:flex;gap:0;width:max-content;margin:0;padding:0;list-style:none;animation:reel var(--reel-time,40s) linear infinite}
+.canvas .feed.reel .win-card{flex:none;width:320px;margin-right:12px;padding:16px 18px;gap:14px;animation:none}
+.canvas .feed.reel .faces .avatar{width:42px;height:42px}
+.reel-frame:hover .reel,.reel-frame:focus-within .reel{animation-play-state:paused}
+@keyframes reel{to{transform:translateX(-50%)}}
+@media(max-width:900px){.canvas .feed.reel .win-card{width:300px;padding:14px;gap:10px}.canvas .feed.reel .faces .avatar{width:36px;height:36px;font-size:14px}.canvas .feed.reel .win-amt small{font-size:11px}}
+@media(prefers-reduced-motion:reduce){
+ .reel-frame{overflow-x:auto;-webkit-mask-image:none;mask-image:none}
+ .canvas .feed.reel{animation:none}.canvas .feed.reel [aria-hidden=true]{display:none}
 }

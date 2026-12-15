@@ -425,9 +425,9 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     // A level limit is checked against a fresh (cached 10 min) FACEIT answer, and the smurf rules run on it.
     // A party leader's members are checked too, since they may sit down with the leader.
     if(p==='/api/tables'||p==='/api/join'||p==='/api/play'){if(faceit)await Promise.all(lobby.partyMembers(id).filter(m=>m!==id).map(m=>faceit.get(m).catch(()=>null)).concat(faceit.get(id)));await checkPlayer(id).catch(()=>{});}
-    if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined});
+    if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined,pay:b.pay==='leader'?'leader':'each'});
     else if(p==='/api/play')lobby.play(id,{kind:b.kind,format:b.format,stake:b.stake});
-    else if(p==='/api/join')lobby.join(id,String(b.tableId||''),b.team===0||b.team===1?b.team:undefined);
+    else if(p==='/api/join')lobby.join(id,String(b.tableId||''),b.team===0||b.team===1?b.team:undefined,b.pay==='leader'?'leader':'each');
     else if(p==='/api/leave')lobby.leave(id);
     else if(p==='/api/ready')lobby.ready(id);
     else if(p==='/api/add-bot')lobby.addBot(id);

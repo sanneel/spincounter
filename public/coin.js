@@ -1,18 +1,18 @@
-// SD (SpinDollar), SpinCounter's virtual money, is shown as an orange $ coin and the number.
+// SD (SpinDollar), SpinCounter's virtual money, is shown as the number and an orange $ coin after it (100 ●).
 // Pages write amounts as plain text ("$10"); this turns every "$" in front of a number into
 // the coin icon, in what the page has now and in whatever it adds later. Real US dollars
 // are written as "USD" so they never get the icon. Load it before the page's own scripts.
 (()=>{
  "use strict";
  const RX=/\$(?=\d)/;
- // coins("Win $5") → the text with the coin icon in front of each amount
+ // coins("Win $5") → the text with each amount followed by the coin icon
  window.coins=text=>{
   const frag=document.createDocumentFragment(),parts=String(text).split(/\$(?=\d)/);
   parts.forEach((part,i)=>{
    if(i===0){if(part)frag.append(part);return;}
    const m=part.match(/^[\d.,]+/),num=document.createElement("span");num.className="amt";
    const ic=document.createElement("i");ic.className="coin-ic";ic.textContent="$";ic.title="SD (SpinDollar)";
-   num.append(ic,m[0]);frag.append(num,part.slice(m[0].length));
+   num.append(m[0],ic);frag.append(num,part.slice(m[0].length));
   });
   return frag;
  };

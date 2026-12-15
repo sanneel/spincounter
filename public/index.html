@@ -115,7 +115,7 @@
 
    <section id="recentSec" class="block" aria-labelledby="recentTitle" hidden>
     <div class="line"><div><h1 id="recentTitle">Recent results</h1><p class="sub">Finished matches, newest first</p></div></div>
-    <ul class="feed" id="feed"></ul>
+    <div class="reel-frame"><ul class="feed reel" id="feed"></ul></div>
    </section>
 
    <section id="faq" class="block" aria-labelledby="faqTitle">
@@ -144,10 +144,10 @@
     <div class="field" id="stakeField" hidden><div class="field-label">Entry <small>SD</small></div>
      <div class="stake-row"><div class="choice seg" id="stakePick"></div>
       <button type="button" class="stake-own" id="stakeOwn" aria-pressed="false" aria-controls="stakeInputBox" title="Your own amount" aria-label="Enter your own amount"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4"/></svg></button></div>
-     <label class="stake-input" id="stakeInputBox" hidden><span class="coin-ic" title="SD (SpinDollar)">$</span><input id="stakeInput" type="number" inputmode="numeric" step="1" aria-label="Your entry in SD" placeholder="Amount"></label>
+     <label class="stake-input" id="stakeInputBox" hidden><input id="stakeInput" type="number" inputmode="numeric" step="1" aria-label="Your entry in SD" placeholder="Amount"><span class="coin-ic" title="SD (SpinDollar)">$</span></label>
      <p class="lv-note" id="stakeNote" hidden></p></div>
     <!-- 5v5 with a party: everyone in it sits on one team -->
-    <div class="field" id="rvPartyField" hidden><div class="field-label">Your party <small id="rvPartyCount"></small></div><ul class="rv-party" id="rvParty"></ul><p class="lv-note" id="rvPartyNote"></p></div>
+    <div class="field" id="rvPartyField" hidden><div class="field-label">Your party <small id="rvPartyCount"></small></div><ul class="rv-party" id="rvParty"></ul><div class="choice seg rv-pay" id="rvPayPick" role="group" aria-label="Who pays" hidden></div><p class="lv-note" id="rvPartyNote"></p></div>
     <div class="field" id="rvMapField" hidden><div class="field-label">Map</div><div class="choice seg" id="rvMapPick"></div></div>
     <div class="field" id="levelField" hidden><div class="field-label">Who can join</div><div class="choice seg" id="levelPick"></div>
      <div class="lv-range-pick"><label>Lowest FACEIT level<select id="lvMin"></select></label><label>Highest FACEIT level<select id="lvMax"></select></label></div>

@@ -120,3 +120,67 @@ test('party API: create, invite link, join, kick, leave; a party sits at a 5v5 t
  assert.equal((await post('/api/leave',high)).status,200);
  assert.equal((await get('/api/state',high)).body.me.balance,1000);
 });
+
+test('the leader can pay for the whole party; a member who cannot pay their own entry can then sit',()=>{
+ const balances=new Map([[IDS[2],5]]);
+ const {lobby}=lobbyWith(balances);
+ const [lead,a,poor]=IDS;
+ const {code}=lobby.partyCreate(lead);lobby.partyJoin(a,code);lobby.partyJoin(poor,code);
+ // the leader is told the largest entry everyone can pay alone; members are not
+ assert.equal(lobby.view(lead).party.eachUpTo,5);assert.equal(lobby.view(a).party.eachUpTo,null);
+ // each pays: the poor member stops it, and the leader is told they can cover the party
+ assert.throws(()=>lobby.create(lead,FIVE),/Nobody sat down\. p3: not enough balance for the 10 SD entry\. You can pay for the whole party instead\./);
+ const t=lobby.create(lead,{...FIVE,pay:'leader'});
+ assert.deepEqual(t.teams[0].map(s=>s.id),[lead,a,poor]);
+ assert.equal(balances.get(lead),970,'3 entries from the leader');
+ assert.equal(balances.get(a)??1000,1000);assert.equal(balances.get(poor),5);
+ // a member the leader paid for leaves: that entry goes back to the leader
+ lobby.leave(poor);assert.equal(balances.get(lead),980);assert.equal(balances.get(poor),5);
+ // the leader leaves: the seat they still paid for goes too, and the rest of the money comes back
+ lobby.leave(lead);
+ assert.equal(balances.get(lead),1000);assert.equal(lobby.tableOf(a),null);
+ assert.equal(lobby.view(lead).tables.length,0,'an empty table is gone');
+ // the leader cannot cover more than their balance
+ balances.set(lead,25);
+ assert.throws(()=>lobby.create(lead,{...FIVE,pay:'leader'}),/Nobody sat down\. You: not enough balance to pay 3 entries \(30 SD\)\.$/);
+});
+
+test('seats the leader paid for: winnings and refunds go to the leader',async()=>{
+ const {lobby,balances}=lobbyWith();
+ const [lead,a,b,...rest]=IDS;
+ const {code}=lobby.partyCreate(lead);lobby.partyJoin(a,code);lobby.partyJoin(b,code);
+ const t=lobby.create(lead,{...FIVE,pay:'leader'});
+ lobby.join(rest[0],t.id,0);lobby.join(rest[1],t.id,0);
+ for(const u of rest.slice(2))lobby.join(u,t.id,1);
+ for(const u of IDS)lobby.ready(u);
+ await new Promise(r=>setTimeout(r,10));
+ lobby.mockResult(lead,0);
+ // pot 100, 20 a winner: the leader gets their own share and the two they paid for
+ assert.equal(t.phase,'complete');
+ assert.equal(balances.get(lead),1000-30+60);assert.equal(balances.get(a)??1000,1000);assert.equal(balances.get(b)??1000,1000);
+ assert.equal(balances.get(rest[0]),1010);
+ // a canceled match: the leader gets all three entries back
+ for(const u of IDS)lobby.dismiss(u);
+ const t2=lobby.create(lead,{...FIVE,pay:'leader'});
+ lobby.join(rest[0],t2.id,0);lobby.join(rest[1],t2.id,0);
+ for(const u of rest.slice(2))lobby.join(u,t2.id,1);
+ for(const u of IDS)lobby.ready(u);
+ assert.equal(balances.get(lead),1030-30);
+ lobby.cancel(lead);
+ assert.equal(t2.phase,'error');assert.equal(balances.get(lead),1030);assert.equal(balances.get(a)??1000,1000);
+});
+
+test('ready check: a late member the leader paid for is removed and the leader gets that entry back',async()=>{
+ let clock=1e6;const balances=new Map();
+ const profiles=new Map(IDS.map((id,i)=>[id,{name:'p'+(i+1),avatar:null}]));
+ const lobby=makeLobby({provider,balances,profiles,log:quiet,prewarm:false,now:()=>clock,readySeconds:60});
+ const [lead,a,b,...rest]=IDS;
+ const {code}=lobby.partyCreate(lead);lobby.partyJoin(a,code);lobby.partyJoin(b,code);
+ const t=lobby.create(lead,{...FIVE,pay:'leader'});
+ lobby.join(rest[0],t.id,0);lobby.join(rest[1],t.id,0);
+ for(const u of rest.slice(2))lobby.join(u,t.id,1);
+ for(const u of IDS)if(u!==b)lobby.ready(u);
+ clock+=61e3;await lobby.tick();
+ assert.equal(lobby.tableOf(b),null);assert.equal(t.teams[0].length,4);
+ assert.equal(balances.get(lead),980);assert.equal(balances.get(b)??1000,1000);
+});
