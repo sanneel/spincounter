@@ -471,15 +471,15 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .accountbar .brand{display:flex}
  /* the bottom tab bar: under the drawer's shade, above the page; the page ends above it */
  /* it floats over the page, which runs full-screen under it; it slides away while you scroll down (app.js) */
- #tabbar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:62px;padding:0 4px;border-radius:24px;background:#1b1b1bd9;box-shadow:inset 0 0 0 1px #ffffff12,0 10px 30px #000a;-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
- #tabbar.away{transform:translateY(calc(100% + 14px + env(safe-area-inset-bottom)));opacity:0;pointer-events:none}
+ #tabbar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:62px;padding:0 4px;border-radius:24px;background:#1b1b1bd9;box-shadow:inset 0 0 0 1px #ffffff12,0 10px 30px #000a;-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);transition:opacity .3s ease-out,transform .3s ease-out}
+ #tabbar.away{transform:translateY(14px);opacity:0;pointer-events:none;transition:opacity .7s ease,transform .7s ease}
  #tabbar>a,#tabbar>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:0;border:0;background:none;color:#8f8f8f;font:700 11px Club,sans-serif;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
  #tabbar svg{width:23px;height:23px}
  #tabbar [aria-current=page],#tabbar [aria-expanded=true]{color:var(--hot)}
  #tabbar>:active{scale:.94}
  #tabbar :focus-visible{outline:2px solid #ff994e;outline-offset:-4px;border-radius:12px}
  .canvas{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
- @media(prefers-reduced-motion:reduce){#tabbar{transition:opacity .2s}#tabbar.away{transform:none}}
+ @media(prefers-reduced-motion:reduce){#tabbar,#tabbar.away{transform:none}}
  .accountbar .brand{font-size:22px}
  .accountbar .mark{width:24px}
  .search{display:none}
