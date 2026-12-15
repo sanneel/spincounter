@@ -937,6 +937,16 @@
   });
   by("tabMenu").addEventListener("click",()=>drawer(!body.classList.contains("drawer")));
   by("shade").addEventListener("click",()=>drawer(false));
+  // Phones: the bottom bar slides away while you scroll down and comes back
+  // as soon as you scroll up or stop scrolling.
+  let lastY=scrollY,barTimer=0;
+  addEventListener("scroll",()=>{
+    if(!phone.matches)return;
+    const y=Math.max(0,scrollY),bar=by("tabbar");
+    if(y>lastY+6){if(y>60)bar.classList.add("away");lastY=y;}
+    else if(y<lastY-6){bar.classList.remove("away");lastY=y;}
+    clearTimeout(barTimer);barTimer=setTimeout(()=>bar.classList.remove("away"),350);
+  },{passive:true});
   phone.addEventListener("change",()=>{drawer(false);updateFold();});
   // The account menu under the avatar.
   function closeMenu(){if(by("meMenu").hidden)return;show("meMenu",false);by("meBtn").setAttribute("aria-expanded","false");}
