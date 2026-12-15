@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050505">
 <meta name="description" content="SpinCounter: CS2 matches for SD (SpinDollar). SpinCounter, 1v1 and 5v5.">
 <title>SpinCounter</title>
@@ -46,9 +46,17 @@
  <button type="button" class="fold" data-icon="fold" aria-label="Collapse menu"><span>Collapse menu</span></button>
 </aside>
 
+<!-- phones and tablets: the bottom tab bar, always on screen -->
+<nav id="tabbar" aria-label="Quick menu">
+ <a href="#/" data-route="play" data-icon="tables">Tables</a>
+ <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
+ <button type="button" data-icon="gift" data-action="daily">Daily</button>
+ <a href="#/leaderboard" data-route="leaderboard" data-icon="cup">Leaders</a>
+ <button type="button" id="tabMenu" data-icon="hamb" aria-controls="menu" aria-expanded="false">Menu</button>
+</nav>
+
 <div class="canvas" id="canvas">
  <header class="accountbar">
-  <button type="button" class="hamb" data-icon="hamb" aria-label="Open menu" aria-controls="menu" aria-expanded="false"></button>
   <a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a>
   <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="search" type="search" aria-label="Search matches" placeholder="Search matches" autocomplete="off"></label>
   <div id="topWallet">
@@ -91,19 +99,7 @@
      <button type="button" data-mode="2"><span class="squad" aria-hidden="true"></span><strong>5v5</strong><span>10 players · Teams</span></button>
     </div>
     <div class="deck">
-     <div class="layout v3">
-      <div class="pick">
-       <div class="cap" id="entryField">Entry <i class="coin-ic" title="SD (SpinDollar)">$</i></div>
-       <div class="choices" role="group" aria-labelledby="entryField">
-        <button type="button" class="value" data-pts="5" aria-label="5 SD"><b>5</b></button>
-        <button type="button" class="value" data-pts="10" aria-label="10 SD"><b>10</b></button>
-        <button type="button" class="value" data-pts="25" aria-label="25 SD"><b>25</b></button>
-        <button type="button" class="value" data-pts="50" aria-label="50 SD"><b>50</b></button>
-        <button type="button" class="value" data-pts="100" aria-label="100 SD"><b>100</b></button>
-       </div>
-      </div>
-      <button type="button" class="go" id="qPlay"><span id="qPlayName">Play</span><em id="qPlayPts">$10</em><i><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M4 2L21 12 4 22Z"/></svg></i></button>
-     </div>
+     <button type="button" class="go" id="qPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Create table</button>
     </div>
     <div class="maps" id="mapPick" role="group" aria-labelledby="mapField" hidden><div class="field" id="mapField">Host map</div></div>
    </section>
@@ -150,6 +146,7 @@
      <div id="rvLevelsRow" hidden><dt>Levels</dt><dd id="rvLevels">—</dd></div>
      <div><dt>Players</dt><dd id="rvSeats">—</dd></div>
     </dl>
+    <div class="field" id="stakeField" hidden><div class="field-label">Entry</div><div class="choice seg" id="stakePick"></div></div>
     <div class="field" id="levelField" hidden><div class="field-label">FACEIT levels allowed</div><div class="choice seg" id="levelPick"></div>
      <div class="lv-range-pick"><label>Lowest<select id="lvMin"></select></label><label>Highest<select id="lvMax"></select></label></div>
      <p class="lv-note" id="levelNote"></p></div>

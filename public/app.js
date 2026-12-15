@@ -196,7 +196,6 @@
   const modeIndex = () => MODES.findIndex(([k,f])=>k===pick.kind&&f===pick.format);
   const modeOn = i => Boolean(MODES[i]&&state.kinds[MODES[i][0]]?.formats.includes(MODES[i][1]));
   const fiveMaps = () => (state.maps?.["5v5"]||[]).map(m=>m.name);
-  const playName = (kind,format) => kind==="classic"&&format==="1v1"?"Find opponent":"Play";
   let mapsKey="";
   function renderPlay(){
     if(!modeOn(modeIndex()))[pick.kind,pick.format]=MODES[MODES.findIndex((m,i)=>modeOn(i))];
@@ -206,7 +205,6 @@
       const i=Number(b.dataset.mode??b.dataset.sideMode);
       b.hidden=!modeOn(i);b.setAttribute("aria-pressed",String(i===mi));
     }
-    for(const b of document.querySelectorAll("[data-pts]"))b.setAttribute("aria-pressed",String(Number(b.dataset.pts)===pick.stake));
     // only 5v5 has a map to choose: the host's map for a new match
     show("mapPick",isFive());
     if(isFive()){
@@ -226,10 +224,6 @@
       }
       for(const b of box.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.map===pick.map));
     }
-    const name=playName(pick.kind,pick.format);
-    by("qPlay").closest(".layout").dataset.kind=String(mi);
-    set("qPlayName",name);set("qPlayPts",money(pick.stake));
-    by("qPlay").setAttribute("aria-label",name+" for "+money(pick.stake));
   }
 
   /* ---------- review: what you put in and what you can win, before you sit down ---------- */
@@ -241,32 +235,25 @@
     const size=state.formats[format].size;
     return size>1?{label:"Prize per winner",amount:stake*2}:{label:"Winner takes",amount:stake*2};
   }
-  // Quick play joins the fullest open match. A level limit, a region or
-  // (in 5v5) a map that differs from the open match's opens a new match instead.
-  function playPlan(){
-    const me=state.me,spin=pick.kind==="spin",five=isFive();
-    const found=state.lobby.quick[pick.kind+"|"+pick.format+"|"+pick.stake];
-    const custom=Boolean(pickedLevels()||pick.region);
-    const join=Boolean(found&&!custom&&(!five||found.map===pick.map));
-    return {found:join?found:null,quick:five?join:!custom,
-     map:five?(join?found.map:pick.map):pick.kind==="classic"?(state.maps?.[pick.format]?.[0]?.name||null):null};
-  }
+  // Create table always opens a new match: the map is the host's pick in 5v5, the format's first map in 1v1.
+  const newMap = () => isFive()?pick.map:pick.kind==="classic"?(state.maps?.[pick.format]?.[0]?.name||null):null;
   function renderReview(){
     if(!review||!state)return;
     const me=state.me,t=review.table&&((state.tables||[]).find(x=>x.id===review.table.id)||review.table);
     const kind=t?t.kind:pick.kind,format=t?t.format:pick.format,stake=t?t.stake:pick.stake;
-    const plan=t?null:playPlan(),map=t?t.map:plan.map;
+    const map=t?t.map:newMap();
     set("rvTitle",t?cardTitle(t)+(t.no?" #"+t.no:""):modeName(kind,format));
     const seats=seatCount(kind,format);
     if(t)set("rvSub",t.taken+" of "+t.total+" seats taken. The match starts when every seat is taken and everyone is ready.");
-    else if(plan.found)set("rvSub",plan.found.taken+(plan.found.taken===1?" player is":" players are")+" waiting. You join their match; "+(plan.found.total-plan.found.taken-1||"no")+" more needed after you.");
-    else set("rvSub","Opens a new match. It starts when all "+seats+" players are in and ready.");
+    else set("rvSub","Opens a new table. It starts when all "+seats+" players are in and ready.");
     set("rvEntry",money(stake));set("rvLoss",money(stake));
     const prize=prizeOf(kind,format,stake);
     set("rvPrizeLabel",prize.label);set("rvPrize",prize.text??money(prize.amount));
     show("rvMapRow",Boolean(map));set("rvMap",map||"");
     set("rvSeats",t?t.taken+" of "+t.total:isBracket(kind,format)?"4 · 2 semifinals and a final":seats+" · "+state.formats[format].size+" per team");
-    // the level range and the region only matter to a match you open
+    // the entry, the level range and the region only matter to a match you open
+    show("stakeField",!t);
+    if(!t)choices("stakePick",STAKES.map(v=>[v,money(v)]),pick.stake,v=>{pick.stake=v;});
     show("levelField",!t&&Boolean(me&&state.faceit));show("regionField",!t&&Boolean(me)&&state.regions.length>1);
     show("rvLevelsRow",Boolean(t?.levels));if(t?.levels)set("rvLevels",levelText(t.levels));
     if(!t&&me){
@@ -279,7 +266,7 @@
     const range=t?t.levels:pickedLevels(),outside=Boolean(range&&!levelOk({levels:range}));
     const poor=me.balance<stake,full=Boolean(t&&t.taken>=t.total),banned=Boolean(me.banned);
     by("rvGo").disabled=busy||Boolean(state.table)||poor||outside||full||banned;
-    set("rvGo",banned?"Your account is banned":state.table?"Finish your current match first":poor?"Not enough balance":full?"This match is full":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):(t?"Join":playName(kind,format))+" · "+money(stake));
+    set("rvGo",banned?"Your account is banned":state.table?"Finish your current match first":poor?"Not enough balance":full?"This match is full":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):(t?"Join · "+money(stake):"Create table"));
   }
   // FACEIT level range for a new match: a quick choice, or any lowest and highest level.
   function renderLevelPick(){
@@ -314,9 +301,8 @@
     const t=review.table;
     if(t)await act("join",{tableId:t.id});
     else{
-      const plan=playPlan(),range=pickedLevels();
-      if(plan.quick)await act("play",{kind:pick.kind,format:pick.format,stake:pick.stake});
-      else await act("tables",{kind:pick.kind,format:pick.format,stake:pick.stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined});
+      const range=pickedLevels();
+      await act("tables",{kind:pick.kind,format:pick.format,stake:pick.stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined});
     }
     if(state?.table){if(reviewBox.open)reviewBox.close();}
     else if(actionError){set("rvError",actionError);show("rvError",true);}
@@ -931,7 +917,7 @@
     body.classList.toggle("drawer",on);show("shade",on);
     by("canvas").inert=on;
     window.spinClips?.refresh();
-    document.querySelector(".hamb").setAttribute("aria-expanded",String(on));
+    by("tabMenu").setAttribute("aria-expanded",String(on));
     if(on)document.querySelector("#menu .fold").focus();
   }
   // Desktop: the menu folds to icons, and stays folded on the next visit.
@@ -944,12 +930,12 @@
   try{body.classList.toggle("compact",localStorage.getItem("menu")==="compact");}catch{}
   updateFold();
   document.querySelector("#menu .fold").addEventListener("click",()=>{
-    if(phone.matches){drawer(false);document.querySelector(".hamb").focus();return;}
+    if(phone.matches){drawer(false);by("tabMenu").focus();return;}
     const compact=body.classList.toggle("compact");
     try{localStorage.setItem("menu",compact?"compact":"open");}catch{}
     updateFold();
   });
-  document.querySelector(".hamb").addEventListener("click",()=>drawer(true));
+  by("tabMenu").addEventListener("click",()=>drawer(!body.classList.contains("drawer")));
   by("shade").addEventListener("click",()=>drawer(false));
   phone.addEventListener("change",()=>{drawer(false);updateFold();});
   // The account menu under the avatar.
@@ -958,7 +944,7 @@
   document.addEventListener("keydown",e=>{
     if(e.key!=="Escape")return;
     if(!by("meMenu").hidden){closeMenu();by("meBtn").focus();}
-    if(body.classList.contains("drawer")){drawer(false);document.querySelector(".hamb").focus();}
+    if(body.classList.contains("drawer")){drawer(false);by("tabMenu").focus();}
   });
   by("logout").addEventListener("click",()=>{closeMenu();act("logout");});
   // Deposits open with the wallet; until then the button says so.
@@ -993,7 +979,6 @@
       toLobby(()=>{render();by("config").scrollIntoView({block:"nearest",behavior:"smooth"});});
       return;
     }
-    if(d.pts!==undefined){pick.stake=Number(d.pts);render();return;}
     if(d.map!==undefined&&n.closest("#mapPick")){pick.map=d.map;render();return;}
     if(d.filter!==undefined){kindFilter=d.filter;render();}
   });

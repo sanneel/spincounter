@@ -30,7 +30,7 @@ body{background:#050505;color:#fafafa}
 #menu .support button{height:40px;color:#bcbcbc;font-size:13px}
 #menu .fold{display:flex;align-items:center;justify-content:center;gap:9px;min-height:42px;margin:2px 12px 12px;border-radius:25px;background:#050505;color:#bcbcbc;font:var(--bold);font-size:13px}
 #menu .fold svg{width:17px}
-#menu .fold:hover,.hamb:hover{color:#fff}
+#menu .fold:hover{color:#fff}
 #shade{position:fixed;inset:0;z-index:7;background:#000b}
 
 /* page column */
@@ -41,8 +41,8 @@ body{background:#050505;color:#fafafa}
 
 /* account bar */
 .accountbar{display:flex;align-items:center;gap:15px;height:84px;padding:0 var(--pad);font:var(--bold)}
-.hamb,.accountbar .brand{display:none}
-.hamb{align-items:center;justify-content:center;color:#a0a0a7}
+.accountbar .brand{display:none}
+#tabbar{display:none}
 .search{display:flex;align-items:center;gap:10px;height:44px;padding:0 17px;border-radius:25px;background:#161616;color:var(--mute)}
 .search svg{width:18px;height:18px}
 .search input{width:158px;appearance:none;outline:none;border:0;background:none;color:#fafafa;font:650 14px Club,sans-serif}
@@ -71,7 +71,7 @@ body{background:#050505;color:#fafafa}
 .me-menu>a[aria-current=page]{color:var(--hot)}
 
 /* game setup */
-#config{display:grid;grid-template-columns:1.8fr 2fr;align-items:end;gap:2.2%;margin:25px 0 0;font:var(--bold)}
+#config{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(220px,1fr);align-items:end;gap:2.2%;margin:25px 0 0;font:var(--bold)}
 #config .field{grid-column:1/-1;margin-bottom:4px;font:var(--bold);font-size:clamp(16px,1.42cqw,24px);letter-spacing:-.015em}
 #config .field span{display:inline;margin-left:3px;color:var(--mute);font:650 13px Club,sans-serif}
 #config .modes{display:grid;grid-template-columns:1.09fr .79fr 1.12fr;grid-template-rows:auto auto;align-items:center;gap:8px}
@@ -89,47 +89,13 @@ body{background:#050505;color:#fafafa}
 [data-mode="1"] .squad img{left:72%;top:-12%;height:210%}
 #config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.png) center/cover no-repeat;z-index:-3}
 
-/* entry chips and the Play button */
-#config>.deck{align-self:stretch;display:grid;align-items:center;container-type:inline-size;min-width:0}
-.layout{display:grid;grid-template-columns:1.05fr 1fr;grid-template-rows:auto 1fr auto;column-gap:4.6%;row-gap:9px;align-items:center;color:#fafafa;font:var(--bold)}
-.layout button,.layout em,.layout b,.layout small{font:inherit;text-transform:none}
-.layout button{cursor:pointer;border:0;padding:0}
-.layout button:hover:not(:disabled){filter:brightness(1.22)}
-.layout button:active:not(:disabled){scale:.97}
-.layout button:focus-visible{outline:2px solid #ff9d5d;outline-offset:3px}
-.layout button:disabled{opacity:.32;cursor:default}
-.pick{display:grid;grid-template-rows:auto 1fr;grid-area:1/1/4/2;align-self:stretch;align-items:center;gap:14px;min-width:0}
-.cap{font-size:clamp(15px,2.9cqw,20px);letter-spacing:-.015em}
-.cap small{color:#aaa;font-size:12px;font-weight:600;letter-spacing:0}
-.choices{position:relative;display:flex;align-items:center;justify-content:space-between;gap:2%;min-width:0}
-.value{position:relative;isolation:isolate;flex:1;min-width:0;display:grid;place-items:center;aspect-ratio:1;border-radius:50%;color:#f1f1f1;
- background:repeating-conic-gradient(#888 0 13deg,#2a2a2a 13deg 45deg);box-shadow:0 3px 0 #131313}
-.layout .value{font-size:clamp(15px,2.95cqw,23px);letter-spacing:-.02em}
-.value:before{content:"";position:absolute;inset:9%;z-index:-1;border-radius:50%;background:#202020;box-shadow:inset 0 0 0 1px #666}
-.value[aria-pressed=true]{color:#101010;background:repeating-conic-gradient(#ffe0bb 0 13deg,#fc6012 13deg 45deg);box-shadow:0 3px 0 #9a390a}
-.value[aria-pressed=true]:before{background:#ff8c40;box-shadow:inset 0 0 0 1px #ad4406}
-.layout .go{grid-area:1/2/3/3;align-self:end;display:flex;align-items:center;justify-content:center;gap:.45em;min-width:0;height:clamp(49px,10.1cqw,78px);padding:0 7%;border-radius:50px;background:var(--orange);color:#110c07;font:840 clamp(18px,3.7cqw,29px) Club,sans-serif;letter-spacing:-.02em;white-space:nowrap}
-.go i{display:grid;place-items:center;order:-1}
-.go svg{width:.88em;height:.88em}
-.go em{font-size:.92em;white-space:nowrap}
-.go em:before{content:"·";padding-right:.45em}
-.go em:empty{display:none}
-.layout[data-kind="1"] .go{font-size:clamp(14px,2.8cqw,23px)}
-@container (min-width:510px){
- .layout{grid-template-rows:auto 1fr}
- .pick{display:contents}
- .cap{grid-area:1/1}
- .choices{grid-area:2/1}
- .layout .go{grid-area:2/2;align-self:center}
-}
-@container (max-width:509px){
- .layout{grid-template-columns:1fr;grid-template-rows:auto;gap:10px}
- .pick{grid-area:auto;gap:9px}
- .layout .go{grid-area:auto;height:49px;font-size:20px}
- .layout .cap{font-size:16px}
- .layout .value{font-size:16px;max-width:59px}
- .layout[data-kind="1"] .go{font-size:17px}
-}
+/* the Create table button: entry, levels and region are picked in the pop-up it opens */
+#config>.deck{align-self:end;min-width:0}
+#config .go{display:flex;align-items:center;justify-content:center;gap:.5em;width:100%;height:clamp(56px,5.2cqw,78px);padding:0 1.2em;border:0;border-radius:50px;background:var(--orange);color:#110c07;font:840 clamp(19px,1.75cqw,29px) Club,sans-serif;letter-spacing:-.02em;white-space:nowrap;cursor:pointer}
+#config .go svg{width:.95em;height:.95em;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round}
+#config .go:hover{filter:brightness(1.12)}
+#config .go:active{scale:.98}
+#config .go:focus-visible{outline:2px solid #ff9d5d;outline-offset:3px}
 
 /* 5v5: the host picks the map */
 #config .maps{grid-column:1/-1;display:grid;grid-template-columns:repeat(var(--maps,5),minmax(0,1fr));gap:9px;margin-top:13px}
@@ -446,7 +412,15 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .drawer #menu{display:flex}
  .drawer{overflow:hidden}
  .accountbar{height:69px}
- .hamb,.accountbar .brand{display:flex}
+ .accountbar .brand{display:flex}
+ /* the bottom tab bar: under the drawer's shade, above the page; the page ends above it */
+ #tabbar{position:fixed;inset:auto 0 0;z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:calc(64px + env(safe-area-inset-bottom));padding:0 6px env(safe-area-inset-bottom);background:#101010f5;border-top:1px solid #222;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+ #tabbar>a,#tabbar>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:0;border:0;background:none;color:#8f8f8f;font:700 11px Club,sans-serif;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+ #tabbar svg{width:23px;height:23px}
+ #tabbar [aria-current=page],#tabbar [aria-expanded=true]{color:var(--hot)}
+ #tabbar>:active{scale:.94}
+ #tabbar :focus-visible{outline:2px solid #ff994e;outline-offset:-4px;border-radius:12px}
+ .canvas{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
  .accountbar .brand{font-size:22px}
  .accountbar .mark{width:24px}
  .search{display:none}
@@ -462,7 +436,6 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .accountbar{height:61px;gap:7px}
  .accountbar .brand{font-size:17px;gap:5px}
  .accountbar .brand .mark{width:18px}
- .hamb svg{width:18px}
  #topWallet{gap:8px}
  #topWallet .balance{padding:0;background:none;font-size:12px}
  #topWallet .deposit{height:32px;padding:0 12px;font-size:12px}
