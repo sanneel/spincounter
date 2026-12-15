@@ -20,9 +20,11 @@
 .promo-tag{position:absolute;left:12px;top:12px;z-index:1;padding:6px 11px;border-radius:16px;background:#0e0e11d9;color:#fff;font:700 12px Club,sans-serif}
 .promo-card h2{margin:4px 6px 0;font:var(--bold);font-size:18px}
 .promo-line{margin:0 6px;color:var(--mute);font-size:14px;line-height:1.4}
-.promo-foot{display:flex;justify-content:flex-end;margin:auto 6px 0}
-.promo-more{color:var(--hot);font:700 14px Club,sans-serif;text-decoration:underline;text-underline-offset:3px}
-.promo-card:hover .promo-more{color:#fff}
+.promo-foot{display:flex;margin:auto 6px 0;padding-top:6px}
+.promo-go{display:flex;align-items:center;justify-content:center;width:100%;height:46px;border-radius:26px;background:var(--orange);color:#15100e;font:var(--bold);font-size:15px;transition:background .15s}
+.promo-card:hover .promo-go{background:var(--hot)}
+.promo-go.ghost{background:#262626;color:#fff}
+.promo-card:hover .promo-go.ghost{background:#303030}
 .promo-empty{color:var(--mute)}
 
 /* a promotion's page: banner, then text, call to action and rules */
