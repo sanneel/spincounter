@@ -3,6 +3,7 @@
 // Their IDs sit below the SteamID64 range, so nobody can ever sign in as one of them.
 import {randomInt} from 'node:crypto';
 import {DEFAULT_WHEEL,WEIGHT_TOTAL} from './wheel.mjs';
+import {COMMISSION_DEFAULT} from './tables.mjs';
 
 export const DEMO_NAMES=Object.freeze([
  'gio.awp','dato_ct','luka_ak','nika.hs','sandro_ct','beka_t','tornike','levani','zura.exe','mari_hs',
@@ -14,13 +15,11 @@ export const isDemoId=id=>/^7656119000001\d{4}$/.test(String(id));
 const IDS=DEMO_NAMES.map((_,i)=>demoId(i));
 
 // Tables kept open, and how many of their seats demo players take. Never all of them: the last seat is for a real player.
+// No 1v1 duels: a made-up opponent in a duel is a fake match against a real player's money.
 export const DEMO_TABLES=Object.freeze([
  {kind:'spin',format:'1v1',stake:10,fill:2},
  {kind:'spin',format:'1v1',stake:25,fill:3},
  {kind:'spin',format:'1v1',stake:100,fill:1},
- {kind:'classic',format:'1v1',stake:5,fill:1},
- {kind:'classic',format:'1v1',stake:25,fill:1},
- {kind:'classic',format:'1v1',stake:50,fill:1},
  {kind:'classic',format:'5v5',stake:10,map:'Mirage',fill:6},
  {kind:'classic',format:'5v5',stake:25,map:'Dust II',fill:3},
 ]);
@@ -32,17 +31,13 @@ const wheelRoll=()=>{let r=randomInt(WEIGHT_TOTAL);for(const s of DEFAULT_WHEEL.
 
 // One made-up finished match, in the shape the store and the home page use.
 export function demoResult(finishedAt,players=IDS){
- const r=randomInt(10),stake=pick([5,10,10,25,25,50,100]);
- if(r<4){
+ const r=randomInt(10),stake=pick([10,10,15,20,25,50,100]);
+ if(r<6){
   const seats=shuffle(players).slice(0,4),times=wheelRoll(),prize=stake*times;
   return {kind:'spin',format:'1v1',times,pot:stake*4,stake,prize,each:prize,winners:[seats[0]],players:seats,score:pick(['3 : 1','3 : 2','3 : 0']),finishedAt};
  }
- if(r<7){
-  const seats=shuffle(players).slice(0,2);
-  return {kind:'classic',format:'1v1',times:null,pot:stake*2,stake,prize:stake*2,each:stake*2,winners:[seats[0]],players:seats,score:pick(['10 : 6','10 : 8','10 : 4','10 : 9']),finishedAt};
- }
- const seats=shuffle(players).slice(0,10);
- return {kind:'classic',format:'5v5',times:null,pot:stake*10,stake,prize:stake*10,each:stake*2,winners:seats.slice(0,5),players:seats,score:'13 : '+pick([3,5,7,9,10,11]),finishedAt};
+ const seats=shuffle(players).slice(0,10),prize=stake*10-Math.floor(stake*10*COMMISSION_DEFAULT/100);
+ return {kind:'classic',format:'5v5',times:null,pot:stake*10,stake,prize,each:Math.floor(prize/5),winners:seats.slice(0,5),players:seats,score:'13 : '+pick([3,5,7,9,10,11]),finishedAt};
 }
 
 export function makeDemo({lobby,store,setProfile,profiles,saveResult,now=()=>Date.now(),log=console,historySize=24,historyEveryMin=6}){

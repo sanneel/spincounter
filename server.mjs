@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {DEFAULT_WHEEL,parseWheel,wheelMath} from './wheel.mjs';
 import {DEFAULT_RISK,parseRisk,levelAverages,assess,BASELINE} from './risk.mjs';
 import {makeLeetify,fixtureLeetify} from './leetify.mjs';
-import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE} from './tables.mjs';
+import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE,COMMISSION_DEFAULT,COMMISSION_MAX} from './tables.mjs';
 import {parseCryptoConfig} from './crypto/config.mjs';
 import {makeCryptoService} from './crypto/monitor.mjs';
 import {makeAlerts} from './crypto/alerts.mjs';
@@ -100,6 +100,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  const authFlows=new Map(), nonces=new Map();
  const setProfile=(id,profile)=>{profiles.set(id,profile);store.saveProfile(id,profile);};
  // The newest finished matches, shown on the home page.
+ // The demo no longer fakes 1v1 duels (demo.mjs): clear any it saved before.
+ store.dropDemoResults('classic','1v1');
  let recent=store.recentResults(8);
  const saveResult=r=>{store.saveResult(r);recent=[r,...recent].slice(0,8);};
  const person=id=>({name:profiles.get(id)?.name||'Player',avatar:profiles.get(id)?.avatar||null});
@@ -108,6 +110,9 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  // The wheel and the smurf rules: the operator changes them in the back office; they are kept in the database.
  const readMeta=(key,parse,fallback)=>{try{const raw=store.meta(key);return raw?parse(JSON.parse(raw)):fallback;}catch(e){console.error('[config] ignoring saved',key+':',e.message);return fallback;}};
  let wheel=readMeta('wheel',parseWheel,DEFAULT_WHEEL), riskConfig=readMeta('risk',parseRisk,{...DEFAULT_RISK});
+ // The house's share of a 1v1 or 5v5 pot, in whole percent (tables.mjs): also set in the back office.
+ const parseCommission=raw=>{const n=Number(raw?.percent);if(!Number.isInteger(n)||n<0||n>COMMISSION_MAX)throw Object.assign(new Error('Commission must be a whole percent from 0 to '+COMMISSION_MAX),{code:400});return n;};
+ let commission=readMeta('commission',parseCommission,COMMISSION_DEFAULT);
  const wheelPublic=()=>({segments:wheel.segments.map(x=>({times:x.times,chance:x.weight/100})),top:wheelMath(wheel).top});
  // Bans and flags, kept in memory for every request and in the database for restarts.
  const bans=new Map(store.bans().map(b=>[b.user,b]));
@@ -139,7 +144,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  }
  const flagOf=user=>{if(!flags.has(user)){const c=store.check(user);flags.set(user,c?{warning:c.warning,tag:c.tag}:null);}return flags.get(user);};
  const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,faceit,ledger,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
-  maxOpen:Number(env.MAX_OPEN_TABLES||5000),onResult:r=>{saveResult(r);try{promotions.onResult(r,wheelMath(wheel).edge);}catch(e){console.error('[promo] result:',String(e?.message||e).slice(0,200));}for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,canPlay,tag:u=>flagOf(u)?.tag||null,
+  maxOpen:Number(env.MAX_OPEN_TABLES||5000),onResult:r=>{saveResult(r);try{promotions.onResult(r,wheelMath(wheel).edge);}catch(e){console.error('[promo] result:',String(e?.message||e).slice(0,200));}for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,commission:()=>commission,canPlay,tag:u=>flagOf(u)?.tag||null,
   readySeconds:Number(env.READY_SECONDS||90),openExpireMin:Number(env.OPEN_MATCH_MINUTES||45),bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:Number(env.SERVER_IDLE_STOP_MINUTES||10)});
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
@@ -215,7 +220,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   const flag=id?flagOf(id):null;
   return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,wallet:crypto?{testnet:cryptoConfig.testnet}:null,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo,nickname:f.nickname||null,url:f.url||null,stats:f.stats||null}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),bonus:ledger.bonus(id),host:id===admin,
     warning:flag?.warning||null,tag:flag?.tag||null,banned:bans.get(id)?.reason||null}:null,
-   canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,wheel:wheelPublic(),stake:{min:STAKE_MIN,max:STAKE_MAX},
+   canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,wheel:wheelPublic(),stake:{min:STAKE_MIN,max:STAKE_MAX},commission,
    maps,allowCustomMap,clips:clips.list,...lobby.view(id),
    recent:recent.map(r=>({kind:r.kind,format:r.format,times:r.times??null,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(person)}))};
  }
@@ -257,6 +262,9 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
    if(method==='GET'&&p==='/api/state')return sendState(req,res,id);
    const sharedTable=p.match(/^\/api\/table\/([\w-]{8,64})$/);
    if(method==='GET'&&sharedTable){const t=lobby.peek(sharedTable[1],id);if(!t)throw fail(404,'That table has started or no longer exists');return reply(res,200,{table:t});}
+   // A party invite link: who is in the party, before joining it.
+   const sharedParty=p.match(/^\/api\/party\/([A-Za-z0-9]{4,8})$/);
+   if(method==='GET'&&sharedParty){const x=lobby.partyPeek(sharedParty[1]);if(!x)throw fail(404,'No party with that code');return reply(res,200,{party:x});}
    if(method==='GET'&&p==='/api/leaderboard'){
     const period=params.get('period')==='all'?'all':'week',mode=['spin','1v1','5v5'].includes(params.get('mode'))?params.get('mode'):'all';
     const since=period==='week'?Date.now()-7*24*3600*1000:0;
@@ -289,7 +297,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     if(p==='/api/admin/overview'){
      const day=24*3600e3,at=Date.now(),periods={today:at-at%day,week:at-7*day,month:at-30*day,all:0};
      return reply(res,200,{periods:Object.fromEntries(Object.entries(periods).map(([k,since])=>[k,store.overview(since)])),
-      wheel:{...wheel,...wheelMath(wheel)},risk:riskConfig,flags:store.flagCounts(),lobby:lobby.adminView(),mode,crypto:Boolean(crypto),
+      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),lobby:lobby.adminView(),mode,crypto:Boolean(crypto),
       sources:{faceit:faceit?(env.FACEIT_API_KEY?'live':'fixture'):'off',leetify:leetify?(env.LEETIFY_API_KEY?'live':'fixture'):'off'},
       averages:avg(),baseline:BASELINE,codeRequired:!codeFree,unlockMinutes:unlockMin});
     }
@@ -390,6 +398,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      else if(p==='/api/admin/promo/referral'){promotions.setReferralStatus(id,String(b.friend||''),String(b.status||''),b.note);}
      // money leaves the house: an authenticator code, as for withdrawals
      else if(p==='/api/admin/promo/pay'){checkCode(b.code,id,'pay referrals');return reply(res,200,promotions.payReferrals(id));}
+     else if(p==='/api/admin/commission'){const next=parseCommission(b);store.setMeta('commission',JSON.stringify({percent:next}));store.log(id,'commission',null,commission+'% → '+next+'%');commission=next;}
      else if(p==='/api/admin/risk'){const next=parseRisk({...riskConfig,...b.config});store.setMeta('risk',JSON.stringify(next));riskConfig=next;averages=null;store.log(id,'risk-settings',null,JSON.stringify(next));}
      else throw fail(404,'not found');
      return reply(res,200,{ok:true});
@@ -407,9 +416,15 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      else throw fail(404,'not found');
      return reply(res,200,crypto.wallet.admin());
     }
+    // Parties (5v5 squads): the leader creates or joins a 5v5 table and the whole party sits on one team.
+    if(p==='/api/party/create'){lobby.partyCreate(id);return reply(res,200,snapshot(id));}
+    if(p==='/api/party/join'){const b=await body(req);lobby.partyJoin(id,String(b.code||'').slice(0,8));return reply(res,200,snapshot(id));}
+    if(p==='/api/party/leave'){lobby.partyLeave(id);return reply(res,200,snapshot(id));}
+    if(p==='/api/party/kick'){const b=await body(req);lobby.partyKick(id,String(b.member||'').slice(0,16));return reply(res,200,snapshot(id));}
     const b=['/api/tables','/api/join','/api/play','/api/mock-result','/api/remove-bot'].includes(p)?await body(req):{};
     // A level limit is checked against a fresh (cached 10 min) FACEIT answer, and the smurf rules run on it.
-    if(p==='/api/tables'||p==='/api/join'||p==='/api/play'){if(faceit)await faceit.get(id);await checkPlayer(id).catch(()=>{});}
+    // A party leader's members are checked too, since they may sit down with the leader.
+    if(p==='/api/tables'||p==='/api/join'||p==='/api/play'){if(faceit)await Promise.all(lobby.partyMembers(id).filter(m=>m!==id).map(m=>faceit.get(m).catch(()=>null)).concat(faceit.get(id)));await checkPlayer(id).catch(()=>{});}
     if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined});
     else if(p==='/api/play')lobby.play(id,{kind:b.kind,format:b.format,stake:b.stake});
     else if(p==='/api/join')lobby.join(id,String(b.tableId||''),b.team===0||b.team===1?b.team:undefined);

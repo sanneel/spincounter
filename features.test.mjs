@@ -120,6 +120,14 @@ test('back office: host only; ban stops a player from playing and unban lets the
  assert.equal((await post('/api/admin/wheel',host,{segments:[{times:3,weight:9000},{times:5,weight:500}]})).status,400);
  assert.equal((await post('/api/admin/wheel',host,{segments:[{times:3,weight:9000},{times:5,weight:1000}]})).status,200);
  assert.equal((await get('/api/state',b)).body.wheel.top,5);
+ // the 1v1 and 5v5 commission: 10% until changed, whole percents 0 to 30, logged, sent to players
+ assert.equal((await get('/api/state',b)).body.commission,10);
+ assert.equal((await get('/api/admin/overview',host)).body.commission,10);
+ for(const bad of [-1,31,7.5,'x'])assert.equal((await post('/api/admin/commission',host,{percent:bad})).status,400);
+ assert.equal((await post('/api/admin/commission',b,{percent:5})).status,404);
+ assert.equal((await post('/api/admin/commission',host,{percent:5})).status,200);
+ assert.equal((await get('/api/state',b)).body.commission,5);
+ assert.ok((await get('/api/admin/log',host)).body.log.some(x=>x.action==='commission'));
  // and close any match
  const open=(await get('/api/state',users[2])).body.table;
  assert.equal((await post('/api/admin/cancel-table',host,{tableId:open.id})).status,200);

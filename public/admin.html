@@ -89,6 +89,13 @@
     <p class="small" id="wheelMsg" role="status"></p>
    </article>
   </div>
+  <article class="bo-card">
+   <h2>1v1 and 5v5 commission</h2>
+   <p class="muted small">The house keeps this share of the pot; the winners split the rest. Players see it before they sit down. New tables use the saved rate; tables already open keep theirs.</p>
+   <form class="rules" id="commissionForm" onsubmit="return false"><label>Commission, % of the pot<input type="number" id="commissionInput" min="0" step="1" inputmode="numeric"></label></form>
+   <div class="kv" id="commissionMath"></div>
+   <div class="row-actions"><button type="button" class="btn primary" id="commissionSave">Save commission</button><span class="small" id="commissionMsg" role="status"></span></div>
+  </article>
  </section>
 
  <!-- Rules -->

@@ -25,6 +25,10 @@ export const KINDS=Object.freeze({
 });
 // A Spin Counter table's prize is decided by the wheel (wheel.mjs) the moment every seat is ready.
 export const STAKE_MIN=1, STAKE_MAX=1000, START_BALANCE=1000;
+// The house's share of a 1v1 or 5v5 pot, in percent: set in the back office, 10 until then.
+export const COMMISSION_DEFAULT=10, COMMISSION_MAX=30;
+// A party is at most one 5v5 team.
+export const PARTY_MAX=FORMATS['5v5'].size;
 const OFFICIAL_MAP=/^(?:de|cs|aim|awp|fy|ar|dz|gd)_[a-z0-9_]{1,24}$/, WORKSHOP_ID=/^\d{6,20}$/;
 // Map list from maps.json: [{name, map, formats}]. map is an official map name or a workshop ID.
 export function parseMapPool(raw){
@@ -74,7 +78,7 @@ export function memoryLedger(balances){
 }
 
 // bots: 'any' = any table (simulation), 'bracket' = Spin brackets run by the SpinBracket plugin, null = off.
-export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,bots=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000,onResult=()=>{},wheel=()=>DEFAULT_WHEEL,canPlay=()=>null,tag=()=>null,readySeconds=90,openExpireMin=45}){
+export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,bots=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000,onResult=()=>{},wheel=()=>DEFAULT_WHEEL,canPlay=()=>null,tag=()=>null,readySeconds=90,openExpireMin=45,commission=()=>0}){
  const tables=new Map(), byUser=new Map();
  // The open-table list is the same for every viewer, so it is built once and
  // reused until a table changes (or for a second, so names and levels catch up).
@@ -98,10 +102,57 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  const seats=t=>t.teams.flat();
  const isFull=t=>t.teams.every(x=>x.length===t.size);
  const pot=t=>t.stake*t.size*2;
+ // 1v1 and 5v5: the house keeps this share of the pot (whole SD, rounded down); the winners split the rest.
+ // The rate is fixed when the table opens. SpinCounter has none: the wheel's odds are its edge.
+ const commissionRate=kind=>{if(kind==='spin')return 0;const r=Number(commission());return Number.isFinite(r)?Math.min(Math.max(r,0),COMMISSION_MAX):0;};
+ const rakeOf=t=>Math.floor(pot(t)*(t.commission||0)/100);
  const live=m=>m.state==='starting'||m.state==='live';
  // Player slots a game needs on the server: everyone at once for a one-server bracket, else one match.
  const needs=t=>t.bracket?(oneServerBracket?4:2):t.size*2;
  const fits=(slot,t)=>slot.players>=needs(t)&&(!t.region||slot.region===t.region);
+
+ // Parties: friends who sit on one 5v5 team. The leader picks the table; every member pays their own entry.
+ // Kept in memory like the tables: a restart ends every party.
+ const parties=new Map(), byParty=new Map(), partyCodes=new Map();
+ const CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+ const partyOf=uid=>parties.get(byParty.get(uid))||null;
+ function newCode(){for(;;){let c='';for(let i=0;i<6;i++)c+=CODE_CHARS[randomInt(CODE_CHARS.length)];if(!partyCodes.has(c))return c;}}
+ const memberKey=()=>randomBytes(6).toString('base64url');
+ function partyCreate(uid){
+  if(byParty.has(uid))throw fail(409,'You are already in a party');
+  const p={id:random(),code:newCode(),leader:uid,members:[uid],keys:new Map([[uid,memberKey()]]),createdAt:now()};
+  parties.set(p.id,p);partyCodes.set(p.code,p.id);byParty.set(uid,p.id);return p;
+ }
+ const partyByCode=code=>parties.get(partyCodes.get(String(code||'').trim().toUpperCase()))||null;
+ function partyJoin(uid,code){
+  const p=partyByCode(code);
+  if(!p)throw fail(404,'No party with that code');
+  if(byParty.get(uid)===p.id)return p;
+  if(byParty.has(uid))throw fail(409,'Leave your party first');
+  if(p.members.length>=PARTY_MAX)throw fail(409,'This party is full');
+  p.members.push(uid);p.keys.set(uid,memberKey());byParty.set(uid,p.id);return p;
+ }
+ // Out of the party; the next member leads when the leader goes, and an empty party ends.
+ function dropMember(p,uid){
+  p.members=p.members.filter(x=>x!==uid);p.keys.delete(uid);byParty.delete(uid);
+  if(!p.members.length){parties.delete(p.id);partyCodes.delete(p.code);return;}
+  if(p.leader===uid)p.leader=p.members[0];
+ }
+ function partyLeave(uid){const p=partyOf(uid);if(!p)throw fail(409,'You are not in a party');dropMember(p,uid);}
+ function partyKick(uid,key){
+  const p=partyOf(uid);if(!p)throw fail(409,'You are not in a party');
+  if(p.leader!==uid)throw fail(403,'Only the party leader can remove players');
+  const target=[...p.keys].find(([,k])=>k===String(key||''))?.[0];
+  if(!target||target===uid)throw fail(404,'That player is not in your party');
+  dropMember(p,target);
+ }
+ // Who sits down with uid: the whole party when its leader takes a 5v5 seat, else null (uid plays alone).
+ function squadOf(uid,kind,format){
+  const p=partyOf(uid);
+  if(!p||p.members.length<2||kind!=='classic'||format!=='5v5')return null;
+  if(p.leader!==uid)throw fail(409,'Your party leader picks the 5v5 table. Leave the party to play 5v5 on your own.');
+  return [uid,...p.members.filter(x=>x!==uid)];
+ }
 
  // FACEIT level limits. levels null = anyone may sit.
  function levelRange(min,max){
@@ -144,6 +195,40 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   t.teams[side].push({id:uid,ready:false});byUser.set(uid,t.id);
   touch(t);
  }
+ // Why one party member cannot sit at t, in a few words, or null.
+ function memberProblem(t,uid,mates,opponents){
+  if(byUser.has(uid))return 'already at another table';
+  if(t.levels){
+   const f=faceit.peek(uid),range=t.levels.min===t.levels.max?String(t.levels.min):t.levels.min+'–'+t.levels.max;
+   if(!f)return 'FACEIT level could not be checked, try again';
+   if(f.status!=='ok')return 'no CS2 FACEIT profile linked, this table is for FACEIT level '+range;
+   if(f.level<t.levels.min||f.level>t.levels.max)return 'FACEIT level '+f.level+', this table is for '+range;
+  }
+  if(ledger.balance(uid)<t.stake)return 'not enough balance for the '+t.stake+' SD entry';
+  return canPlay(uid,{kind:t.kind,format:t.format,stake:t.stake,mates,opponents})||null;
+ }
+ // A party sits down together on one team, or nobody does. ids[0] is the leader, who is told why.
+ function sitParty(t,ids,team){
+  const need=ids.length;
+  const free=[0,1].filter(i=>t.size-t.teams[i].length>=need);
+  if(!free.length)throw fail(409,'No team at this table has '+need+' free seats for your party');
+  if(t.levels&&!faceit)throw fail(409,'FACEIT is not set up on this site');
+  const side=free.includes(team)?team:free.sort((a,b)=>t.teams[a].length-t.teams[b].length)[0];
+  const humanIds=list=>list.map(x=>x.id).filter(x=>!isBotId(x));
+  const opponents=humanIds(t.teams[1-side]),already=humanIds(t.teams[side]);
+  const problems=[];
+  for(const id of ids){
+   const why=memberProblem(t,id,[...already,...ids.filter(x=>x!==id)],opponents);
+   if(why)problems.push((id===ids[0]?'You':name(id)||'A party member')+': '+why);
+  }
+  if(problems.length)throw fail(409,'Nobody sat down. '+problems.join('. ')+'.');
+  // money first; if one hold cannot be recorded, the ones already made go back
+  const held=[];
+  try{for(const id of ids){ledger.hold(id,t.id,t.stake,{useBonus:false});held.push(id);}}
+  catch(e){for(const id of held)ledger.release(id,t.id);throw e;}
+  for(const id of ids){t.teams[side].push({id,ready:false});byUser.set(id,t.id);}
+  touch(t);
+ }
  // Last change of seats; a full table starts its ready check.
  function touch(t){t.touchedAt=now();t.fullAt=isFull(t)?(t.fullAt||now()):0;}
  function chooseMap(format,name,custom){
@@ -171,19 +256,23 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(openCount>=maxOpen)throw fail(429,'Too many open tables');
   const size=groupSize(kind,format);
   const t={id:random(),no:++tableSeq,kind,format,size,bracket:isBracket(kind,format),stake,map:chosen,levels,region:where,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
-   prize:null,
+   prize:null,commission:commissionRate(kind),
    // the wheel as it was when the match opened, and the committed seed
    ...(kind==='spin'?(()=>{const seed=newSeed();return {wheel:wheel(),seed,seedHash:seedHash(seed),spin:null};})():{}),
    touchedAt:now(),fullAt:0,notice:null,
    matches:[],error:null,result:null,finishedAt:0};
   if(!slots.some(s=>fits(s,t)))throw fail(409,'No server '+(t.region?'in this region ':'')+'is big enough for '+FORMATS[format].label);
-  sit(t,uid,0);tables.set(t.id,t);changed();warmUp(t);return t;
+  const squad=squadOf(uid,kind,format);
+  if(squad)sitParty(t,squad,0);else sit(t,uid,0);
+  tables.set(t.id,t);changed();warmUp(t);return t;
  }
  function join(uid,tableId,team){
   const t=tables.get(tableId);
   if(!t)throw fail(404,'That table no longer exists');
   if(t.phase!=='open')throw fail(409,'The match at this table has already started');
-  sit(t,uid,team);changed();warmUp(t);return t;
+  const squad=squadOf(uid,t.kind,t.format);
+  if(squad)sitParty(t,squad,team);else sit(t,uid,team);
+  changed();warmUp(t);return t;
  }
  // Quick play: take a seat at the fullest matching table, or open one. Decided
  // here, so two players cannot be sent after the same last seat.
@@ -191,9 +280,11 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   stake=Number(stake);check(kind,format,stake);
   if(byUser.has(uid))throw fail(409,'You are already at another table');
   const allowed=x=>{try{checkLevel(x.levels,uid);return true;}catch{return false;}};
+  // a party needs one team with a seat for every member
+  const need=squadOf(uid,kind,format)?.length||1,room=x=>x.teams.some(team=>x.size-team.length>=need);
   let best=null;
   for(const x of tables.values()){
-   if(x.phase!=='open'||x.kind!==kind||x.format!==format||x.stake!==stake||isFull(x)||(region&&x.region!==region))continue;
+   if(x.phase!=='open'||x.kind!==kind||x.format!==format||x.stake!==stake||!room(x)||(region&&x.region!==region))continue;
    if((!best||seats(x).length>seats(best).length)&&allowed(x))best=x;
   }
   return best?join(uid,best.id):create(uid,{kind,format,stake,region});
@@ -257,7 +348,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(isFull(t)&&seats(t).every(s=>s.ready)){
    t.phase='waiting';
    if(t.kind==='spin'){t.spin={...spinWheel(t.wheel,t.seed,t.id),at:now()};t.prize=t.stake*t.spin.times;}
-   else t.prize=pot(t);
+   else t.prize=pot(t)-rakeOf(t);
    const ids=t.teams.map(x=>x.map(s=>s.id));
    if(t.bracket){
     addMatch(t,'Semifinal A',[[ids[0][0]],[ids[0][1]]]);
@@ -448,7 +539,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  const seatView=(s,viewer)=>({...(s.bot?{bot:s.id}:{}),level:levelOf(s.id),tag:isBotId(s.id)?null:tagOf(s.id),label:name(s.id)||'Player',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
  function summary(t,viewer){
   const taken=seats(t).length;
-  return {id:t.id,no:t.no,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),map:t.map?.name||null,levels:t.levels,region:t.region,
+  return {id:t.id,no:t.no,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),commission:t.commission||0,map:t.map?.name||null,levels:t.levels,region:t.region,
    top:t.wheel?wheelMath(t.wheel).top:null,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
    teams:viewer?t.teams.map(x=>x.map(s=>seatView(s,viewer))):null};
  }
@@ -509,9 +600,22 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    tables:list,
    lobby:cache.stats,
    table,
+   party:viewer?partyView(viewer):null,
    regions,
    servers:{total:slots.length,busy:slots.filter(s=>s.busy).length,warm:slots.filter(s=>s.warm&&!s.busy).length},
   };
+ }
+ // The viewer's party: its code, who is in it and who leads. key names a member for the leader's Remove.
+ function partyView(viewer){
+  const p=partyOf(viewer);if(!p)return null;
+  return {code:p.code,leader:p.leader===viewer,max:PARTY_MAX,leaderName:name(p.leader)||'Player',
+   members:p.members.map(id=>({key:p.keys.get(id),label:name(id)||'Player',avatar:profiles.get(id)?.avatar||null,level:levelOf(id),leader:id===p.leader,me:id===viewer,atTable:byUser.has(id)}))};
+ }
+ // A party invite link: who is in it, before joining.
+ function partyPeek(code){
+  const p=partyByCode(code);if(!p)return null;
+  return {code:p.code,leaderName:name(p.leader)||'Player',size:p.members.length,max:PARTY_MAX,
+   members:p.members.map(id=>({label:name(id)||'Player',avatar:profiles.get(id)?.avatar||null,level:levelOf(id),leader:id===p.leader}))};
  }
  // The wheel a player sees: its segments, the committed hash, and after the spin the result and the seed.
  function wheelView(t){
@@ -524,7 +628,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const queue=[];
   for(const t of tables.values())if(ACTIVE.includes(t.phase)){if(t.run?.state==='queued')queue.push(t.run);for(const m of t.matches)if(m.state==='queued')queue.push(m);}
   queue.sort((a,b)=>a.queuedAt-b.queuedAt);
-  return {tables:[...tables.values()].sort((a,b)=>b.createdAt-a.createdAt).map(t=>({id:t.id,no:t.no,kind:t.kind,format:t.format,label:(t.kind==='spin'?'SpinCounter ':'')+FORMATS[t.format].label,stake:t.stake,pot:pot(t),prize:t.prize,
+  return {tables:[...tables.values()].sort((a,b)=>b.createdAt-a.createdAt).map(t=>({id:t.id,no:t.no,kind:t.kind,format:t.format,label:(t.kind==='spin'?'SpinCounter ':'')+FORMATS[t.format].label,stake:t.stake,pot:pot(t),commission:t.commission||0,prize:t.prize,
     times:t.spin?.times??null,phase:t.phase,map:t.map?.name||null,levels:t.levels,region:t.region,createdAt:t.createdAt,finishedAt:t.finishedAt,error:t.error,
     readyLeft:t.phase==='open'&&t.fullAt?Math.max(0,Math.ceil((t.fullAt+readySeconds*1000-now())/1000)):null,
     players:seats(t).map(s=>({id:s.bot?null:s.id,label:name(s.id)||'Player',level:levelOf(s.id),ready:s.ready,bot:Boolean(s.bot)})),
@@ -546,5 +650,6 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  function unblock(n){const slot=slots.find(x=>x.n===Number(n));if(!slot)throw fail(404,'No such server');slot.blocked=false;schedule();}
  // One open table for a shared link: what the lobby list shows, for this viewer.
  function peek(tableId,viewer){const t=tables.get(tableId);return t&&t.phase==='open'?summary(t,viewer||null):null;}
- return {adminView,adminCancel,eject,unblock,peek,addBot,removeBot,create,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
+ const partyMembers=uid=>partyOf(uid)?.members.slice()||[];
+ return {partyCreate,partyJoin,partyLeave,partyKick,partyPeek,partyMembers,adminView,adminCancel,eject,unblock,peek,addBot,removeBot,create,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
 }

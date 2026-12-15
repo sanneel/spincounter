@@ -85,11 +85,11 @@ test('classic 1v1: create a table with any stake, a second player joins, both re
  await post('/api/join',b,{tableId});
  for(const u of [a,b])assert.equal((await post('/api/ready',u)).status,200);
  await tick();
- const sa=await state(a);assert.equal(sa.table.phase,'playing');assert.equal(sa.table.current.address,'192.0.2.11:27015');assert.equal(sa.table.prize,74);
+ const sa=await state(a);assert.equal(sa.table.phase,'playing');assert.equal(sa.table.current.address,'192.0.2.11:27015');assert.equal(sa.table.prize,67,'the 74 pot less the 10% commission, rounded down: 7');
  assert.equal(sa.tables.length,0);
  assert.equal((await post('/api/mock-result',a,{team:1})).status,200);
  assert.equal((await post('/api/mock-result',a,{team:0})).status,409);
- const done=await state(b);assert.equal(done.table.phase,'complete');assert.equal(done.table.result.won,true);assert.equal(done.me.balance,1000-37+74);
+ const done=await state(b);assert.equal(done.table.phase,'complete');assert.equal(done.table.result.won,true);assert.equal(done.me.balance,1000-37+67);
  assert.equal((await state(a)).me.balance,1000-37);
  assert.equal((await post('/api/dismiss',a)).status,200);assert.equal((await state(a)).table,null);
  assert.equal((await post('/api/dismiss',b)).status,200);

@@ -64,10 +64,10 @@ test('a finished match shows on the home page and in both players\' profiles',as
  await post('/api/ready',a);await post('/api/ready',b);await new Promise(r=>setTimeout(r,60));
  assert.equal((await post('/api/mock-result',a,{team:0})).status,200);
  const home=await state(c);
- assert.equal(home.recent.length,1);assert.equal(home.recent[0].each,20);assert.equal(home.recent[0].winners.length,1);
+ assert.equal(home.recent.length,1);assert.equal(home.recent[0].each,18,'the 20 pot less the 10% commission');assert.equal(home.recent[0].winners.length,1);
  const read=async cookie=>{const base=(await get(cookie)).url.replace('/api/state','');return (await fetch(base+'/api/profile',{headers:{cookie}})).json();};
  const pa=await read(a),pb=await read(b);
- assert.deepEqual(pa.stats,{played:1,wins:1,net:10});assert.equal(pa.matches[0].delta,10);
+ assert.deepEqual(pa.stats,{played:1,wins:1,net:8});assert.equal(pa.matches[0].delta,8);
  assert.deepEqual(pb.stats,{played:1,wins:0,net:-10});assert.equal(pb.matches[0].won,false);
  assert.equal((await fetch((await get(c)).url.replace('/api/state','/api/profile'))).status,401);
 });

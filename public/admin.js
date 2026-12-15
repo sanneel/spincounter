@@ -231,6 +231,21 @@
   }
   by("wheelAdd").onclick=()=>{wheelDraft.push({times:Math.max(...wheelDraft.map(s=>s.times))+1,weight:0});renderWheelEditor();};
   by("wheelReset").onclick=()=>{wheelDraft=[{times:3,weight:8000},{times:4,weight:1400},{times:6,weight:400},{times:10,weight:150},{times:50,weight:50}];renderWheelEditor();};
+  /* ---------- 1v1 and 5v5 commission ---------- */
+  function renderCommission(){
+    const input=by("commissionInput");input.max=data.commissionMax;
+    if(document.activeElement!==input)input.value=data.commission;
+    commissionMath();
+  }
+  function commissionMath(){
+    const v=Number(by("commissionInput").value),ok=Number.isInteger(v)&&v>=0&&v<=data.commissionMax;
+    const ex=(entry,players,winners)=>{const pot=entry*players,rake=Math.floor(pot*v/100);return (winners>1?"Winners get "+pts(pot-rake)+" ("+pts(Math.floor((pot-rake)/winners))+" each)":"Winner gets "+pts(pot-rake))+" · house keeps "+pts(rake);};
+    kv("commissionMath",ok?[["1v1 at 10 entry",ex(10,2,1)],["5v5 at 10 entry",ex(10,10,5)]]:[]);
+    by("commissionSave").disabled=!ok||v===data.commission;
+    set("commissionMsg",ok?"":"A whole percent from 0 to "+data.commissionMax+".");
+  }
+  by("commissionInput").oninput=commissionMath;
+  by("commissionSave").onclick=async()=>{try{await post("/api/admin/commission",{percent:Number(by("commissionInput").value)});set("commissionMsg","Saved. New tables use it.");await refresh();}catch(e){set("commissionMsg",e.message);}};
   by("wheelSave").onclick=async()=>{try{await post("/api/admin/wheel",{segments:wheelDraft});set("wheelMsg","Saved. New matches use this wheel.");wheelDraft=null;await refresh();}catch(e){set("wheelMsg",e.message);}};
 
   /* ---------- smurf rules ---------- */
@@ -378,7 +393,7 @@
     show("navWallet",data.crypto);
     if(tab==="overview")renderOverview();
     else if(tab==="live")renderLive();
-    else if(tab==="wheel")renderWheelEditor();
+    else if(tab==="wheel"){renderWheelEditor();renderCommission();}
     else if(tab==="rules")renderRules();
   }
   async function refresh(){

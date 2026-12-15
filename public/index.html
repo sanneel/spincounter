@@ -100,6 +100,7 @@
     </div>
     <div class="deck">
      <button type="button" class="go" id="qPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Create table</button>
+     <button type="button" class="party-btn" id="partyBtn" data-icon="team" aria-haspopup="dialog"><span id="partyBtnText">Party</span></button>
     </div>
     <div class="maps" id="mapPick" role="group" aria-labelledby="mapField" hidden><div class="field" id="mapField">Host map</div></div>
    </section>
@@ -138,23 +139,59 @@
    <form method="dialog" class="rv">
     <div class="rv-head"><h2 id="rvTitle">SpinCounter</h2><button class="rv-close" value="close" aria-label="Close">×</button></div>
     <p class="rv-sub" id="rvSub"></p>
+    <!-- a new table: everything is picked here; the lobby's mode is only the starting point -->
+    <div class="field" id="rvModeField" hidden><div class="field-label">Game mode</div><div class="choice seg rv-modes" id="rvModePick"></div></div>
+    <div class="field" id="stakeField" hidden><div class="field-label">Entry <small>SD</small></div>
+     <div class="stake-row"><div class="choice seg" id="stakePick"></div>
+      <button type="button" class="stake-own" id="stakeOwn" aria-pressed="false" aria-controls="stakeInputBox" title="Your own amount" aria-label="Enter your own amount"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4"/></svg></button></div>
+     <label class="stake-input" id="stakeInputBox" hidden><span class="coin-ic" title="SD (SpinDollar)">$</span><input id="stakeInput" type="number" inputmode="numeric" step="1" aria-label="Your entry in SD" placeholder="Amount"></label>
+     <p class="lv-note" id="stakeNote" hidden></p></div>
+    <!-- 5v5 with a party: everyone in it sits on one team -->
+    <div class="field" id="rvPartyField" hidden><div class="field-label">Your party <small id="rvPartyCount"></small></div><ul class="rv-party" id="rvParty"></ul><p class="lv-note" id="rvPartyNote"></p></div>
+    <div class="field" id="rvMapField" hidden><div class="field-label">Map</div><div class="choice seg" id="rvMapPick"></div></div>
+    <div class="field" id="levelField" hidden><div class="field-label">Who can join</div><div class="choice seg" id="levelPick"></div>
+     <div class="lv-range-pick"><label>Lowest FACEIT level<select id="lvMin"></select></label><label>Highest FACEIT level<select id="lvMax"></select></label></div>
+     <p class="lv-note" id="levelNote"></p></div>
+    <div class="field" id="regionField" hidden><div class="field-label">Server region</div><div class="choice seg" id="regionPick"></div></div>
     <dl class="rv-facts">
      <div><dt>Entry</dt><dd id="rvEntry">—</dd></div>
      <div><dt>Maximum loss</dt><dd id="rvLoss">—</dd></div>
      <div><dt id="rvPrizeLabel">Prize</dt><dd id="rvPrize">—</dd></div>
+     <div id="rvFeeRow" hidden><dt>Commission</dt><dd id="rvFee">—</dd></div>
      <div id="rvMapRow"><dt>Map</dt><dd id="rvMap">—</dd></div>
      <div id="rvLevelsRow" hidden><dt>Levels</dt><dd id="rvLevels">—</dd></div>
      <div><dt>Players</dt><dd id="rvSeats">—</dd></div>
     </dl>
-    <div class="field" id="stakeField" hidden><div class="field-label">Entry</div><div class="choice seg" id="stakePick"></div></div>
-    <div class="field" id="levelField" hidden><div class="field-label">FACEIT levels allowed</div><div class="choice seg" id="levelPick"></div>
-     <div class="lv-range-pick"><label>Lowest<select id="lvMin"></select></label><label>Highest<select id="lvMax"></select></label></div>
-     <p class="lv-note" id="levelNote"></p></div>
-    <div class="field" id="regionField" hidden><div class="field-label">Server region</div><div class="choice seg" id="regionPick"></div></div>
     <p id="rvError" class="error" role="alert" hidden></p>
     <button id="rvGo" type="button" class="rv-go">Play</button>
     <a id="rvLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam to play</a>
     <p class="fine">SD (SpinDollar) is virtual money with no cash value while we test. Your entry is held when you sit down and comes back if you leave before the start.</p>
+   </form>
+  </dialog>
+
+  <!-- a party: up to 5 friends who sit on one 5v5 team -->
+  <dialog id="partyBox" class="review-dialog party-dialog" aria-labelledby="ptTitle">
+   <form method="dialog" class="rv">
+    <div class="rv-head"><h2 id="ptTitle">Party</h2><button class="rv-close" value="close" aria-label="Close">×</button></div>
+    <p class="rv-sub" id="ptSub"></p>
+    <div id="ptIn" hidden>
+     <div class="pt-code"><div><small>Party code</small><b id="ptCode">—</b></div><button type="button" id="ptCopy">Copy invite link</button></div>
+     <p class="lv-note" id="ptCopied" role="status"></p>
+     <div class="field-label">Members <small id="ptCount"></small></div>
+     <ul class="pt-list" id="ptList"></ul>
+     <button type="button" id="ptLeave" class="pt-leave">Leave party</button>
+    </div>
+    <div id="ptInvite" hidden>
+     <ul class="pt-list" id="ptInviteList"></ul>
+     <button type="button" id="ptJoinInvite" class="rv-go">Join party</button>
+    </div>
+    <div id="ptOut" hidden>
+     <button type="button" id="ptCreate" class="rv-go">Create party</button>
+     <div class="pt-or"><span>or join with a code</span></div>
+     <div class="pt-join"><input id="ptCodeInput" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Party code"><button type="button" id="ptJoin">Join</button></div>
+    </div>
+    <a id="ptLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam</a>
+    <p id="ptError" class="error" role="alert" hidden></p>
    </form>
   </dialog>
 

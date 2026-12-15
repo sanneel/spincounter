@@ -181,6 +181,11 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   expireSessions:()=>{q.expire.run(Date.now());},
   profiles:()=>q.profiles.all(),
   saveProfile:(user,{name,avatar})=>{q.profile.run(user,name,avatar??null);},
+  // Made-up results of one mode (ids "demo-…" from demo.mjs), with each player's line: for a mode the demo no longer fakes.
+  dropDemoResults:(kind,format)=>tx(()=>{
+   db.prepare("DELETE FROM player_results WHERE result_id IN (SELECT id FROM results WHERE id LIKE 'demo-%' AND kind=? AND format=?)").run(kind,format);
+   return db.prepare("DELETE FROM results WHERE id LIKE 'demo-%' AND kind=? AND format=?").run(kind,format).changes;
+  }),
   meta:key=>q.meta.get(key)?.value??null,
   setMeta:(key,value)=>{q.setMeta.run(key,value);},
   // A paid-out match: what each player won or lost against their entry.

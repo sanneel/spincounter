@@ -26,52 +26,14 @@
  const svg=(path,width)=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'" stroke="currentColor" stroke-width="'+(width||2.6)+'" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
  // Artwork is decorative. The offer, CTA and terms remain real HTML.
+ // The wheel is the SpinCounter room's own (app.js draws it here from the live wheel, with the real prizes).
  function operatorArt(){
-  const sectors=[3,4,5,10,40,3,4,5,10].map((value,i)=>{
-   const hot=value===40;
-   return `<g transform="rotate(${40*(i-4)})">
-    <path d="M0 0L-67.72 -186.06A198 198 0 0 1 67.72 -186.06Z" fill="url(#op-${hot?'jackpot':i%2?'carbon':'steel'})" stroke="#100e0d" stroke-width="3"/>
-    <g transform="translate(0 -129) rotate(${(4-i)*40})"><text class="op-number" y="14" fill="${hot?'#291100':'#fff4e6'}" font-size="42" font-weight="900" text-anchor="middle">${value}×</text></g>
-    <circle cy="-180" r="3" fill="${hot?'#fff9ce':'#ff9342'}"/>
-   </g>`;
-  }).join('');
-  const inserts=Array.from({length:8},(_,i)=>`<path d="M-8 -74H8L6 -55H-6Z" transform="rotate(${45*i})" fill="#fff0d4"/>`).join('');
   return `<div class="op-scene" aria-hidden="true">
    <div class="op-panel"></div>
    <div class="op-wheel">
-    <svg viewBox="-245 -250 490 490" width="100%" height="100%">
-     <defs>
-      <linearGradient id="op-rim" x2=".8" y2="1">
-       <stop stop-color="#ff7433"/><stop offset=".16" stop-color="#ffe0a3"/><stop offset=".36" stop-color="#a33b09"/><stop offset=".57" stop-color="#49200a"/><stop offset=".77" stop-color="#ff8b30"/><stop offset=".95" stop-color="#ffddae"/><stop offset="1" stop-color="#7b2600"/>
-      </linearGradient>
-      <linearGradient id="op-carbon" x2="0" y2="1"><stop stop-color="#323233"/><stop offset="1" stop-color="#070708"/></linearGradient>
-      <linearGradient id="op-steel" x2="0" y2="1"><stop stop-color="#4d4947"/><stop offset="1" stop-color="#0b0909"/></linearGradient>
-      <linearGradient id="op-jackpot" x2=".18" y2="1"><stop stop-color="#ffb94c"/><stop offset=".5" stop-color="#ff7216"/><stop offset="1" stop-color="#bc3102"/></linearGradient>
-     </defs>
-     <circle r="230" cy="6" fill="#2e170e"/>
-     <circle r="230" fill="#161310" stroke="url(#op-rim)" stroke-width="7"/>
-     <circle r="217" fill="none" stroke="#ffcd96" stroke-width="6" stroke-linecap="round" pathLength="360" stroke-dasharray=".4 9.6"/>
-     <circle r="203" stroke="url(#op-rim)" stroke-width="7"/>
-     <g class="op-dial">${sectors}</g>
-     <circle r="56" fill="#141213" stroke="url(#op-rim)" stroke-width="6"/>
-     <path fill="#ff7122" d="M3 -3V-34A34 34 0 0 1 34 -3Z"/>
-     <path fill="#fff6ec" d="M-3 -3H-34A34 34 0 0 1 -3 -34ZM3 3H34A34 34 0 0 1 3 34ZM-3 3V34A34 34 0 0 1 -34 3Z"/>
-     <path d="M-30 -236 Q-34 -245 -24 -245H24Q34 -245 30 -236L0 -187Z" fill="url(#op-jackpot)" stroke="#ffebbf" stroke-width="3"/>
-    </svg>
+    <svg class="op-live-wheel" viewBox="-132 -134 264 264" width="100%" height="100%"></svg>
    </div>
    <img class="op-portrait" alt="" fetchpriority="high" src="/assets/banners/operator-ember.webp">
-   <div class="op-token">
-    <svg viewBox="-80 -80 160 169" width="100%" height="100%">
-     <defs><linearGradient id="op-chip" x2=".25" y2="1"><stop stop-color="#ffd181"/><stop offset=".52" stop-color="#ff9136"/><stop offset="1" stop-color="#ff6517"/></linearGradient></defs>
-     <circle r="76" cy="9" fill="#ac3707"/>
-     <circle r="75" cy="6" fill="#d84e08" stroke="#802201" stroke-width="2"/>
-     <circle r="75" fill="#ff670a" stroke="#ffce8e" stroke-width="3"/>${inserts}
-     <circle r="56" fill="url(#op-chip)" stroke="#bf3a00" stroke-width="2"/>
-     <circle r="52" fill="none" stroke="#ffd693" stroke-width="2"/>
-     <text y="17" text-anchor="middle" fill="#1d110b" font-size="50" font-weight="900" letter-spacing="-2">$10</text>
-    </svg>
-   </div>
-   <div class="op-badge">+20%</div>
   </div>`;
  }
 

@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from './server.mjs';
 import {DEMO_TABLES,DEMO_NAMES,demoId,isDemoId,demoResult} from './demo.mjs';
+import {COMMISSION_DEFAULT} from './tables.mjs';
 
 async function start(env){
  const app=build({LOCAL_TEST_LOGIN:'yes',...env});
@@ -29,8 +30,8 @@ test('a made-up result pays like a real one',()=>{
   const r=demoResult(1);
   assert.ok(r.winners.every(w=>r.players.includes(w)));
   if(r.kind==='spin')assert.equal(r.players.length,4);
-  if(r.format==='5v5'){assert.equal(r.players.length,10);assert.equal(r.winners.length,5);assert.equal(r.each,r.stake*2);}
-  if(r.kind==='classic'&&r.format==='1v1'){assert.equal(r.players.length,2);assert.equal(r.each,r.stake*2);}
+  if(r.format==='5v5'){assert.equal(r.players.length,10);assert.equal(r.winners.length,5);assert.equal(r.each,Math.floor((r.stake*10-Math.floor(r.stake*10*COMMISSION_DEFAULT/100))/5));}
+  assert.ok(!(r.kind==='classic'&&r.format==='1v1'),'no made-up duels');
  }
 });
 
@@ -50,9 +51,10 @@ test('with demo matches on, every mode has open tables and the results are fille
  assert.ok(board.rows.length>=10);
  assert.ok(board.rows.every(r=>DEMO_NAMES.includes(r.name)));
 
- // A real player takes the last seat of a demo duel, gets ready, and plays it.
+ assert.ok(!open.some(o=>o.kind==='classic'&&o.format==='1v1'),'no made-up duels');
+ // A real player takes the last seat of a demo wheel table, gets ready, and plays it.
  const me=await site.login('76561198000000101');
- const duel=open.find(o=>o.kind==='classic'&&o.format==='1v1'&&o.stake===25);
+ const duel=open.find(o=>o.kind==='spin'&&o.stake===25);
  assert.equal((await site.post('/api/join',me,{tableId:duel.id})).status,200);
  assert.equal((await site.post('/api/ready',me)).status,200);
  let mine=null;

@@ -2,7 +2,8 @@
 (() => {
   const by = id => document.getElementById(id);
   const loginState = new URLSearchParams(location.search).get("login");
-  const STAKES = [5,10,25,50,100];
+  // Entry presets in the Create table pop-up; the pencil next to them takes any whole amount the server allows.
+  const STAKES = [10,15,20,50,100];
   // The three modes: SpinCounter (a 1v1 bracket on its own map), 1v1 (always aim_map) and 5v5 (the creator picks the map).
   const MODES = [["spin","1v1","SpinCounter"],["classic","1v1","1v1"],["classic","5v5","5v5"]];
   // Open matches: every mode first, then one filter per mode.
@@ -88,14 +89,15 @@
   // The amount on a slice: "1,250", or "12.5K" from 10,000 up; the unit goes under it.
   const shortAmount = v => v>=10000?(Math.round(v/100)/10).toLocaleString("en-US")+"K":(Math.round(v*100)/100).toLocaleString("en-US");
   // The wheel of the SpinCounter room: a metal rim, a coloured slice for every prize with its amount, the mark in the hub and the pin on top.
-  function drawWheel(svg,faces,colors,stake){
+  // `p` prefixes the gradient ids, so the banner's copy and the room's never share one.
+  function drawWheel(svg,faces,colors,stake,p="wheel"){
     const n=faces.length,R=108,g=svgEl("g",{class:"wheel-rot"}),few=n<=8;
     const defs=svgEl("defs");
     const grad=(id,attrs,stops,tag="linearGradient")=>{const l=svgEl(tag,{id,...attrs});for(const [o,c,a] of stops)l.append(svgEl("stop",{offset:o,"stop-color":c,...(a!==undefined?{"stop-opacity":a}:{})}));defs.append(l);};
-    grad("wheelRim",{x2:".35",y2:"1"},[[0,"#e0ddd7"],[.18,"#80786e"],[.43,"#373633"],[.71,"#141313"],[1,"#71685f"]]);
-    grad("wheelGloss",{x1:"0",y1:"0",x2:"0",y2:"1"},[[0,"#fff",.2],[.45,"#fff",0],[1,"#000",.18]]);
+    grad(p+"Rim",{x2:".35",y2:"1"},[[0,"#e0ddd7"],[.18,"#80786e"],[.43,"#373633"],[.71,"#141313"],[1,"#71685f"]]);
+    grad(p+"Gloss",{x1:"0",y1:"0",x2:"0",y2:"1"},[[0,"#fff",.2],[.45,"#fff",0],[1,"#000",.18]]);
     const ids=new Map();
-    for(const [t,c] of colors){const id="wc"+t;ids.set(t,id);grad(id,{cx:0,cy:0,r:R,gradientUnits:"userSpaceOnUse"},[[0,c[1]],[.42,c[1]],[1,c[0]]],"radialGradient");}
+    for(const [t,c] of colors){const id=p+"C"+t;ids.set(t,id);grad(id,{cx:0,cy:0,r:R,gradientUnits:"userSpaceOnUse"},[[0,c[1]],[.42,c[1]],[1,c[0]]],"radialGradient");}
     const big=few?(n<=4?27:24):14,small=few?9:7,ry=few?-74:-80;
     faces.forEach((t,i)=>{
       const a0=(i/n)*2*Math.PI-Math.PI/2,a1=((i+1)/n)*2*Math.PI-Math.PI/2,mid=(i+0.5)/n*360,c=colors.get(t);
@@ -113,14 +115,14 @@
       g.append(face);
     });
     const hub=svgEl("g",{class:"wheel-hub"});
-    hub.append(svgEl("circle",{r:30,fill:"#090909",stroke:"url(#wheelRim)","stroke-width":2.5}),svgEl("circle",{r:26,fill:"#191818",stroke:"#3c3834","stroke-width":.6}),
+    hub.append(svgEl("circle",{r:30,fill:"#090909",stroke:"url(#"+p+"Rim)","stroke-width":2.5}),svgEl("circle",{r:26,fill:"#191818",stroke:"#3c3834","stroke-width":.6}),
       svgEl("path",{fill:"#ff681e",d:"M1.5 -1.5V-15A15 15 0 0 1 15 -1.5Z"}),svgEl("path",{fill:"#fff3e7",d:"M-1.5 -1.5H-15A15 15 0 0 1 -1.5 -15ZM1.5 1.5H15A15 15 0 0 1 1.5 15ZM-1.5 1.5V15A15 15 0 0 1 -15 1.5Z"}));
     svg.replaceChildren(defs,
       svgEl("circle",{r:124,fill:"#090909",stroke:"#030303","stroke-width":4}),
-      svgEl("circle",{r:121,fill:"#181817",stroke:"url(#wheelRim)","stroke-width":3}),
+      svgEl("circle",{r:121,fill:"#181817",stroke:"url(#"+p+"Rim)","stroke-width":3}),
       svgEl("circle",{r:115.5,fill:"none",stroke:"#b4aca2","stroke-width":2.4,pathLength:360,"stroke-dasharray":".5 3.5"}),
       svgEl("circle",{r:110,fill:"#101010",stroke:"#ff7627","stroke-width":1}),
-      g,svgEl("circle",{r:R,fill:"url(#wheelGloss)",class:"gloss"}),hub,
+      g,svgEl("circle",{r:R,fill:"url(#"+p+"Gloss)",class:"gloss"}),hub,
       svgEl("path",{class:"pin",d:"M-11 -124Q-12 -128 -8 -128H8Q12 -128 11 -124L0 -100Z"}));
     orientLabels(svg,0);
     return g;
@@ -141,6 +143,15 @@
   // "$30–500"
   const moneyRange = (a,b) => money(a)+"–"+money(b).slice(1);
   let wheelFor="",wheelSpun="";
+  // The banner's wheel (promo.js leaves an empty svg): the room's wheel with the live prizes for a 10 SD entry.
+  let bannerWheelFor="";
+  function renderBannerWheel(){
+    const segs=state?.wheel?.segments,svgs=[...document.querySelectorAll("svg.op-live-wheel")];
+    if(!segs||!svgs.length)return;
+    const key=JSON.stringify(segs)+svgs.length;
+    if(bannerWheelFor===key)return;bannerWheelFor=key;
+    svgs.forEach((svg,i)=>drawWheel(svg,wheelFaces(segs),sliceColors(segs),10,"bannerWheel"+i).classList.add("op-dial"));
+  }
   // The wheel, the prize above it and the odds under it. Returns whether the wheel has stopped.
   function renderWheel(t){
     const w=t.wheel,stage=by("stage");
@@ -229,11 +240,13 @@
   /* ---------- review: what you put in and what you can win, before you sit down ---------- */
   const reviewBox=by("review");
   let review=null;
-  // The prize from the server's own numbers: a SpinCounter colour pays its multiple, 1v1 the pot, 5v5 an equal share.
-  function prizeOf(kind,format,stake){
+  // The prize from the server's own numbers: a SpinCounter colour pays its multiple; 1v1 and 5v5 pay the pot
+  // less the house commission (whole SD, rounded down, as tables.mjs does), 5v5 in equal shares.
+  const splitPot = (stake,size,rate) => {const pot=stake*size*2,rake=Math.floor(pot*(rate||0)/100);return {pot,rake,prize:pot-rake,each:Math.floor((pot-rake)/size)};};
+  function prizeOf(kind,format,stake,rate){
     if(kind==="spin"){const segs=state.wheel.segments;return {label:"Prize (wheel)",text:money(stake*Math.min(...segs.map(x=>x.times)))+" – "+money(stake*Math.max(...segs.map(x=>x.times)))};}
-    const size=state.formats[format].size;
-    return size>1?{label:"Prize per winner",amount:stake*2}:{label:"Winner takes",amount:stake*2};
+    const size=state.formats[format].size,s=splitPot(stake,size,rate);
+    return {label:size>1?"Prize per winner":"Winner takes",amount:s.each,rake:s.rake,rate:rate||0};
   }
   // Create table always opens a new match: the map is the host's pick in 5v5, the format's first map in 1v1.
   const newMap = () => isFive()?pick.map:pick.kind==="classic"?(state.maps?.[pick.format]?.[0]?.name||null):null;
@@ -242,18 +255,23 @@
     const me=state.me,t=review.table&&((state.tables||[]).find(x=>x.id===review.table.id)||review.table);
     const kind=t?t.kind:pick.kind,format=t?t.format:pick.format,stake=t?t.stake:pick.stake;
     const map=t?t.map:newMap();
-    set("rvTitle",t?cardTitle(t)+(t.no?" #"+t.no:""):modeName(kind,format));
+    set("rvTitle",t?cardTitle(t)+(t.no?" #"+t.no:""):"Create table");
     const seats=seatCount(kind,format);
     if(t)set("rvSub",t.taken+" of "+t.total+" seats taken. The match starts when every seat is taken and everyone is ready.");
-    else set("rvSub","Opens a new table. It starts when all "+seats+" players are in and ready.");
+    else set("rvSub",modeName(kind,format)+": it starts when all "+seats+" players are in and ready.");
     set("rvEntry",money(stake));set("rvLoss",money(stake));
-    const prize=prizeOf(kind,format,stake);
+    const prize=prizeOf(kind,format,stake,t?t.commission:state.commission);
     set("rvPrizeLabel",prize.label);set("rvPrize",prize.text??money(prize.amount));
+    show("rvFeeRow",kind!=="spin");if(kind!=="spin")set("rvFee",prize.rate+"% of the pot · "+money(prize.rake));
     show("rvMapRow",Boolean(map));set("rvMap",map||"");
     set("rvSeats",t?t.taken+" of "+t.total:isBracket(kind,format)?"4 · 2 semifinals and a final":seats+" · "+state.formats[format].size+" per team");
-    // the entry, the level range and the region only matter to a match you open
-    show("stakeField",!t);
-    if(!t)choices("stakePick",STAKES.map(v=>[v,money(v)]),pick.stake,v=>{pick.stake=v;});
+    // mode, entry, map, level rule and region only matter to a table you open
+    show("rvModeField",!t);show("stakeField",!t);show("rvMapField",!t&&isFive()&&fiveMaps().length>1);
+    if(!t){
+      choices("rvModePick",MODES.map((m,i)=>[i,m[2]]).filter(([i])=>modeOn(i)),modeIndex(),i=>{[pick.kind,pick.format]=MODES[i];});
+      renderStakePick();
+      if(isFive()){if(!fiveMaps().includes(pick.map))pick.map=fiveMaps()[0]||"";choices("rvMapPick",fiveMaps().map(n=>[n,n]),pick.map,v=>{pick.map=v;});}
+    }
     show("levelField",!t&&Boolean(me&&state.faceit));show("regionField",!t&&Boolean(me)&&state.regions.length>1);
     show("rvLevelsRow",Boolean(t?.levels));if(t?.levels)set("rvLevels",levelText(t.levels));
     if(!t&&me){
@@ -261,13 +279,48 @@
       if(pick.region&&!state.regions.includes(pick.region))pick.region="";
       choices("regionPick",[["","Any region"],...state.regions.map(code=>[code,regionName(code)])],pick.region,v=>{pick.region=v;});
     }
+    // 5v5 with a party: the leader's whole party sits on one team, each paying their own entry
+    const party=state.party,squad=Boolean(me&&party&&party.members.length>1&&kind==="classic"&&format==="5v5");
+    show("rvPartyField",squad);
+    if(squad){
+      set("rvPartyCount",party.members.length+" of "+party.max);
+      by("rvParty").replaceChildren(...party.members.map(m=>{const li=el("li",undefined,m.me?"me":undefined);li.append(avatarNode(m.label,m.avatar),el("span",m.label));if(m.leader)li.append(el("small","Leader"));return li;}));
+      set("rvPartyNote",party.leader?"All "+party.members.length+" sit on one team. Each pays "+money(stake)+" from their own balance.":"Only "+party.leaderName+" can pick the party's 5v5 table.");
+    }
     show("rvGo",Boolean(me));show("rvLogin",!me);
     if(!me)return;
     const range=t?t.levels:pickedLevels(),outside=Boolean(range&&!levelOk({levels:range}));
     const poor=me.balance<stake,full=Boolean(t&&t.taken>=t.total),banned=Boolean(me.banned);
-    by("rvGo").disabled=busy||Boolean(state.table)||poor||outside||full||banned;
-    set("rvGo",banned?"Your account is banned":state.table?"Finish your current match first":poor?"Not enough balance":full?"This match is full":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):(t?"Join · "+money(stake):"Create table"));
+    const badStake=!t&&ownStake.bad;
+    const notLeader=squad&&!party.leader,need=squad?party.members.length:1;
+    const noRoom=Boolean(squad&&t&&t.teams&&!t.teams.some(x=>t.size-x.length>=need));
+    by("rvGo").disabled=busy||Boolean(state.table)||poor||outside||full||banned||badStake||notLeader||noRoom;
+    set("rvGo",banned?"Your account is banned":state.table?"Finish your current match first":notLeader?"Your party leader picks the table":badStake?"Entry: "+state.stake.min+" to "+state.stake.max.toLocaleString("en-US")+" SD":poor?"Not enough balance":full?"This match is full":noRoom?"No team has "+need+" free seats":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):squad?(t?"Join with your party · "+money(stake):"Create table with your party"):(t?"Join · "+money(stake):"Create table"));
   }
+  // Entry: a preset, or (pencil) any whole amount from state.stake.min to .max.
+  const ownStake={on:false,bad:false};
+  function renderStakePick(){
+    const lim=state.stake||{min:1,max:1000};
+    choices("stakePick",STAKES.filter(v=>v>=lim.min&&v<=lim.max).map(v=>[v,money(v)]),ownStake.on?null:pick.stake,v=>{pick.stake=v;ownStake.on=false;ownStake.bad=false;});
+    by("stakeOwn").setAttribute("aria-pressed",String(ownStake.on));
+    show("stakeInputBox",ownStake.on);
+    const input=by("stakeInput");input.min=lim.min;input.max=lim.max;
+    if(ownStake.on&&document.activeElement!==input&&!ownStake.bad)input.value=pick.stake;
+    show("stakeNote",ownStake.on);
+    set("stakeNote",(ownStake.bad?"Enter a whole amount from ":"Any whole amount from ")+lim.min+" to "+lim.max.toLocaleString("en-US")+" SD.");
+    by("stakeNote").classList.toggle("bad",ownStake.bad);
+  }
+  by("stakeOwn").addEventListener("click",()=>{
+    ownStake.on=!ownStake.on;ownStake.bad=false;
+    if(!ownStake.on&&!STAKES.includes(pick.stake))pick.stake=STAKES[0];
+    renderReview();if(ownStake.on){const i=by("stakeInput");i.value=pick.stake;i.focus();i.select();}
+  });
+  by("stakeInput").addEventListener("input",e=>{
+    const lim=state.stake||{min:1,max:1000},v=Number(e.target.value);
+    ownStake.bad=!(e.target.value!==""&&Number.isInteger(v)&&v>=lim.min&&v<=lim.max);
+    if(!ownStake.bad)pick.stake=v;
+    renderReview();
+  });
   // FACEIT level range for a new match: a quick choice, or any lowest and highest level.
   function renderLevelPick(){
     const preset=(pick.lvMin||"")+"-"+(pick.lvMax||""),cur=LEVEL_PRESETS.find(([v])=>v===preset||(v===""&&preset==="-"))?.[0];
@@ -291,6 +344,7 @@
   function openReview(r){
     if(!state)return;
     review=r;set("rvError","");show("rvError",false);
+    if(!r.table){ownStake.on=!STAKES.includes(pick.stake);ownStake.bad=false;}
     renderReview();
     if(!reviewBox.open)reviewBox.showModal();
   }
@@ -307,6 +361,100 @@
     if(state?.table){if(reviewBox.open)reviewBox.close();}
     else if(actionError){set("rvError",actionError);show("rvError",true);}
   });
+
+  /* ---------- party: up to 5 friends who sit on one 5v5 team ---------- */
+  const partyBox=by("partyBox");
+  // partyInvite: an invite link being looked at, {code, data}; data undefined while it loads, null if gone
+  let partyInvite=null,partyKey="",pendingParty=null;
+  function partyRow(m,canKick){
+    const li=el("li",undefined,"pt-row"+(m.me?" me":""));
+    const nm=el("strong",m.label);if(m.me)nm.append(el("span","YOU","you"));
+    li.append(avatarNode(m.label,m.avatar),nm);
+    const tags=el("span",undefined,"pt-tags");
+    if(m.level)tags.append(lvlTag(m.level));
+    if(m.leader)tags.append(el("small","Leader","pt-lead"));
+    if(m.atTable)tags.append(el("small","At a table","pt-busy"));
+    li.append(tags);
+    if(canKick&&!m.me){
+      const x=el("button","Remove","pt-kick");x.type="button";x.disabled=busy;x.setAttribute("aria-label","Remove "+m.label+" from the party");
+      x.addEventListener("click",()=>partyAct("party/kick",{member:m.key}));li.append(x);
+    }
+    return li;
+  }
+  function renderParty(){
+    if(!partyBox.open||!state)return;
+    const me=state.me,party=state.party,inv=partyInvite;
+    const inviting=Boolean(inv&&(!party||party.code!==inv.code));
+    show("ptLogin",!me);show("ptIn",Boolean(me&&party)&&!inviting);show("ptOut",Boolean(me&&!party)&&!inviting);show("ptInvite",inviting);
+    set("ptTitle",inviting?"Party invite":"Party");
+    if(inviting){
+      const d=inv.data;
+      show("ptJoinInvite",Boolean(me&&d));
+      if(d===undefined){set("ptSub","Loading the party…");by("ptInviteList").replaceChildren();return;}
+      if(!d){set("ptSub","This party no longer exists. Ask your friend for a new link.");by("ptInviteList").replaceChildren();return;}
+      set("ptSub",d.leaderName+"'s party · "+d.size+" of "+d.max+". In 5v5 the whole party sits on one team; each player pays their own entry.");
+      by("ptInviteList").replaceChildren(...d.members.map(m=>partyRow(m,false)));
+      const full=d.size>=d.max;
+      by("ptJoinInvite").disabled=busy||full||Boolean(party);
+      set("ptJoinInvite",full?"This party is full":party?"Leave your party first":"Join party");
+      return;
+    }
+    if(!me){set("ptSub","Sign in with Steam to play 5v5 with friends.");return;}
+    if(!party){
+      set("ptSub","Up to "+(state.formats["5v5"]?.size||5)+" players. When the leader creates or joins a 5v5 table, the whole party sits on one team and each player pays their own entry.");
+      by("ptCreate").disabled=busy;by("ptJoin").disabled=busy;return;
+    }
+    set("ptSub",party.leader?"You lead. Create or join a 5v5 table and the whole party sits on your team.":party.leaderName+" leads and picks the 5v5 table. You sit on their team and your entry comes from your balance.");
+    set("ptCode",party.code);set("ptCount",party.members.length+" of "+party.max);
+    // rebuilt only when something changed, so the refresh does not take keyboard focus
+    const key=JSON.stringify(party)+busy;
+    if(key!==partyKey){partyKey=key;by("ptList").replaceChildren(...party.members.map(m=>partyRow(m,party.leader)));}
+    by("ptLeave").disabled=busy;
+  }
+  async function loadPartyInvite(code){
+    let data=null;
+    try{const r=await fetch("/api/party/"+encodeURIComponent(code),{credentials:"same-origin",cache:"no-store"});if(r.ok)data=(await r.json()).party;}catch{}
+    if(partyInvite?.code===code){partyInvite.data=data;renderParty();}
+  }
+  function openParty(code){
+    if(!state)return;
+    partyInvite=code?{code,data:undefined}:null;partyKey="";
+    set("ptError","");show("ptError",false);set("ptCopied","");
+    if(code)loadPartyInvite(code);
+    if(!partyBox.open)partyBox.showModal();
+    renderParty();
+  }
+  async function partyAct(route,payload){
+    set("ptError","");show("ptError",false);
+    await act(route,payload);
+    if(actionError){set("ptError",actionError);show("ptError",true);}
+    else if(route==="party/join")partyInvite=null;
+    renderParty();
+  }
+  partyBox.addEventListener("close",()=>{partyInvite=null;});
+  partyBox.addEventListener("click",e=>{if(e.target===partyBox)partyBox.close();});
+  by("partyBtn").addEventListener("click",()=>openParty(null));
+  by("ptCreate").addEventListener("click",()=>partyAct("party/create"));
+  by("ptJoin").addEventListener("click",()=>{const c=by("ptCodeInput").value.trim().toUpperCase();if(!c){by("ptCodeInput").focus();return;}partyAct("party/join",{code:c});});
+  by("ptCodeInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();by("ptJoin").click();}});
+  by("ptJoinInvite").addEventListener("click",()=>{if(partyInvite)partyAct("party/join",{code:partyInvite.code});});
+  by("ptLeave").addEventListener("click",()=>partyAct("party/leave"));
+  by("ptCopy").addEventListener("click",async()=>{
+    const c=state?.party?.code;if(!c)return;
+    const link=location.origin+"/#/party/"+c;
+    try{await navigator.clipboard.writeText(link);set("ptCopied","Link copied. Friends who open it can join.");}catch{set("ptCopied",link);}
+  });
+  // An invite link, #/party/CODE: the code is kept for an hour so it survives the Steam sign-in, then shown once.
+  function takePartyHash(){
+    const m=location.hash.match(/^#\/party\/([A-Za-z0-9]{4,8})$/);
+    if(!m)return false;
+    pendingParty=m[1].toUpperCase();
+    try{localStorage.setItem("partyInvite",JSON.stringify({code:pendingParty,at:Date.now()}));}catch{}
+    history.replaceState(null,"","#/");return true;
+  }
+  if(!takePartyHash()){
+    try{const x=JSON.parse(localStorage.getItem("partyInvite")||"null");if(x&&Date.now()-x.at<3600e3)pendingParty=String(x.code);else localStorage.removeItem("partyInvite");}catch{}
+  }
 
   /* ---------- recent results ---------- */
   function ago(at){
@@ -700,7 +848,12 @@
       set("potLabel","Prize");
       if(t.wheel?.result&&by("stage").classList.contains("landed")){set("potValue",money(t.prize));set("potNote",times(t.wheel.result.times)+" the entry. The winner of the final takes it.");}
       else{set("potValue",t.wheel?.result?"…":"Up to "+money(t.stake*t.top));set("potNote",t.wheel?.result?"The wheel is spinning.":"Decided by the wheel when everyone is ready.");}
-    }else{set("potLabel","Pot");set("potValue",money(t.pot));set("potNote","Split by the winning team");}
+    }else{
+      // the pot less the house commission, fixed when the table opened
+      const s=splitPot(t.stake,t.size,t.commission),fee=t.commission?t.commission+"% commission taken. ":"";
+      set("potLabel","Prize");set("potValue",money(s.prize));
+      set("potNote",t.size>1?fee+money(s.each)+" to each winner":fee+"The winner takes it");
+    }
     const seat=t.teams.flat().find(s=>s.me),seated=t.teams.flat(),readyN=seated.filter(s=>s.ready).length;
     show("waitPanel",t.phase==="open");
     if(t.phase==="open"){
@@ -796,6 +949,9 @@
     renderFlag(me);
     show("balanceBox",Boolean(me));show("loginTop",!me);if(!me)closeMenu();
     if(me){set("balance",money(me.balance));set("meName",me.name||"Player");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
+    set("partyBtnText",me&&state.party?"Party · "+state.party.members.length+"/"+state.party.max:"Party");
+    if(pendingParty){const code=pendingParty;pendingParty=null;if(me)try{localStorage.removeItem("partyInvite");}catch{}openParty(code);}
+    if(partyBox.open)renderParty();
     const t=state.table,route=routeName();
     syncTableHash(t,route);
     for(const link of document.querySelectorAll("[data-route]")){
@@ -807,7 +963,7 @@
     show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&route!=="leaderboard"&&route!=="promotions");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
       renderOdds();
-      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();}
+      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();renderBannerWheel();}
       if(reviewBox.open)renderReview();
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
@@ -883,6 +1039,7 @@
   });
   by("pfLogout").addEventListener("click",async()=>{await act("logout");profile=null;location.hash="#/";});
   window.addEventListener("hashchange",e=>{
+    if(takePartyHash()){render();return;}
     // Back (or Play) from a table returns to the tables. A seat is only given up after a yes.
     const t=state?.table,from=new URL(e.oldURL).hash;
     if(t&&routeName()==="play"&&hashTable()!==t.id&&from==="#/table/"+t.id){

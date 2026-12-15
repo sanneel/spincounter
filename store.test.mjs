@@ -36,7 +36,7 @@ test('a restart keeps balances and sign-ins, and returns stakes held by tables t
  await site.post('/api/ready',a);await site.post('/api/ready',b);await tick();
  assert.equal((await site.post('/api/mock-result',a,{team:0})).status,200);
  const before=[(await site.state(a)).me.balance,(await site.state(b)).me.balance];
- assert.equal(before[0]+before[1],2000);
+ assert.equal(before[0]+before[1],2000-20,'the house kept the 10% commission on the 200 pot');
  await site.post('/api/play',c,{kind:'classic',format:'1v1',stake:50});
  assert.equal((await site.state(c)).me.balance,950);
  await site.post('/api/logout',d);

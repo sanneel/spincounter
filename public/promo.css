@@ -83,19 +83,14 @@
 .op-panel:before,.op-panel:after{content:"";position:absolute;inset:0}
 .op-panel:before{background:radial-gradient(#3d10004f 1px,transparent 1.3px) 0 0/5px 5px;mask-image:linear-gradient(125deg,#000,transparent 43%,#000)}
 .op-panel:after{background:linear-gradient(112deg,transparent 14%,#ffce6745 14% 16%,transparent 16% 78%,#ffca6b47 78% 85%,transparent 85% 87%,#ffce6745 87% 89%,transparent 89%)}
-.op-wheel,.op-portrait,.op-token,.op-badge{position:absolute;display:block}
+.op-wheel,.op-portrait{position:absolute;display:block}
 .op-wheel{width:43%;left:10%;top:3%;filter:drop-shadow(0 .8cqw 1.1cqw #48170182)}
 .op-scene svg{display:block;overflow:visible;height:auto}
-.op-dial,.op-number{transform-origin:0 0}
+.op-dial{transform-origin:0 0}
 #banner:has(.sc-operator.active) .sc-ui{right:60%}
 .op-portrait{width:49%;left:38%;top:2%;mask-image:linear-gradient(90deg,transparent,#000 13%,#000 94%,transparent);filter:drop-shadow(-1cqw .2cqw 1cqw #140a0580)}
-.op-token{width:15.5%;left:47%;bottom:4%;filter:drop-shadow(.6cqw 1cqw .8cqw #1b0a057a);transform:rotate(-13deg)}
-.op-badge{background:linear-gradient(155deg,#fffaf0,#ffdfb9);color:#201008;font-weight:900;letter-spacing:-.055em;font-size:5.4cqw;line-height:1;padding:1.5cqw 2.4cqw;border-radius:2cqw;box-shadow:0 .55cqw #db9257,0 1cqw 1.9cqw #40120263;right:4.6%;bottom:16%;transform:rotate(7deg)}
 @media(prefers-reduced-motion:no-preference){
- .active .op-dial,.active .op-number{animation:op-turn 7s infinite}
- .active .op-number{--turn:-360deg}
- .active .op-token{animation:op-float 7s ease-in-out infinite}
- .active .op-badge{animation:op-lift 7s ease-in-out infinite}
+ .active .op-dial{animation:op-turn 7s infinite}
  .active .op-portrait{animation:op-breathe 7s ease-in-out infinite}
  .sc-slider:has(dialog[open]) .op-scene *{animation-play-state:paused}
 }
@@ -103,25 +98,11 @@
  0%,9%{transform:rotate(0);animation-timing-function:cubic-bezier(.35,.03,.14,1)}
  83%,100%{transform:rotate(var(--turn,360deg))}
 }
-@keyframes op-float{
- 0%,100%{transform:translateY(0) rotate(-13deg)}
- 30%{transform:translateY(-13%) rotate(-7deg)}
- 58%{transform:translateY(-3%) rotate(-12deg)}
- 81%{transform:translateY(-10%) rotate(-16deg)}
-}
-@keyframes op-lift{
- 0%,100%{transform:translateY(0) rotate(7deg)}
- 43%{transform:translateY(-18%) rotate(4deg)}
- 69%{transform:translateY(3%) rotate(8deg)}
- 78%{transform:translateY(-9%) rotate(6deg)}
-}
 @keyframes op-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.45%)}}
 @container main (max-width:950px){
  .op-scene{width:51%}
  .op-wheel{width:48%;left:3%;top:5%}
  .op-portrait{width:57%;left:36%}
- .op-badge{right:2%}
- .op-token{bottom:5%;left:45%}
  #banner:has(.sc-operator.active) .sc-ui{right:65%}
 }
 @container main (max-width:720px){
@@ -135,8 +116,6 @@
  #banner .op-panel{inset:18% -9% 0 17%;clip-path:polygon(23% 0,100% 0,100% 100%,0 100%)}
  #banner .op-wheel{width:56%;left:6%;top:5%}
  #banner .op-portrait{width:82%;left:35%;top:4%}
- #banner .op-token{width:24%;left:32%;bottom:18%}
- #banner .op-badge{font-size:8.3cqw;bottom:17%;right:5%}
  #banner .sc-operator .sc-lead{max-width:42%}
  #banner .sc-operator .sc-title span{font-size:4.45cqw}
  #banner .sc-operator .sc-copy{padding-bottom:7cqw}
