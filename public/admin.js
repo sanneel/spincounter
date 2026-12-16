@@ -245,6 +245,8 @@
     set("commissionMsg",ok?"":"A whole percent from 0 to "+data.commissionMax+".");
   }
   by("commissionInput").oninput=commissionMath;
+  // Enter in the field must not submit the form (that would reload the page); Save stores it
+  by("commissionForm").onsubmit=e=>e.preventDefault();
   by("commissionSave").onclick=async()=>{try{await post("/api/admin/commission",{percent:Number(by("commissionInput").value)});set("commissionMsg","Saved. New tables use it.");await refresh();}catch(e){set("commissionMsg",e.message);}};
   by("wheelSave").onclick=async()=>{try{await post("/api/admin/wheel",{segments:wheelDraft});set("wheelMsg","Saved. New matches use this wheel.");wheelDraft=null;await refresh();}catch(e){set("wheelMsg",e.message);}};
 
@@ -358,6 +360,23 @@
     }catch(e){failNote(e);}
   }
 
+  /* ---------- speed ---------- */
+  // telemetry.mjs: per route and per outside service; the event loop is blocked while the server
+  // does synchronous work (database, JSON), and every player waits for that.
+  async function loadSpeed(){
+    try{
+      const s=await get("/api/admin/speed"),ms=x=>(Math.round(x*10)/10)+" ms";
+      const rows=list=>list.length?list.map(r=>{const tr=el("tr");tr.append(el("td",r.name),el("td",String(r.count),"num"),el("td",ms(r.p50),"num"),el("td",ms(r.p95),"num"+(r.p95>=500?" bad":"")),el("td",ms(r.max),"num"),el("td",String(r.errors),"num"+(r.errors?" bad":"")));return tr;})
+        :[Object.assign(el("tr"),{innerHTML:'<td class="muted" colspan="6">Nothing yet</td>'})];
+      by("spRoutes").replaceChildren(...rows(s.routes));by("spCalls").replaceChildren(...rows(s.calls));
+      const loop=s.eventLoop;
+      kv("spServer",[["Up since",when(s.since)],["Memory",s.memoryMB+" MB"],["Event loop delay, median",ms(loop.p50)],["99%",ms(loop.p99),loop.p99>=50?"bad":""],["Longest block",ms(loop.max),loop.max>=100?"bad":""],
+        ["OpenTelemetry",s.export?(s.export.error?"Failing":"On, "+s.export.sent+" spans"):"Off"]]);
+      by("spOtel").textContent=s.export?(s.export.error?"Sending to "+s.export.to+" fails: "+s.export.error:"Sending traces to "+s.export.to+"."):"To send traces to Grafana, Honeycomb, Jaeger or another OpenTelemetry service, set OTEL_EXPORTER_OTLP_ENDPOINT (and OTEL_EXPORTER_OTLP_HEADERS for its key).";
+      kv("spSlow",s.slow.length?s.slow.slice(0,8).map(x=>[x.route+" · "+when(x.at),x.ms+" ms"]):[["None over 500 ms",""]]);
+    }catch(e){failNote(e);}
+  }
+
   /* ---------- unlock (authenticator code) ---------- */
   function setLocked(on){
     locked=on;show("unlock",on);document.body.classList.toggle("locked",on);
@@ -381,6 +400,7 @@
     for(const a of document.querySelectorAll("[data-tab]"))a.setAttribute("aria-current",String(a.dataset.tab===tab));
     if(tab==="players"||tab==="watch"){if(tab==="watch"&&plFilter==="all")plFilter="flagged";loadPlayers();}
     if(tab==="log")loadLog();
+    if(tab==="speed")loadSpeed();
     if(tab==="promo")loadPromo();
     render();
   }
@@ -401,6 +421,6 @@
   }
   window.addEventListener("hashchange",route);
   // Overview and Live refresh on their own; editors do not, so typing is never overwritten.
-  setInterval(()=>{if(!locked&&!document.hidden&&(tab==="overview"||tab==="live"))refresh();},5000);
+  setInterval(()=>{if(!locked&&!document.hidden&&(tab==="overview"||tab==="live"))refresh();if(!locked&&!document.hidden&&tab==="speed")loadSpeed();},5000);
   refresh().then(route);
 })();

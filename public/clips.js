@@ -21,7 +21,7 @@
       v=document.createElement("video");
       v.className="clip";v.muted=true;v.defaultMuted=true;v.loop=true;v.playsInline=true;v.preload="none";
       v.disablePictureInPicture=true;v.setAttribute("aria-hidden","true");v.setAttribute("tabindex","-1");
-      v.src="/assets/clips/"+name+"."+ext+(name==="banner-ignition"?"?v=loop-3":"");
+      v.src="/assets/clips/"+name+"."+ext;
       v.addEventListener("playing",()=>{if(host._clipWanted)host.classList.add("clip-on");});
       v.addEventListener("error",()=>{host.classList.remove("clip-on");v.remove();delete have[name];});
       host.prepend(v);

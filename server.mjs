@@ -1,7 +1,6 @@
 import {createServer} from 'node:http';
-import {createHash,randomBytes,randomInt,timingSafeEqual} from 'node:crypto';
-import {gzipSync} from 'node:zlib';
-import {readFile} from 'node:fs/promises';
+import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
+import {gzipSync,brotliCompressSync,constants as zlib} from 'node:zlib';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -20,6 +19,8 @@ import {openStore} from './store.mjs';
 import {makePromotions,parsePromo} from './promotions.mjs';
 import {makeDemo} from './demo.mjs';
 import {makeClips} from './clips.mjs';
+import {makeStatic} from './static.mjs';
+import {makeTelemetry} from './telemetry.mjs';
 import {parseSecret,verify as verifyCode} from './totp.mjs';
 
 const STEAM='https://steamcommunity.com/openid/login';
@@ -33,7 +34,18 @@ const hashed=token=>createHash('sha256').update(String(token)).digest('base64url
 const MAX_SESSIONS=200000, MAX_AUTH_FLOWS=20000, MAX_NONCES=100000;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length===y.length&&timingSafeEqual(x,y)};
-const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/coin.js':['coin.js','text/javascript; charset=utf-8'],'/coin.css':['coin.css','text/css; charset=utf-8'],'/lobby-promos.js':['lobby-promos.js','text/javascript; charset=utf-8'],'/lobby-promos.css':['lobby-promos.css','text/css; charset=utf-8'],'/daily-bonus.js':['daily-bonus.js','text/javascript; charset=utf-8'],'/daily-bonus.css':['daily-bonus.css','text/css; charset=utf-8'],'/promo-terms.js':['promo-terms.js','text/javascript; charset=utf-8'],...Object.fromEntries([['promo-hero.jpg','image/jpeg'],['invite.jpg','image/jpeg'],['cup.jpg','image/jpeg'],['chip-bonus.png','image/png'],['chip-invite.png','image/png']].map(([f,t])=>['/assets/promo/'+f,['assets/promo/'+f,t]])),'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/assets/banners/operator-ember.webp':['assets/banners/operator-ember.webp','image/webp'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],'/clips.js':['clips.js','text/javascript; charset=utf-8'],'/admin':['admin.html','text/html; charset=utf-8'],'/admin.js':['admin.js','text/javascript; charset=utf-8'],'/admin.css':['admin.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>['/assets/agents/'+f+'.png',['assets/agents/'+f+'.png','image/png']])),...Object.fromEntries(['Ignition','Pack','duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.png',['assets/banners/'+f+'.png','image/png']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
+// The files in public/ the server sends, and nothing else: path -> [file, content type].
+const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webp:'image/webp',avif:'image/avif',woff2:'font/woff2'};
+const PUBLIC=[
+ ...['app','clips','coin','daily-bonus','lobby-promos','promo','promo-terms','theme','wallet','admin'].map(f=>f+'.js'),
+ ...['style','coin','lobby','lobby-promos','daily-bonus','promo','wallet','admin'].map(f=>f+'.css'),
+ 'logo.svg',...['promo/promo-hero','promo/invite','promo/cup','promo/chip-bonus','banners/operator-ember'].map(f=>'assets/'+f+'.avif'),
+ ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
+ ...['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>'assets/agents/'+f+'.avif'),
+ ...['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>'assets/maps/'+f+'.avif'),
+ ...['archivo-latin-var','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>'fonts/'+f+'.woff2'),
+];
+const assets=Object.fromEntries([['/','index.html'],['/wallet','wallet.html'],['/admin','admin.html'],...PUBLIC.map(f=>['/'+f,f])].map(([p,f])=>[p,[f,TYPES[f.split('.').pop()]]]));
 
 // Network-free stand-in for local tests: the server is "ready" at once, results come from /api/mock-result.
 // GAME_SERVERS shapes the fake pool too; without it there are two servers that take any format.
@@ -42,13 +54,15 @@ function mockProvider(env){
  const pool=env.GAME_SERVERS?parseServers(env).map(({region,slots})=>({region,slots})):[{},{}];
  return {slotCount:pool.length,servers:pool,
   async warm(){return {warm:true}},
-  async start({slot,matchId}){const providerId=String(100000000000+live.size+Math.floor(Math.random()*1e9));live.set(slot,providerId);return {providerId,address:address(slot),ready:true}},
+  async start({slot}){const providerId=String(100000000000+live.size+Math.floor(Math.random()*1e9));live.set(slot,providerId);return {providerId,address:address(slot),ready:true}},
   async poll({slot,providerId}){if(live.get(slot)!==providerId)throw new Error('unknown mock match');return {ready:true,address:address(slot),status:'ready'}},
   async stop({slot}){return {stopped:live.delete(slot)}},
  };
 }
 
-export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chainClients,cryptoManual=false}={}){
+export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenProvider,chainClients,cryptoManual=false}={}){
+ // every call to an outside service goes through this timed fetch (telemetry.mjs)
+ const telemetry=makeTelemetry(env,{fetcher:rawFetcher}),fetcher=telemetry.fetch(rawFetcher);
  const origin = new URL(env.APP_ORIGIN||env.RENDER_EXTERNAL_URL||'http://127.0.0.1:3000').origin;
  const secure=origin.startsWith('https:');
  const local=env.LOCAL_TEST_LOGIN==='yes' && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin) && !env.RENDER && !env.RENDER_EXTERNAL_URL;
@@ -91,7 +105,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  let promoConfig=(()=>{try{const raw=store.meta('promo');return parsePromo(raw?JSON.parse(raw):{});}catch(e){console.error('[config] ignoring saved promo:',e.message);return parsePromo({});}})();
  const promotions=makePromotions({store,salt:store.meta('promo_salt'),config:()=>promoConfig});
  const walletHooks={onDeposit:(u,n)=>promotions.onDeposit(u,n),onWithdrawal:(u,a)=>promotions.note(u,'payout',a),onKyc:(u,h)=>promotions.note(u,'kyc',h)};
- const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients,notify:makeAlerts(env).send,hooks:walletHooks}):null;
+ const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients,notify:makeAlerts(env,{fetcher}).send,hooks:walletHooks}):null;
  if(crypto&&!cryptoManual)crypto.start();
  const signerKey=cryptoConfig?hashed(cryptoConfig.signerToken):null;
  const fromSigner=req=>Boolean(signerKey)&&eq(hashed(String(req.headers.authorization||'').replace(/^Bearer /,'')),signerKey);
@@ -210,10 +224,11 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   const text=JSON.stringify(snapshot(id)),tag='"'+createHash('sha1').update(text).digest('base64url')+'"';
   res.setHeader('ETag',tag);res.setHeader('Vary','Accept-Encoding, Cookie');
   if(req.headers['if-none-match']===tag){res.writeHead(304);return res.end()}
-  const headers={'Content-Type':'application/json; charset=utf-8'};
-  const gzip=text.length>1400&&/\bgzip\b/.test(req.headers['accept-encoding']||'');
-  if(gzip)headers['Content-Encoding']='gzip';
-  res.writeHead(200,headers);res.end(gzip?gzipSync(text,{level:1}):text);
+  // Brotli at a fast setting (smaller than gzip for the same time), gzip for older browsers
+  const headers={'Content-Type':'application/json; charset=utf-8'},ae=req.headers['accept-encoding']||'';
+  const enc=text.length<1400?null:/\bbr\b/.test(ae)?'br':/\bgzip\b/.test(ae)?'gzip':null;
+  if(enc)headers['Content-Encoding']=enc;
+  res.writeHead(200,headers);res.end(enc==='br'?brotliCompressSync(text,{params:{[zlib.BROTLI_PARAM_QUALITY]:4}}):enc?gzipSync(text,{level:1}):text);
  }
  function snapshot(id){
   const f=id?faceit?.peek(id):null;
@@ -235,9 +250,27 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  const demo=demoOn?makeDemo({lobby,store,setProfile,profiles,saveResult}):null;
  const demoTimer=demo?setInterval(()=>demo.refill(),15000).unref():null;
  const clips=makeClips();
+ // The leaderboard is the same for everyone: worked out at most every 15 s per period and mode.
+ const boards=new Map();
+ function board(period,mode){
+  const key=period+'|'+mode,hit=boards.get(key);
+  if(hit&&Date.now()-hit.at<15000)return hit.rows;
+  const since=period==='week'?Date.now()-7*24*3600*1000:0;
+  const rows=store.leaderboard({since,mode,limit:50}).map((x,i)=>({rank:i+1,user:x.user,name:x.name||'Player',avatar:x.avatar,played:x.played,wins:x.wins,net:x.net}));
+  boards.set(key,{at:Date.now(),rows});return rows;
+ }
+ const files=makeStatic(new URL('./public/',import.meta.url),assets,{fresh:local});
  let polling=false;
  const timer=setInterval(async()=>{if(polling)return;polling=true;try{await lobby.tick()}finally{polling=false}},4000).unref();
- const server=createServer({requestTimeout:12000,headersTimeout:10000,maxHeaderSize:16384},async(req,res)=>{
+ // Route names for the timings: IDs and codes taken out, so the numbers add up per route.
+ function routeName(req){
+  const p=String(req.url||'').split('?')[0];
+  const name=assets[p]?'static':p.startsWith('/assets/clips/')?'/assets/clips/:file':/^\/api\/table\/[^/]+$/.test(p)?'/api/table/:id'
+   :/^\/api\/party\/[^/]+$/.test(p)?'/api/party/:code':/^\/r\/[^/]+$/.test(p)?'/r/:code':/^\/api\/matchzy\/config\//.test(p)?'/api/matchzy/config/:id'
+   :/^\/(api|auth)\/[\w/-]{1,60}$/.test(p)||p==='/healthz'||p==='/promotions'?p:'(other)';
+  return req.method+' '+name;
+ }
+ const server=createServer({requestTimeout:12000,headersTimeout:10000,maxHeaderSize:16384},(req,res)=>telemetry.handle(req,res,routeName(req),async()=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.fastly.steamstatic.com https://avatars.cloudflare.steamstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
   try{
    const u=new URL(req.url,origin),p=u.pathname,method=req.method,params=u.searchParams,id=session(req);
@@ -248,10 +281,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     res.setHeader('X-Robots-Tag','noindex, nofollow');
     if(p.startsWith('/api/admin/')&&p!=='/api/admin/unlock'&&p!=='/api/admin/lock'&&!unlocked(req))throw fail(401,'Enter your authenticator code to unlock the back office');
    }
-   if(method==='GET'&&assets[p]){const [file,type]=assets[p];const data=await readFile(new URL('./public/'+file,import.meta.url)).catch(()=>null);
-    // a picture that has not been added yet must not be cached as missing
-    if(!data)return reply(res,404,{error:'not found'});
-    if(!/^text\//.test(type))res.setHeader('Cache-Control','public, max-age=604800');res.writeHead(200,{'Content-Type':type});return res.end(data)}
+   if(method==='GET'&&assets[p]){const [file,type]=assets[p];if(files.serve(req,res,file,type,{owner:file.startsWith('admin.')}))return;return reply(res,404,{error:'not found'});}
    if((method==='GET'||method==='HEAD')&&p.startsWith('/assets/clips/')){if(clips.serve(req,res,p))return;return reply(res,404,{error:'not found'});}
    if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
    // A referral link: remember the code for 30 days, then the lobby.
@@ -267,8 +297,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
    if(method==='GET'&&sharedParty){const x=lobby.partyPeek(sharedParty[1]);if(!x)throw fail(404,'No party with that code');return reply(res,200,{party:x});}
    if(method==='GET'&&p==='/api/leaderboard'){
     const period=params.get('period')==='all'?'all':'week',mode=['spin','1v1','5v5'].includes(params.get('mode'))?params.get('mode'):'all';
-    const since=period==='week'?Date.now()-7*24*3600*1000:0;
-    return reply(res,200,{period,mode,rows:store.leaderboard({since,mode,limit:50}).map((x,i)=>({rank:i+1,name:x.name||'Player',avatar:x.avatar,played:x.played,wins:x.wins,net:x.net,me:x.user===id}))});
+    return reply(res,200,{period,mode,rows:board(period,mode).map(x=>({...x,me:x.user===id,user:undefined}))});
    }
    if(method==='GET'&&p==='/api/profile'){
     if(!id)throw fail(401,'Sign in with Steam first');
@@ -313,6 +342,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
       ledger:store.ledgerFor(user,30),bonusLedger:store.bonusFor(user,20),promo:promotions.playerAdmin(user),log:store.logs(30,user)});
     }
     if(p==='/api/admin/log')return reply(res,200,{log:store.logs(200)});
+    if(p==='/api/admin/speed')return reply(res,200,telemetry.view());
     if(p==='/api/admin/promo')return reply(res,200,{...promotions.adminView(),edge:wheelMath(wheel).edge,codeRequired:!codeFree});
     throw fail(404,'not found');
    }
@@ -440,11 +470,11 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
    }
    return reply(res,404,{error:'not found'});
   }catch(e){if(!res.headersSent)reply(res,typeof e.code==='number'?e.code:500,{error:typeof e.code==='number'?e.message:'Server error'});else res.end()}
- });
+ }));
  const sweep=setInterval(()=>{store.expireSessions();try{promotions.expire();}catch(e){console.error('[promo] expire:',e.message);}},3600e3).unref();
- server.on('close',()=>{clearInterval(timer);clearInterval(sweep);clearInterval(demoTimer);crypto?.stop();});
- return {server,origin,local,store,crypto,demo};
+ server.on('close',()=>{clearInterval(timer);clearInterval(sweep);clearInterval(demoTimer);crypto?.stop();void telemetry.flush().finally(()=>telemetry.close());});
+ return {server,origin,local,store,crypto,demo,files};
 }
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
- const {server,local}=build({DATABASE_PATH:fileURLToPath(new URL('./data/spincounter.db',import.meta.url)),...process.env});server.listen(Number(process.env.PORT||3000),local?'127.0.0.1':'0.0.0.0',()=>console.log('SpinCounter test lobby listening'));
+ const {server,local,files}=build({DATABASE_PATH:fileURLToPath(new URL('./data/spincounter.db',import.meta.url)),...process.env});server.listen(Number(process.env.PORT||3000),local?'127.0.0.1':'0.0.0.0',()=>{console.log('SpinCounter test lobby listening');files.warm();});
 }

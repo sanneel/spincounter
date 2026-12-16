@@ -5,12 +5,12 @@
 (()=>{
  const offers=[
   {name:'Ignition', operator:true, duration:7000, color:'#ff681d'},
-  {name:'Tiger',    art:'/assets/banners/duo1.png', half:'top',    color:'#ff8a26'},
-  {name:'Frost',    art:'/assets/banners/duo1.png', half:'bottom', color:'#6caaff'},
-  {name:'Phantom',  art:'/assets/banners/duo2.png', half:'top',    color:'#c999ff'},
-  {name:'Champion', art:'/assets/banners/duo2.png', half:'bottom', color:'#ffbf48'},
-  {name:'Inferno',  art:'/assets/banners/duo3.png', half:'top',    color:'#ff5636'},
-  {name:'Arctic',   art:'/assets/banners/duo3.png', half:'bottom', color:'#ff9c4a'}
+  {name:'Tiger',    art:'/assets/banners/duo1.avif', half:'top',    color:'#ff8a26'},
+  {name:'Frost',    art:'/assets/banners/duo1.avif', half:'bottom', color:'#6caaff'},
+  {name:'Phantom',  art:'/assets/banners/duo2.avif', half:'top',    color:'#c999ff'},
+  {name:'Champion', art:'/assets/banners/duo2.avif', half:'bottom', color:'#ffbf48'},
+  {name:'Inferno',  art:'/assets/banners/duo3.avif', half:'top',    color:'#ff5636'},
+  {name:'Arctic',   art:'/assets/banners/duo3.avif', half:'bottom', color:'#ff9c4a'}
  ];
  const defaults={
   tag:'Welcome offer',
@@ -33,14 +33,14 @@
    <div class="op-wheel">
     <svg class="op-live-wheel" viewBox="-132 -134 264 264" width="100%" height="100%"></svg>
    </div>
-   <img class="op-portrait" alt="" fetchpriority="high" src="/assets/banners/operator-ember.webp">
+   <img class="op-portrait" alt="" fetchpriority="high" src="/assets/banners/operator-ember.avif">
   </div>`;
  }
 
 
  function mountSlider(root,records,{start=0,auto=true}={}){
   const slides=records.map(record=>({...defaults,...record}));
-  if(!slides.length)return null;
+  if(!slides.length)return;
   root.classList.add('sc-slider');
   root.setAttribute('role','region');
   root.setAttribute('aria-label','SpinCounter promotions');
@@ -147,10 +147,8 @@
   document.addEventListener('visibilitychange',schedule);
   reduce.addEventListener('change',()=>{if(reduce.matches){paused=true;schedule();}});
   show(start);
-  return {show,get index(){return current;},details:()=>showDetails(slides[current])};
  }
 
  const root=document.getElementById('banner');
- // The sidebar's Promotions entry opens the offer on screen (app.js calls this).
- if(root)window.spinPromo=mountSlider(root,offers,{auto:false});
+ if(root)mountSlider(root,offers,{auto:false});
 })();

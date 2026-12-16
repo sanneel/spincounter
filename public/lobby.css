@@ -88,7 +88,7 @@ body{background:#050505;color:#fafafa}
 .squad{position:absolute;inset:0;z-index:-2;pointer-events:none}
 .squad img{position:absolute;left:75%;top:-5%;height:217%;transform:translateX(-50%);filter:drop-shadow(1px 0 4px #12121244)}
 [data-mode="1"] .squad img{left:72%;top:-12%;height:210%}
-#config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.png) center/cover no-repeat;z-index:-3}
+#config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.avif) center/cover no-repeat;z-index:-3}
 
 /* the Create table button: entry, levels and region are picked in the pop-up it opens */
 #config>.deck{align-self:end;min-width:0}
