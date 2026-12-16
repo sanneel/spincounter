@@ -10,7 +10,7 @@ import {depositAccount,addressOfKey,chainAddresses} from './crypto/hd.mjs';
 import {makeCryptoService} from './crypto/monitor.mjs';
 import {runOnce} from './crypto/signer.mjs';
 import {signUtxoWithdrawal,outScript} from './crypto/utxo.mjs';
-import {compressedOf,tronAddress,tronToHex,tronFromHex,isTronAddress,decodeSigned,txidOf,signTron,buildTrc20Transfer,signTronWithdrawal} from './crypto/tron.mjs';
+import {compressedOf,tronAddress,tronToHex,isTronAddress,decodeSigned,txidOf,signTron,buildTrc20Transfer,signTronWithdrawal} from './crypto/tron.mjs';
 import {makePrices} from './crypto/prices.mjs';
 import {fakeEsplora as esploraFor,fakeTron as tronFor} from './crypto-fakes.mjs';
 

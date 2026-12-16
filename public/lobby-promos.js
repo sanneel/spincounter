@@ -4,7 +4,7 @@
 (()=>{
  "use strict";
  const by=id=>document.getElementById(id);
- // text with a $ amount gets the coin icon (promo-terms.js: coins)
+ // text with a $ amount gets the coin icon (coin.js: coins)
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null){if(/\$\d/.test(text))n.append(window.coins(text));else n.textContent=text;}if(cls)n.className=cls;return n;};
  const money=n=>"$"+Number(n).toLocaleString("en-US");
  const pct=x=>(x*100<1?(x*100).toFixed(1):Math.round(x*100))+"%";
@@ -15,7 +15,7 @@
  const CATS=[["all","All"],["bonus","Bonuses"],["invite","Invite"],["cup","Tournaments"]];
  // Each promotion: banner art, category, card text, and its page: lead text, call to action, rules.
  const PROMOS=[
-  {id:"wheel",cat:"bonus",title:"Deposit wheel",art:"/assets/promo/promo-hero.jpg",go:"Spin the wheel",
+  {id:"wheel",cat:"bonus",title:"Deposit wheel",art:"/assets/promo/promo-hero.avif",go:"Spin the wheel",
    on:p=>Boolean(p.depositWheel?.on),
    big:p=>"A spin for every "+money(p.depositWheel.minDeposit)+"+ deposit. Win up to "+money(Math.max(...p.depositWheel.prizes.map(x=>x.amount)))+" in bonus.",
    tag:p=>p.signedIn&&p.depositWheel.spins?p.depositWheel.spins+(p.depositWheel.spins===1?" spin ready":" spins ready"):null,
@@ -26,7 +26,7 @@
    extra:p=>{const t=el("table","","promo-odds"),h=el("tr");h.append(el("th","Prize"),el("th","Chance"));t.append(h);
     for(const x of [...p.depositWheel.prizes].sort((a,b)=>a.amount-b.amount)){const tr=el("tr");tr.append(el("td",money(x.amount)+" bonus"),el("td",pct(x.chance)));t.append(tr);}
     return t;}},
-  {id:"welcome",cat:"bonus",title:"Welcome bonus",art:null,chip:"/assets/promo/chip-bonus.png",go:"Claim bonus",
+  {id:"welcome",cat:"bonus",title:"Welcome bonus",art:null,chip:"/assets/promo/chip-bonus.avif",go:"Claim bonus",
    on:p=>p.firstDeposit.on,
    big:p=>p.firstDeposit.percent+"% of your first deposit, up to "+money(p.firstDeposit.cap),
    tag:p=>!p.signedIn?null:p.bonus.offer&&p.bonus.offer.kinds.includes("first-deposit")?"Running":p.firstDeposit.optedIn&&p.firstDeposit.available?"Opted in":p.firstDeposit.available?null:"Used",
@@ -44,7 +44,7 @@
     box.append(l,btn(f.optedIn?"Deposit now":"Deposit","/wallet"));return box;
    },
    rules:p=>window.promoTerms(p,money).bonus},
-  {id:"invite",cat:"invite",title:"Invite friends",art:"/assets/promo/invite.jpg",go:"Get your link",
+  {id:"invite",cat:"invite",title:"Invite friends",art:"/assets/promo/invite.avif",go:"Get your link",
    on:p=>Boolean(p.referral),
    big:p=>p.referral.share+"% of the house edge on your friends' wheel entries",
    tag:p=>p.signedIn&&p.referral.friends?p.referral.friends+(p.referral.friends===1?" friend":" friends"):null,
@@ -61,7 +61,7 @@
     box.append(row,stats);return box;
    },
    rules:p=>window.promoTerms(p,money).invite},
-  {id:"cup",cat:"cup",title:"5v5 Cup",art:"/assets/promo/cup.jpg",soon:true,go:"See details",
+  {id:"cup",cat:"cup",title:"5v5 Cup",art:"/assets/promo/cup.avif",soon:true,go:"See details",
    on:()=>true,
    big:()=>"Squads, a bracket and a prize pool",
    tag:()=>"Not open yet",
@@ -74,14 +74,14 @@
  /* ---------- the deposit wheel ---------- */
  let turned=0;
  function wheelSvg(prizes){
-  const n=prizes.length,step=360/n,r=100,ns="http://www.w3.org/2000/svg";
+  const n=prizes.length,step=360/n,r=100,ns="http://www.w3.org/2000/svg",top=Math.max(...prizes.map(p=>p.amount));
   const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","-110 -110 220 220");svg.setAttribute("class","wheel-svg");
   const g=document.createElementNS(ns,"g");g.setAttribute("class","wheel-rot");g.style.transform="rotate("+turned+"deg)";
   const pt=(deg,rad)=>{const a=(deg-90)*Math.PI/180;return [rad*Math.cos(a),rad*Math.sin(a)];};
   prizes.forEach((x,i)=>{
    const [x1,y1]=pt(i*step,r),[x2,y2]=pt((i+1)*step,r);
    const path=document.createElementNS(ns,"path");path.setAttribute("d","M0 0L"+x1+" "+y1+"A"+r+" "+r+" 0 0 1 "+x2+" "+y2+"Z");
-   path.setAttribute("class","seg "+(i%2?"b":"a")+(x.amount===Math.max(...prizes.map(p=>p.amount))?" top":""));g.append(path);
+   path.setAttribute("class","seg "+(i%2?"b":"a")+(x.amount===top?" top":""));g.append(path);
    const [tx,ty]=pt((i+.5)*step,62),t=document.createElementNS(ns,"text");
    // labels run outward from the hub
    t.setAttribute("x",tx);t.setAttribute("y",ty);t.setAttribute("transform","rotate("+((i+.5)*step-90)+" "+tx+" "+ty+")");t.textContent=money(x.amount);g.append(t);
@@ -119,12 +119,13 @@
 
  /* ---------- list and pages ---------- */
  let data=null,loadedAt=0,loading=false,signedWas=null,key="",cat="all";
- function setData(view){data={signedIn:true,realMoney:data?.realMoney,...view};loadedAt=Date.now();key="";draw();}
- async function load(){
+ function setData(view){data={signedIn:true,realMoney:data?.realMoney,...view};loadedAt=Date.now();key="";window.spinPromoData.forget();draw();}
+ // shares the daily bonus's copy when it is under 30 s old (daily-bonus.js)
+ async function load(maxAge){
   loading=true;
-  try{const r=await fetch("/api/promo",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"}});if(r.ok){data=await r.json();loadedAt=Date.now();key="";}}
-  catch{}finally{loading=false;}
-  draw();
+  const d=await window.spinPromoData(maxAge);
+  if(d){data=d;loadedAt=Date.now();key="";}
+  loading=false;draw();
  }
  function art(d,cls){
   const box=el("div","",cls+(d.art?"":" is-chip")+(d.soon?" soon":""));
@@ -162,8 +163,10 @@
   by("promosGrid").replaceChildren(...(list.length?list.map(card):[el("p","Nothing here right now.","promo-empty")]));
  }
  window.spinPromos={show(signedIn){
-  if(signedIn!==signedWas){signedWas=signedIn;loadedAt=0;}
-  if(!loading&&Date.now()-loadedAt>30e3)load();
+  let maxAge=30e3;
+  // signing in or out changes what the page shows: ask again (not on the first show)
+  if(signedIn!==signedWas){if(signedWas!==null)maxAge=0;signedWas=signedIn;loadedAt=0;}
+  if(!loading&&Date.now()-loadedAt>30e3)load(maxAge);
   draw();
  }};
 })();

@@ -121,8 +121,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   const map = parseMatchZyMap(env);
   const awpMap = env.MATCHZY_AWP_MAP || env.MATCHZY_AWP_WORKSHOP_MAP_ID
     ? parseMatchZyMap({ MATCHZY_MAP: env.MATCHZY_AWP_MAP, MATCHZY_WORKSHOP_MAP_ID: env.MATCHZY_AWP_WORKSHOP_MAP_ID }) : map;
-  parseMatchZyCvars(env.MATCHZY_CVARS); // validates at startup
-  // Settings typed into MATCHZY_CVARS win over the built-in format and Spin Counter rules.
+  // Settings typed into MATCHZY_CVARS win over the built-in format and Spin Counter rules (checked here, at startup).
   const envCvars = parseMatchZyCvars(env.MATCHZY_CVARS, {});
   const firstTo = parseSpinFirstTo(env.SPIN_FIRST_TO);
   const mapFor = format => format === '1v1awp' ? awpMap : map;
@@ -248,8 +247,6 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
     servers: pool.map(({ region, slots }) => ({ region, slots })),
     // SPIN_BRACKET_ONE_SERVER=yes: a Spin Counter 1v1 bracket runs on one server through the SpinBracket plugin.
     bracketOnOneServer: env.SPIN_BRACKET_ONE_SERVER === 'yes',
-    // What the site shows players, so a wrong map setting is visible before a match.
-    mapLabel: format => { const m = mapFor(format); return /^\d+$/.test(m) ? 'Workshop ' + m : m; },
     // Boot the server ahead of time so a match can load the moment its table is ready.
     async warm({ slot }) {
       slot = checkSlot(slot);
@@ -281,7 +278,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       if (prev && (!prev.terminal || !prev.winner || prev.stopping)) throw new Error('MatchZy slot is busy or needs manual reconciliation.');
       let providerId;
       do { providerId = String(randomInt(1_000_000_000,2_147_483_647)); } while (idToClaim(providerId));
-      const c = { providerId, matchId, map: matchMap, kind, rosters, bracket, bracketPlayers: bracket ? [...players] : null, stage: null, finalPair: null, size:rosters[0].length, format, players:[rosters[0][0], rosters[1][0]], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
+      const c = { providerId, matchId, map: matchMap, kind, rosters, bracket, bracketPlayers: bracket ? [...players] : null, stage: null, finalPair: null, size:rosters[0].length, format, teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
         eventToken:webhookToken, configToken:randomBytes(32).toString('base64url'), startedAt:Date.now(),
         owned:false, posted:false, submitting:false, submitted:false, setup:false, live:false, terminal:false, error:false, address:null };
       claims.set(slot,c);

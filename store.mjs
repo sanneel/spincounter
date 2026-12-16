@@ -47,10 +47,16 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   -- and it becomes cash only when its wagering is done (promotions.mjs).
   CREATE TABLE IF NOT EXISTS bonus(user TEXT PRIMARY KEY,balance INTEGER NOT NULL CHECK(balance>=0));
   CREATE TABLE IF NOT EXISTS bonus_ledger(id INTEGER PRIMARY KEY,user TEXT NOT NULL,amount INTEGER NOT NULL,kind TEXT NOT NULL,ref TEXT,at INTEGER NOT NULL);
-  CREATE INDEX IF NOT EXISTS bonus_ledger_user ON bonus_ledger(user,id);`);
+  CREATE INDEX IF NOT EXISTS bonus_ledger_user ON bonus_ledger(user,id);
+  -- for the leaderboard and back office: results by date, volume by kind and date, one player's log
+  CREATE INDEX IF NOT EXISTS player_results_finished ON player_results(finished);
+  CREATE INDEX IF NOT EXISTS ledger_kind ON ledger(kind,at);
+  CREATE INDEX IF NOT EXISTS admin_log_target ON admin_log(target,id);`);
  // the part of a held entry that came from bonus S$ (added with promotions)
  if(!new Set(db.prepare('PRAGMA table_info(holds)').all().map(c=>c.name)).has('bonus'))db.exec('ALTER TABLE holds ADD COLUMN bonus INTEGER NOT NULL DEFAULT 0');
 
+ // keeps SQLite's table statistics current so it picks the right index (cheap: a sample, and only when stale)
+ db.exec('PRAGMA analysis_limit=400;PRAGMA optimize=0x10002');
  const q={
   balance:db.prepare('SELECT balance FROM balances WHERE user=?'),
   ensure:db.prepare('INSERT OR IGNORE INTO balances(user,balance) VALUES(?,?)'),
@@ -135,7 +141,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   balance:user=>q.balance.get(user)?.balance??startBalance,
   bonus:bonusOf,
   // What a player can put down: cash, plus bonus S$ where bonus is allowed (wheel tables).
-  available:(user,useBonus=false)=>(q.balance.get(user)?.balance??startBalance)+(useBonus?Math.floor(bonusOf(user)):0),
+  available:(user,useBonus=false)=>ledger.balance(user)+(useBonus?Math.floor(bonusOf(user)):0),
   exists:user=>Boolean(q.exists.get(user)),
   ensure:user=>tx(()=>ensure(user)),
   // A player sits down: the stake leaves the balance and is held for the table.

@@ -12,8 +12,8 @@
   const inTab = (t,tab) => tab==="all"||(tab==="spin"?t.kind==="spin":t.kind==="classic"&&t.format===tab);
   // Map photos shipped with the site, by map name. Other maps get a plain plate.
   const PHOTO = {"Dust II":"dust2","Mirage":"mirage","Inferno":"inferno","Nuke":"nuke","Ancient":"ancient","Anubis":"anubis"};
-  const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",provisioning:"Preparing the server…",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
-  let state = null, busy = false, pollError = "", refreshing = false, kindFilter = "all";
+  const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
+  let state = null, busy = false, pollError = "", kindFilter = "all";
   let actionError = loginState==="denied" ? "This account does not have access." : loginState==="failed" ? "Sign-in failed. Try again." : "";
   const pick = {kind:"spin", format:"1v1", stake:10, lvMin:"", lvMax:"", region:"", map:"", pay:"each"};
   // Quick FACEIT level limits in the create popup; the two lists below them set any range.
@@ -30,7 +30,9 @@
   // Money is SD (SpinDollar), written "$10"; coin.js shows the "$" as the orange SD coin.
   // With a wallet switched on, 1 SD = 1 USD in USDC/USDT; in test mode SD have no cash value.
   const money = n => "$"+(Math.round(n*100)/100).toLocaleString("en-US");
-  const levelText = l => "FACEIT "+(l.min===l.max?l.min:l.min+"–"+l.max);
+  // "4–7", or "5" for a single level
+  const rangeText = l => l.min===l.max?String(l.min):l.min+"–"+l.max;
+  const levelText = l => "FACEIT "+rangeText(l);
   const regionName = code => state.regionNames?.[code]||code.toUpperCase();
   // Can this viewer sit at a table with this level limit?
   const levelOk = t => !t.levels||Boolean(state.me?.faceit&&state.me.faceit.level>=t.levels.min&&state.me.faceit.level<=t.levels.max);
@@ -57,9 +59,11 @@
       b.onclick=()=>{onPick(items[i][0]);render();};
     });
   }
+  // Only Steam's own picture hosts are shown (the page's Content-Security-Policy allows no others).
+  const steamAvatar = url => typeof url==="string"&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(url);
   function avatarNode(name,url){
     const a=el("span",undefined,"avatar");
-    if(typeof url==="string"&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(url)){
+    if(steamAvatar(url)){
       const img=document.createElement("img");img.alt="";img.src=url;img.referrerPolicy="no-referrer";a.append(img);
     }else a.textContent=name?String(name).trim().charAt(0).toUpperCase():"";
     return a;
@@ -227,7 +231,7 @@
         for(const n of names){
           const b=el("button",n);b.type="button";b.dataset.map=n;
           if(PHOTO[n]){
-            b.style.setProperty("--photo","url(/assets/maps/"+PHOTO[n]+".jpg)");
+            b.style.setProperty("--photo","url(/assets/maps/"+PHOTO[n]+".avif)");
             window.spinClips?.attach(b,"map-"+PHOTO[n]);
           }
           box.append(b);
@@ -338,15 +342,15 @@
   function renderLevelPick(){
     const preset=(pick.lvMin||"")+"-"+(pick.lvMax||""),cur=LEVEL_PRESETS.find(([v])=>v===preset||(v===""&&preset==="-"))?.[0];
     choices("levelPick",LEVEL_PRESETS,cur===undefined?null:cur,v=>{const [lo,hi]=v.split("-");pick.lvMin=lo||"";pick.lvMax=hi||"";});
-    for(const [id,key] of [["lvMin","lvMin"],["lvMax","lvMax"]]){
+    for(const id of ["lvMin","lvMax"]){
       const box=by(id);
       if(!box.options.length)box.append(new Option("Any",""),...Array.from({length:10},(_,i)=>new Option("Level "+(i+1),String(i+1))));
-      if(box.value!==pick[key])box.value=pick[key];
+      if(box.value!==pick[id])box.value=pick[id];
     }
     const r=pickedLevels(),me=state.me;
     let note="Anyone can join, with or without FACEIT.";
     if(r){
-      note="Only FACEIT level "+(r.min===r.max?r.min:r.min+"–"+r.max)+" can join.";
+      note="Only FACEIT level "+rangeText(r)+" can join.";
       if(r.min>r.max)note="The lowest level is above the highest.";
       else if(!levelOk({levels:r}))note+=" You are outside this range, so you cannot open it.";
     }
@@ -659,7 +663,7 @@
       const poor=state.me.balance<t.stake,outside=!levelOk(t);
       b.disabled=busy||Boolean(state.table)||t.taken>=t.total||poor||outside;
       if(poor)b.textContent="Low balance";
-      else if(outside)b.textContent="Level "+(t.levels.min===t.levels.max?t.levels.min:t.levels.min+"–"+t.levels.max);
+      else if(outside)b.textContent="Level "+rangeText(t.levels);
     }
     b.setAttribute("aria-label",b.textContent+": "+cardTitle(t)+", "+money(t.stake));
     // signed out too: the review then offers Steam sign-in
@@ -671,7 +675,7 @@
     const spin=t.kind==="spin",photo=!spin&&PHOTO[t.map],duel=!spin&&!photo&&t.format==="1v1";
     const art=el("div",undefined,"art "+(spin?"spin":duel?"duel":"map"));
     art.setAttribute("aria-hidden","true");
-    if(photo)art.style.backgroundImage="url(/assets/maps/"+photo+".jpg)";
+    if(photo)art.style.backgroundImage="url(/assets/maps/"+photo+".avif)";
     if(t.no)art.append(el("b","#"+t.no));
     if(spin){art.append(el("i",undefined,"mark"));if(t.top)art.append(el("span","Up to "+times(t.top),"x-tag"));}
     else if(duel){
@@ -734,8 +738,8 @@
   const AGENTS=["darryl_royale","ava","ksk","chemhaz","blueberries","gendarm_b","sas_g"];
   function stageFace(s){
     const f=el("span",undefined,"face"),img=document.createElement("img");img.alt="";
-    if(typeof s.avatar==="string"&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(s.avatar)){img.src=s.avatar;img.referrerPolicy="no-referrer";}
-    else{img.src="/assets/agents/"+AGENTS[[...String(s.label)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%AGENTS.length]+".png";f.classList.add("agent");}
+    if(steamAvatar(s.avatar)){img.src=s.avatar;img.referrerPolicy="no-referrer";}
+    else{img.src="/assets/agents/"+AGENTS[[...String(s.label)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%AGENTS.length]+".avif";f.classList.add("agent");}
     f.append(img);return f;
   }
   const check=()=>{const n=svgEl("svg",{viewBox:"0 0 24 24",class:"ic","aria-hidden":"true"});n.append(svgEl("path",{d:"M5 12l5 5 10-11"}));return n;};
@@ -807,7 +811,7 @@
     }else renderFinal(t);
     let note;
     if(open){
-      const left=t.readyLeft!==null&&t.readyLeft!==undefined;
+      const left=t.readyLeft!=null;
       note=t.notice||(left?(seat&&!seat.ready?"Press Ready within "+t.readyLeft+" s or you lose your seat.":"Players not ready in "+t.readyLeft+" s lose their seat.")
         :missing?missing+(missing===1?" more player":" more players")+" needed. The wheel spins when all "+t.total+" are ready."
         :"The wheel spins when all "+t.total+" players are ready. The winner of the final takes the prize it lands on.");
@@ -883,8 +887,8 @@
       set("waitTitle",missing?"Waiting for players":"Waiting for everyone to be ready");
       set("readyCount",(missing?t.taken+" of "+t.total+" seats taken. "+missing+(missing===1?" more player":" more players")+" needed. ":"")+readyN+" of "+t.total+" ready.");
       // once every seat is taken, the ready check counts down
-      show("readyTimer",t.readyLeft!==null&&t.readyLeft!==undefined);
-      if(t.readyLeft!==null&&t.readyLeft!==undefined)set("readyTimer",(seat&&!seat.ready?"Press Ready within ":"Players not ready in ")+t.readyLeft+" s"+(seat&&!seat.ready?" or you lose your seat.":" lose their seat."));
+      show("readyTimer",t.readyLeft!=null);
+      if(t.readyLeft!=null)set("readyTimer",(seat&&!seat.ready?"Press Ready within ":"Players not ready in ")+t.readyLeft+" s"+(seat&&!seat.ready?" or you lose your seat.":" lose their seat."));
       show("tvNotice",Boolean(t.notice));if(t.notice)set("tvNotice",t.notice);
     }else show("tvNotice",false);
     show("ready",t.phase==="open"&&seat&&!seat.ready);
@@ -931,7 +935,7 @@
       b.textContent=(side?side.map(p=>p.label).join(" + "):"Side")+" wins";
     });
   }
-  const MATCH_STATE={queued:"In queue",waiting:"Waiting",starting:"Starting",live:"Live",done:"Finished"};
+  const MATCH_STATE={...MATCH_CHIP,done:"Finished"};
   function renderBracket(t){
     const list=t.matches||[];
     show("bracketCard",t.bracket&&list.length>0);
@@ -997,9 +1001,15 @@
     const err=actionError||pollError;show("error",Boolean(err));if(err)set("error",err);
   }
   // The server answers "304 Not Modified" while nothing has changed.
-  let etag="",failures=0;
-  async function read(){
-    if(refreshing)return;refreshing=true;
+  // One request at a time: a read asked for while one is running (a poll and an action at once)
+  // waits for it and then asks once more, so the action's result is never missed or fetched twice.
+  let etag="",failures=0,reading=null,again=false;
+  function read(){
+    if(reading){again=true;return reading;}
+    reading=(async()=>{do{again=false;await readOnce();}while(again);reading=null;})();
+    return reading;
+  }
+  async function readOnce(){
     try{
       const r=await fetch("/api/state",{credentials:"same-origin",cache:"no-store",headers:etag?{"If-None-Match":etag}:{}});
       if(r.status===304){pollError="";failures=0;return;}
@@ -1008,7 +1018,7 @@
       state=data;pollError="";failures=0;etag=r.headers.get("ETag")||"";
       window.spinClips?.set(state.clips);
     }catch{failures++;pollError=state?"Connection interrupted. Retrying…":"Cannot reach the server. Retrying…";}
-    finally{refreshing=false;render();}
+    finally{render();}
   }
   async function act(route,payload){
     if(busy)return;busy=true;actionError="";render();
@@ -1052,7 +1062,6 @@
   by("stLeave").addEventListener("click",()=>act("leave"));
   by("dismiss").addEventListener("click",()=>act("dismiss"));
   by("cancel").addEventListener("click",()=>{if(confirm("Cancel the match? The server stops and everyone gets their entry back."))act("cancel");});
-  by("logout").addEventListener("click",()=>act("logout"));
   by("sim").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>act("mock-result",{team:Number(b.dataset.team)})));
   by("connect").addEventListener("click",e=>{if(state?.mode!=="mock")return;e.preventDefault();set("copyFeedback","Simulation: Steam was not opened.");});
   by("copy").addEventListener("click",async()=>{

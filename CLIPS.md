@@ -38,13 +38,12 @@ The video sits in the right half of the banner, behind a soft fade on its left e
 
 | File | Still it starts from | Idea |
 |---|---|---|
-| `banner-ignition.mp4` | `public/assets/banners/Pack.png` | The operator turns his head slightly, embers drift up, light flickers across the skin pack, which glints as it rotates a few degrees. |
-| `banner-tiger.mp4` | top half of `duo1.png` | Slow push-in, breathing, warm orange rim light pulsing. |
-| `banner-frost.mp4` | bottom half of `duo1.png` | Cold breath, frost particles, blue rim light. |
-| `banner-phantom.mp4` | top half of `duo2.png` | Purple smoke curling past, a slow head turn. |
-| `banner-champion.mp4` | bottom half of `duo2.png` | Gold sparks, confident small nod. |
-| `banner-inferno.mp4` | top half of `duo3.png` | Heat haze, flames flickering in the background. |
-| `banner-arctic.mp4` | bottom half of `duo3.png` | Snow drifting, light wind on the gear. |
+| `banner-tiger.mp4` | top half of `duo1.avif` | Slow push-in, breathing, warm orange rim light pulsing. |
+| `banner-frost.mp4` | bottom half of `duo1.avif` | Cold breath, frost particles, blue rim light. |
+| `banner-phantom.mp4` | top half of `duo2.avif` | Purple smoke curling past, a slow head turn. |
+| `banner-champion.mp4` | bottom half of `duo2.avif` | Gold sparks, confident small nod. |
+| `banner-inferno.mp4` | top half of `duo3.avif` | Heat haze, flames flickering in the background. |
+| `banner-arctic.mp4` | bottom half of `duo3.avif` | Snow drifting, light wind on the gear. |
 
 The offers in `public/promo.js` decide the names: a new offer called "Night Ops" would use `banner-night-ops.mp4`.
 
@@ -54,8 +53,8 @@ The card is a bit wider than 16:9, so a little of the top and bottom is cropped.
 
 | File | Still it starts from | Idea |
 |---|---|---|
-| `mode-spincounter.mp4` | `public/assets/agents/darryl_royale.png` | The SpinCounter agent steps forward and the camera slowly circles; orange light. |
-| `mode-1v1.mp4` | `public/assets/agents/ava.png` | The operator raises her rifle and aims; a quick muzzle flash at the end, then back to the start. |
+| `mode-spincounter.mp4` | `public/assets/agents/darryl_royale.avif` | The SpinCounter agent steps forward and the camera slowly circles; orange light. |
+| `mode-1v1.mp4` | `public/assets/agents/ava.avif` | The operator raises her rifle and aims; a quick muzzle flash at the end, then back to the start. |
 | `mode-5v5.mp4` | the five agents in `public/assets/agents/` | The squad walks toward the camera in slow motion, smoke behind them. |
 
 ### Match cards: 640 × 360 (16:9), up to about 600 KB
@@ -71,7 +70,7 @@ The card picture is wider still (about 2.2:1): keep the action in the middle ban
 | `map-inferno.mp4` | 5v5 on Inferno | Banana or the church square. |
 | `map-nuke.mp4` | 5v5 on Nuke | The silos outside, slow pan. |
 | `map-ancient.mp4` | 5v5 on Ancient | The temple courtyard. |
-| `map-anubis.mp4` | 5v5 on Anubis | Sunlit sandstone passage. The matching still is in public/assets/maps/anubis.jpg. |
+| `map-anubis.mp4` | 5v5 on Anubis | Sunlit sandstone passage. The matching still is in public/assets/maps/anubis.avif. |
 
 A new 5v5 map in `maps.json` uses `map-` and its name in lower case, letters and digits only ("Dust II" is `dust2`).
 

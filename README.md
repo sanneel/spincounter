@@ -13,7 +13,7 @@
 Mock რეჟიმის IP-ები მაგალითებია და Steam-ს არ უხსნის; შედეგებს სატესტო მასპინძელი ირჩევს. სხვები ვერ აგზავნიან შედეგს. Render თავად CS2 თამაშს არ ჰოსტავს; ის ვებსაიტსა და ლოგიკას ჰოსტავს.
 
 ## რეალური CS2 ტექნიკური ექსპერიმენტი
-DatHost-ის მართვის და MatchZy-ის 1v1 ადაპტერი კოდშია. დაიწყეთ `START_HERE.txt`-ით. სრული ინსტრუქცია `MATCHZY.md`-შია. განახლებული `PROVIDER_MODE=matchzy` იყენებს DatHost-ს მხოლოდ ჰოსტისთვის, არა native Match API-ს; MatchZy-ით აწყობს მოთამაშეთა სიას და კითხულობს მოვლენებს. `MATCHZY_SMOKE_TWO_PLAYERS=yes` მხოლოდ ერთ სერვერზე ატარებს 1v1 ტესტს. ნაგულისხმევად ოთხი ადგილია და ორი ცალკე სერვერია საჭირო. `PROVIDER_MODE=dathost` არის ადრინდელი, არარეკომენდებული native 1v1 ექსპერიმენტი. არ გაუშვათ ორივე პლაგინი ერთდროულად.
+DatHost-ის მართვის და MatchZy-ის 1v1 ადაპტერი კოდშია. დაიწყეთ `START_HERE.txt`-ით. სრული ინსტრუქცია `MATCHZY.md`-შია. განახლებული `PROVIDER_MODE=matchzy` იყენებს DatHost-ს მხოლოდ ჰოსტისთვის, არა native Match API-ს; MatchZy-ით აწყობს მოთამაშეთა სიას და კითხულობს მოვლენებს. `MATCHZY_SMOKE_TWO_PLAYERS=yes` მხოლოდ ერთ სერვერზე ატარებს 1v1 ტესტს. ნაგულისხმევად ოთხი ადგილია და ორი ცალკე სერვერია საჭირო. არ გაუშვათ ორივე პლაგინი ერთდროულად.
 არც ერთი რეალური DatHost ანგარიში, Steam Login ან ცოცხალი CS2 მატჩი ამჟამად არ დადასტურებულა, მხოლოდ ადგილობრივი და API იმიტატორზე ტესტები. საიდუმლოები მხოლოდ Render-ის გარემოს პარამეტრებში. ყოველი ცოცხალი ტესტის ბოლოს გადაამოწმეთ, რომ სერვერი პანელშიც გაჩერებულია.
 ჯერ პროტოტიპია: სესიები, ბალანსი და მაგიდა ერთი პროცესის მეხსიერებაშია. Render Free-ის დაძინება, restart ან redeploy სესიას დაასრულებს. არ დაასკალიროთ რამდენიმე ინსტანსზე, არ გამოიყენოთ პროდუქციაში ან რეალურ ფულზე. რეალურ დროში წვდომისა და მონაცემების მუდმივი შენახვისთვის საჭიროა კერძო მონაცემთა ბაზა, მატჩის ხელახლა აღდგენა და რესურსების მტკიცე გაჩერების პროცესი.
 
@@ -27,7 +27,13 @@ Node 22+; `npm ci`, `npm test`. სატესტო Steam პასუხი �
 - DatHost: https://dathost.com/docs/cs2-platform-onboarding
 - DatHost 1v1 მხარდაჭერის შეზღუდვა: https://dathost.com/reference/post_api-0-1-cs2-matches
 
-## ფონტები
-Barlow Condensed და Inter (OFL, ლათინური), ქართულისთვის ALK Tall Mtavruli (ALK) და BPG Glaho (Besarion Gugushvili), თვითჰოსტინგით `public/fonts`-ში. წყარო: npm `georgian-fonts`; ლიცენზია ეკუთვნის ავტორებს (GPL / OFL / freeware). საჯარო გაშვებამდე გადაამოწმე თითოეული ფონტის პირობები.
+## სიჩქარე და გაზომვა
+- სტატიკური ფაილები (`static.mjs`) ერთხელ იკითხება, ერთხელ იკუმშება (Brotli, ძველ ბრაუზერზე gzip) და მეხსიერებაში რჩება. გვერდები ყველა სკრიპტს, სტილს, ფონტს და სურათს `?v=<hash>`-ით მიმართავს, ასე რომ ბრაუზერი და CDN ერთ წელს ინახავს; შეცვლილი ფაილი ახალ hash-ს იღებს. CDN-ისთვის (მაგ. Cloudflare) საკმარისია საიტის წინ დაყენება, კოდში სხვა ცვლილება არ სჭირდება.
+- სურათები AVIF-ია. ახალი სურათი AVIF-ად გადაიყვანე (მაგ. `sharp`, quality 60) და დაამატე `server.mjs`-ის `PUBLIC` სიაში.
+- გაზომვა (`telemetry.mjs`): ყველა მოთხოვნა და გარე სერვისზე (Steam, FACEIT, Leetify, DatHost) ყოველი გამოძახება იზომება. ნახე `/admin#speed`; ბრაუზერის Network ჩანართში ყოველ პასუხს `Server-Timing` აქვს.
+- OpenTelemetry: `OTEL_EXPORTER_OTLP_ENDPOINT` (მაგ. Grafana, Honeycomb, Jaeger collector), გასაღებისთვის `OTEL_EXPORTER_OTLP_HEADERS` (`name=value`), `OTEL_TRACES_SAMPLER_ARG` (0–1, ჩვეულებრივი მოთხოვნების წილი; ნელი და შეცდომიანი ყოველთვის იგზავნება), `OTEL_SERVICE_NAME`.
 
-ახალი დიზაინი: Archivo (OFL, Google Fonts, `public/fonts/archivo-latin-var.woff2`) და BPG Glaho ქართული სახელებისთვის. ბრენდის SVG ასეტები (`public/assets/*.svg`) ჩვენი დახატულია. რუკების ფოტოები `public/assets/maps/` © Valve Corporation (counter-strike.net-ისა და Steam-ის CS2 გვერდიდან); საჯარო გაშვებამდე გადაამოწმე Valve-ის პირობები.
+## ფონტები
+Barlow Condensed და Inter (OFL, ლათინური), ქართულისთვის BPG Glaho (Besarion Gugushvili), თვითჰოსტინგით `public/fonts`-ში. წყარო: npm `georgian-fonts`; ლიცენზია ეკუთვნის ავტორებს (GPL / OFL / freeware). საჯარო გაშვებამდე გადაამოწმე თითოეული ფონტის პირობები.
+
+ახალი დიზაინი: Archivo (OFL, Google Fonts, `public/fonts/archivo-latin-var.woff2`) და BPG Glaho ქართული სახელებისთვის. ბრენდის ლოგო (`public/logo.svg`) ჩვენი დახატულია. რუკების ფოტოები `public/assets/maps/` © Valve Corporation (counter-strike.net-ისა და Steam-ის CS2 გვერდიდან); საჯარო გაშვებამდე გადაამოწმე Valve-ის პირობები.

@@ -43,6 +43,14 @@ export function parsePrizes(text){
   return {amount:int(m[1],1,1000,'Wheel prize'),weight:int(m[2],1,1000,'Prize weight')};});
 }
 
+// A random prize by weight: [{amount,weight}] -> one entry's index.
+function draw(prizes){
+ let r=randomInt(prizes.reduce((a,p)=>a+p.weight,0)),i=0;
+ while(r>=prizes[i].weight){r-=prizes[i].weight;i++;}
+ return i;
+}
+const chances=prizes=>{const total=prizes.reduce((a,p)=>a+p.weight,0);return prizes.map(p=>({amount:p.amount,chance:p.weight/total}));};
+
 function int(v,lo,hi,name){const n=Number(v);if(!Number.isInteger(n)||n<lo||n>hi)throw fail(400,`${name} must be a whole number from ${lo} to ${hi}`);return n;}
 export function parsePromo(raw){
  const f=raw?.firstDeposit??{},r=raw?.referral??{},w=raw?.depositWheel??{},dy=raw?.daily??{},d=DEFAULT_PROMO;
@@ -61,7 +69,7 @@ export function parsePromo(raw){
 }
 const CODE_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
-export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date.now(),log=console}){
+export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date.now()}){
  if(!salt||String(salt).length<16)throw new Error('promotions need a salt of at least 16 characters');
  const {db,tx,credit,bonusCredit,bonusOf,journal}=store.money;
  db.exec(`
@@ -84,7 +92,11 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
   CREATE INDEX IF NOT EXISTS wheel_spins_user ON wheel_spins(user,spun_at);
   -- daily packs: what each pick paid (cents); granted is unused (kept for older rows)
   CREATE TABLE IF NOT EXISTS daily_drops(id INTEGER PRIMARY KEY,user TEXT NOT NULL,at INTEGER NOT NULL,cents INTEGER NOT NULL,granted INTEGER NOT NULL DEFAULT 0);
-  CREATE INDEX IF NOT EXISTS daily_drops_user ON daily_drops(user,at);`);
+  CREATE INDEX IF NOT EXISTS daily_drops_user ON daily_drops(user,at);
+  -- the expiry sweep and the back office's newest-first lists
+  CREATE INDEX IF NOT EXISTS offers_expiry ON offers(status,expires);
+  CREATE INDEX IF NOT EXISTS wheel_spins_at ON wheel_spins(at);
+  CREATE INDEX IF NOT EXISTS daily_drops_at ON daily_drops(at);`);
  // what the two other packs showed (cents, comma separated), added after the table first shipped
  if(!new Set(db.prepare('PRAGMA table_info(daily_drops)').all().map(c=>c.name)).has('others'))db.exec('ALTER TABLE daily_drops ADD COLUMN others TEXT');
  const q={
@@ -254,8 +266,6 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
   return {total,people};
  }
 
- // ---- events from the wallet and the lobby ----
- // After a deposit is credited.
  // ---- deposit wheel ----
  const wheelPrizes=()=>parsePrizes(config().depositWheel.prizes);
  function earnSpin(user,units){
@@ -273,9 +283,7 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
   let out=null;
   tx(()=>{
    const s=q.nextSpin.get(user,now());if(!s)throw fail(409,'No spins left. Deposit $'+w.minDeposit+' or more to get one');
-   const total=prizes.reduce((a,p)=>a+p.weight,0);let r=randomInt(total),segment=0;
-   while(r>=prizes[segment].weight){r-=prizes[segment].weight;segment++;}
-   const prize=prizes[segment].amount;
+   const segment=draw(prizes),prize=prizes[segment].amount;
    if(!q.useSpin.run(now(),segment,prize,s.id).changes)throw fail(409,'That spin was already used');
    grant(user,'wheel',prize,w);
    out={segment,prize};
@@ -284,9 +292,9 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
   return {...out,view:view(user)};
  }
  function wheelView(user){
-  const w=config().depositWheel,prizes=wheelPrizes(),total=prizes.reduce((a,p)=>a+p.weight,0);
+  const w=config().depositWheel;
   return {on:w.on,minDeposit:w.minDeposit,maxPerDay:w.maxPerDay,wager:w.wager,days:w.days,cashCap:w.cashCap,
-   prizes:prizes.map(p=>({amount:p.amount,chance:p.weight/total})),
+   prizes:chances(wheelPrizes()),
    spins:user?q.spinsLeft.get(user,now()).n:0,last:user?q.lastSpins.all(user):[]};
  }
 
@@ -298,10 +306,10 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
   return last?last+DAY:0;
  }
  function dailyView(user){
-  const d=config().daily,prizes=parsePrizes(d.prizes),total=prizes.reduce((a,p)=>a+p.weight,0);
+  const d=config().daily;
   // amounts in cents
   const out={on:d.on,depositedOnly:d.depositedOnly,wager:d.wager,days:d.days,cashCap:d.cashCap,
-   prizes:prizes.map(p=>({cents:p.amount,chance:p.weight/total})),nextAt:0,needsDeposit:false,last:null};
+   prizes:chances(parsePrizes(d.prizes)).map(p=>({cents:p.amount,chance:p.chance})),nextAt:0,needsDeposit:false,last:null};
   if(!user)return out;
   out.needsDeposit=d.depositedOnly&&q.deposits.get(user).n===0;
   const next=nextPackAt(user);out.nextAt=next>now()?next:0;
@@ -320,10 +328,9 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
    if(d.depositedOnly&&q.deposits.get(user).n===0)throw fail(409,'Make a deposit first to open daily packs');
    const next=nextPackAt(user);
    if(next>now())throw fail(409,'Your next pack opens in '+Math.ceil((next-now())/3600e3)+' h');
-   const prizes=parsePrizes(d.prizes),total=prizes.reduce((a,p)=>a+p.weight,0);
-   const draw=()=>{let r=randomInt(total),i=0;while(r>=prizes[i].weight){r-=prizes[i].weight;i++;}return prizes[i].amount;};
-   cents=draw();
-   packs=[0,1,2].map(i=>i===choice?cents:draw());
+   const prizes=parsePrizes(d.prizes),pull=()=>prizes[draw(prizes)].amount;
+   cents=pull();
+   packs=[0,1,2].map(i=>i===choice?cents:pull());
    q.addPack.run(user,now(),cents,0,packs.filter((_,i)=>i!==choice).join(','));
    grant(user,'daily',cents/100,d);
   });
@@ -358,7 +365,7 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
    if(isBot(user))continue;
    tx(()=>{
     const o=q.offer.get(user);
-    if(o&&o.expires>=now()){q.wager.run(r.stake,o.id);if(q.offer.get(user).wager_left<=0)complete(q.offer.get(user));}
+    if(o&&o.expires>=now()){q.wager.run(r.stake,o.id);const after=q.offer.get(user);if(after.wager_left<=0)complete(after);}
     const ref=share>0&&edge>0?referralLive(user):null;
     if(ref){const milli=Math.round(r.stake*edge*share*10);if(milli>0)q.earn.run(ref.referrer,user,milli,r.tableId,now());}
    });

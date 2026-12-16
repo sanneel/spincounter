@@ -26,6 +26,7 @@
   <a href="#rules" data-tab="rules">Smurf rules</a>
   <a href="#promo" data-tab="promo">Promotions <b id="navPromo" hidden></b></a>
   <a href="#log" data-tab="log">Log</a>
+  <a href="#speed" data-tab="speed">Speed</a>
   <a href="/wallet" id="navWallet" hidden>Wallet approvals</a>
  </nav>
  <button class="bo-lock" id="lockNow" type="button" hidden>Lock now</button>
@@ -92,7 +93,7 @@
   <article class="bo-card">
    <h2>1v1 and 5v5 commission</h2>
    <p class="muted small">The house keeps this share of the pot; the winners split the rest. Players see it before they sit down. New tables use the saved rate; tables already open keep theirs.</p>
-   <form class="rules" id="commissionForm" onsubmit="return false"><label>Commission, % of the pot<input type="number" id="commissionInput" min="0" step="1" inputmode="numeric"></label></form>
+   <form class="rules" id="commissionForm"><label>Commission, % of the pot<input type="number" id="commissionInput" min="0" step="1" inputmode="numeric"></label></form>
    <div class="kv" id="commissionMath"></div>
    <div class="row-actions"><button type="button" class="btn primary" id="commissionSave">Save commission</button><span class="small" id="commissionMsg" role="status"></span></div>
   </article>
@@ -122,6 +123,15 @@
  <section id="tab-log" class="bo-tab" hidden>
   <header class="bo-head"><div><h1>Log</h1><p class="muted">What the operator did, and what the site did on its own</p></div></header>
   <article class="bo-card flush"><table class="bo-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Player</th><th>Detail</th></tr></thead><tbody id="logRows"></tbody></table></article>
+ </section>
+ <section id="tab-speed" class="bo-tab" hidden>
+  <header class="bo-head"><div><h1>Speed</h1><p class="muted">How long the server takes, slowest routes first (milliseconds, since the last restart)</p></div></header>
+  <div class="bo-grid">
+   <article class="bo-card"><h2>Server</h2><div class="kv" id="spServer"></div><p class="muted small" id="spOtel"></p></article>
+   <article class="bo-card"><h2>Slowest recent requests</h2><div class="kv" id="spSlow"></div></article>
+  </div>
+  <article class="bo-card flush"><table class="bo-table"><thead><tr><th>Route</th><th class="num">Requests</th><th class="num">Median</th><th class="num">95%</th><th class="num">Slowest</th><th class="num">Errors</th></tr></thead><tbody id="spRoutes"></tbody></table></article>
+  <article class="bo-card flush"><table class="bo-table"><thead><tr><th>Outside service</th><th class="num">Calls</th><th class="num">Median</th><th class="num">95%</th><th class="num">Slowest</th><th class="num">Failed</th></tr></thead><tbody id="spCalls"></tbody></table></article>
  </section>
 </main>
 

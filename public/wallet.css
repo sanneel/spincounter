@@ -30,9 +30,6 @@
 .w-terms::backdrop{background:#000c}
 .w-terms ul{padding-left:18px;display:grid;gap:6px}
 .link{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
-.w-set{border:1px solid var(--line,#2a2d33);border-radius:8px;padding:10px 12px;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
-.w-set legend{padding:0 4px;opacity:.8}
-.w-radios{display:grid;gap:6px}
 /* narrow screens: cards include their padding, and the header buttons wrap */
 .w-card{box-sizing:border-box;min-width:0}
 .w-form input,.w-form select{box-sizing:border-box;width:100%;min-width:0}

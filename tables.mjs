@@ -53,6 +53,11 @@ const fail=(code,message)=>Object.assign(new Error(message),{code});
 // Test bots: the host can fill empty seats with them. A bot pays no entry, and a prize a bot wins is not paid.
 // Their IDs are outside the Steam range, so they can never be a real account: 9 followed by 14 zeros and the seat number.
 export const isBotId=id=>/^90{14}\d{2}$/.test(String(id));
+const botId=n=>'9'+'0'.repeat(14)+String(n).padStart(2,'0');
+// The real players among a list of seats.
+const humanSeats=list=>list.map(x=>x.id).filter(x=>!isBotId(x));
+// "4–7", or "5" for a single level.
+const rangeText=l=>l.min===l.max?String(l.min):l.min+'–'+l.max;
 
 // Tell the players why the server did not start. Provider messages hold no secrets (HTTP status, state checks only).
 export function startFailure(e){
@@ -162,13 +167,12 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(lo===null&&hi===null)return null;
   lo??=1;hi??=10;
   if(!Number.isInteger(lo)||!Number.isInteger(hi)||lo<1||hi>10||lo>hi)throw fail(400,'FACEIT level must be from 1 to 10');
-  if(lo===1&&hi===10)return {min:1,max:10};
   return {min:lo,max:hi};
  }
  function checkLevel(levels,uid){
   if(!levels)return;
   if(!faceit)throw fail(409,'FACEIT is not set up on this site');
-  const f=faceit.peek(uid),range=levels.min===levels.max?String(levels.min):levels.min+'–'+levels.max;
+  const f=faceit.peek(uid),range=rangeText(levels);
   if(!f)throw fail(503,'Could not check your FACEIT level. Try again.');
   if(f.status!=='ok')throw fail(403,'This table needs FACEIT level '+range+'. No CS2 FACEIT profile is linked to your Steam account.');
   if(f.level<levels.min||f.level>levels.max)throw fail(403,'This table is for FACEIT level '+range+'. Yours is '+f.level+'.');
@@ -179,6 +183,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(!KINDS[kind].formats.includes(format))throw fail(400,'This format is not available for this table');
   if(!Number.isInteger(stake)||stake<STAKE_MIN||stake>STAKE_MAX)throw fail(400,`Entry must be between ${STAKE_MIN} and ${STAKE_MAX}`);
  }
+ // The side a player (or party) sits on: the one asked for if it is free, else the emptier one.
+ const sideFor=(t,free,team)=>free.includes(team)?team:free.sort((a,b)=>t.teams[a].length-t.teams[b].length)[0];
  function sit(t,uid,team){
   if(byUser.has(uid))throw fail(409,'You are already at another table');
   checkLevel(t.levels,uid);
@@ -187,10 +193,9 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if((ledger.available?ledger.available(uid,useBonus):ledger.balance(uid))<t.stake)throw fail(409,'Not enough balance');
   const free=[0,1].filter(i=>t.teams[i].length<t.size);
   if(!free.length)throw fail(409,'The table is full');
-  const side=free.includes(team)?team:free.sort((a,b)=>t.teams[a].length-t.teams[b].length)[0];
+  const side=sideFor(t,free,team);
   // who would be on each side: the promotion and limit rules look at linked accounts and the entry
-  const ids=list=>list.map(x=>x.id).filter(x=>!isBotId(x));
-  const blocked=canPlay(uid,{kind:t.kind,format:t.format,stake:t.stake,mates:ids(t.teams[side]),opponents:ids(t.teams[1-side])});if(blocked)throw fail(403,blocked);
+  const blocked=canPlay(uid,{kind:t.kind,format:t.format,stake:t.stake,mates:humanSeats(t.teams[side]),opponents:humanSeats(t.teams[1-side])});if(blocked)throw fail(403,blocked);
   // money first: if it cannot be recorded, nobody is seated
   ledger.hold(uid,t.id,t.stake,{useBonus});
   t.teams[side].push({id:uid,ready:false});byUser.set(uid,t.id);
@@ -200,7 +205,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  function memberProblem(t,uid,mates,opponents,cost){
   if(byUser.has(uid))return 'already at another table';
   if(t.levels){
-   const f=faceit.peek(uid),range=t.levels.min===t.levels.max?String(t.levels.min):t.levels.min+'–'+t.levels.max;
+   const f=faceit.peek(uid),range=rangeText(t.levels);
    if(!f)return 'FACEIT level could not be checked, try again';
    if(f.status!=='ok')return 'no CS2 FACEIT profile linked, this table is for FACEIT level '+range;
    if(f.level<t.levels.min||f.level>t.levels.max)return 'FACEIT level '+f.level+', this table is for '+range;
@@ -219,9 +224,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const free=[0,1].filter(i=>t.size-t.teams[i].length>=need);
   if(!free.length)throw fail(409,'No team at this table has '+need+' free seats for your party');
   if(t.levels&&!faceit)throw fail(409,'FACEIT is not set up on this site');
-  const side=free.includes(team)?team:free.sort((a,b)=>t.teams[a].length-t.teams[b].length)[0];
-  const humanIds=list=>list.map(x=>x.id).filter(x=>!isBotId(x));
-  const opponents=humanIds(t.teams[1-side]),already=humanIds(t.teams[side]);
+  const side=sideFor(t,free,team);
+  const opponents=humanSeats(t.teams[1-side]),already=humanSeats(t.teams[side]);
   const problems=[];let shortOnly=true;
   for(const id of ids){
    const cost=leaderPays?(id===ids[0]?t.stake*need:0):t.stake;
@@ -321,26 +325,28 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   }
   return best?join(uid,best.id):create(uid,{kind,format,stake,region});
  }
+ // A table goes away: whoever still sits at it is free again.
+ function drop(t){for(const s of seats(t))if(byUser.get(s.id)===t.id)byUser.delete(s.id);tables.delete(t.id);}
+ // Seats leave an open table: entries come back, everyone left must press Ready again,
+ // and bots alone do not keep a table.
+ function dropSeats(t,ids){
+  removeSeats(t,ids);
+  for(const s of seats(t))if(!s.bot)s.ready=false;
+  touch(t);
+  if(!seats(t).some(s=>!s.bot))drop(t);
+  changed();
+ }
  function leave(uid){
   const t=tables.get(byUser.get(uid));
   if(!t)throw fail(409,'You are not at a table');
   if(t.phase!=='open')throw fail(409,'The match has already started');
-  removeSeats(t,[uid]);
-  for(const s of seats(t))if(!s.bot)s.ready=false;
-  touch(t);
-  // bots alone do not keep a table
-  if(!seats(t).some(s=>!s.bot)){for(const s of seats(t))byUser.delete(s.id);tables.delete(t.id);}
-  changed();
+  dropSeats(t,[uid]);
  }
  // Take players out of an open table (ready check, ban, operator); their entries come back.
  function unseat(t,ids,notice){
-  if(t.phase!=='open')return;
-  if(!ids.length)return;
-  removeSeats(t,ids);
-  for(const s of seats(t))if(!s.bot)s.ready=false;
-  t.notice=notice||null;touch(t);
-  if(!seats(t).some(s=>!s.bot)){for(const s of seats(t))byUser.delete(s.id);tables.delete(t.id);}
-  changed();
+  if(t.phase!=='open'||!ids.length)return;
+  t.notice=notice||null;
+  dropSeats(t,ids);
  }
  // Close an open table and give everyone their entry back.
  function close(t,notice){unseat(t,seats(t).map(s=>s.id),notice);}
@@ -356,8 +362,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const free=[0,1].filter(i=>t.teams[i].length<t.size);
   if(!free.length)throw fail(409,'The table is full');
   const used=new Set(seats(t).map(s=>s.id));
-  let n=1;while(used.has('9'+'0'.repeat(14)+String(n).padStart(2,'0')))n++;
-  t.teams[free.sort((a,b)=>t.teams[a].length-t.teams[b].length)[0]].push({id:'9'+'0'.repeat(14)+String(n).padStart(2,'0'),ready:true,bot:true});
+  let n=1;while(used.has(botId(n)))n++;
+  t.teams[sideFor(t,free)].push({id:botId(n),ready:true,bot:true});
   touch(t);changed();startIfReady(t);
  }
  function removeBot(uid,botId){
@@ -407,40 +413,35 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   abort(t,'Match canceled. Entries were refunded.');
  }
 
- // Oldest queued match first, across all tables.
- function schedule(){
-  const queued=[];
+ // Every match (or one-server bracket run) waiting for a server, oldest first: [table, match].
+ function queue(){
+  const out=[];
   for(const t of tables.values())if(ACTIVE.includes(t.phase)){
-   if(t.run){if(t.run.state==='queued')queued.push([t,t.run]);continue;}
-   for(const m of t.matches)if(m.state==='queued')queued.push([t,m]);
+   if(t.run?.state==='queued')out.push([t,t.run]);
+   for(const m of t.matches)if(m.state==='queued')out.push([t,m]);
   }
-  queued.sort((a,b)=>a[1].queuedAt-b[1].queuedAt);
-  for(const [t,m] of queued){
+  return out.sort((a,b)=>a[1].queuedAt-b[1].queuedAt);
+ }
+ const queuedMatches=()=>queue().map(([,m])=>m);
+ function schedule(){
+  for(const [t,m] of queue()){
    // Smallest server that fits, so big ones stay free for 5v5; among equals, one already running.
    const slot=slots.filter(s=>!s.busy&&!s.blocked&&fits(s,t)).sort((a,b)=>(a.players===b.players?0:a.players-b.players)||Number(b.warm)-Number(a.warm)||a.n-b.n)[0];
    if(!slot)continue;
-   if(m===t.run)launchRun(t,m,slot);else launch(t,m,slot);
+   launch(t,m,slot);
   }
  }
+ // Start a match on a server; m is one match, or a one-server bracket run (t.run) that plays all three.
  function launch(t,m,slot){
+  const run=m===t.run;
   slot.busy=m.id;m.slot=slot.n;m.state='starting';m.launchedAt=now();t.phase='playing';
-  m.work=Promise.resolve().then(()=>provider.start({slot:slot.n,matchId:m.id,teams:m.teams,format:t.format,kind:t.kind,map:t.map?.map,webhookToken:m.token}))
+  m.work=Promise.resolve().then(()=>provider.start({slot:slot.n,matchId:m.id,...(run?{players:m.players,bracket:true}:{teams:m.teams}),format:t.format,kind:t.kind,map:t.map?.map,webhookToken:m.token}))
    .then(out=>{
     if(m.state!=='starting')return;
     m.providerId=String(out.providerId);m.address=out.address??null;slot.warm=true;
     if(out.ready&&m.address)m.state='live';
    })
-   .catch(e=>{if(e?.uncertain)m.uncertain=true;log.error('[match] start failed:',String(e?.message||e).slice(0,200));abort(t,startFailure(e));});
- }
- function launchRun(t,r,slot){
-  slot.busy=r.id;r.slot=slot.n;r.state='starting';r.launchedAt=now();t.phase='playing';
-  r.work=Promise.resolve().then(()=>provider.start({slot:slot.n,matchId:r.id,players:r.players,bracket:true,format:t.format,kind:t.kind,map:t.map?.map,webhookToken:r.token}))
-   .then(out=>{
-    if(r.state!=='starting')return;
-    r.providerId=String(out.providerId);r.address=out.address??null;slot.warm=true;
-    if(out.ready&&r.address)r.state='live';
-   })
-   .catch(e=>{if(e?.uncertain)r.uncertain=true;log.error('[bracket] start failed:',String(e?.message||e).slice(0,200));abort(t,startFailure(e));});
+   .catch(e=>{if(e?.uncertain)m.uncertain=true;log.error(run?'[bracket] start failed:':'[match] start failed:',String(e?.message||e).slice(0,200));abort(t,startFailure(e));});
  }
  // Reports from the SpinBracket plugin: a match started or ended; the site keeps the bracket and pays out.
  function bracketEvent(t,ev){
@@ -450,7 +451,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(!m)return;
   if(ev.type==='match_start'){m.state='live';m.launchedAt=now();return;}
   if(ev.type==='match_end'){
-   if(m.state!=='live')m.state='live';
+   m.state='live';
    const team=m.teams.findIndex(side=>side.includes(ev.winner));
    finishMatch(t,m,team,ev.score);
    if(t.phase==='complete')releaseRun(t);
@@ -472,18 +473,16 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(!live(m)||t.phase!=='playing'||![0,1].includes(team))return false;
   m.state='done';m.winnerTeam=team;m.score=typeof score==='string'&&/^\d{1,3}\s*:\s*\d{1,3}$/.test(score)?score:null;
   release(m);
-  const final=t.matches.find(x=>x.label==='Final');
-  if(t.bracket&&!final){
+  if(t.bracket&&!t.matches.some(x=>x.label==='Final')){
    if(t.matches.every(x=>x.state==='done')){const f=addMatch(t,'Final',t.matches.map(x=>x.teams[x.winnerTeam]));if(t.run)f.state='waiting';}
    schedule();return true;
   }
-  // last match decided: pay the prize
+  // last match decided: pay the prize; a seat the party leader paid for pays out to the leader
   const winners=m.teams[team],each=Math.floor(t.prize/winners.length);
-  // the winning team's captain leads the list (the lobby names a 5v5 team after them): the table's creator, else the first to sit
-  // a seat the party leader paid for pays out to the leader
   ledger.settle(t.id,humans(winners).map(id=>[payerOf(t,id),each]));
   t.phase='complete';t.finishedAt=now();t.result={winners,each,score:m.score};
-  try{onResult({tableId:t.id,kind:t.kind,format:t.format,times:t.spin?.times??null,pot:pot(t),stake:t.stake,prize:t.prize,each,winners:captainFirst(t,humans(winners)),players:humans(seats(t).map(s=>s.id)),score:m.score,finishedAt:t.finishedAt});}
+  // the winning team's captain leads the list (the lobby names a 5v5 team after them): the table's creator, else the first to sit
+  try{onResult({tableId:t.id,kind:t.kind,format:t.format,times:t.spin?.times??null,pot:pot(t),stake:t.stake,prize:t.prize,each,winners:captainFirst(t,humans(winners)),players:humanSeats(seats(t)),score:m.score,finishedAt:t.finishedAt});}
   catch(e){log.error('[result] could not save:',String(e?.message||e).slice(0,200));}
   return true;
  }
@@ -528,7 +527,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  }
  async function keepRun(t){
   const r=t.run;
-  if(!r||!(r.state==='starting'||r.state==='live')||!r.providerId||t.phase!=='playing'||typeof provider.poll!=='function')return;
+  if(!r||!live(r)||!r.providerId||t.phase!=='playing'||typeof provider.poll!=='function')return;
   const d=await provider.poll({slot:r.slot,providerId:r.providerId});
   if(t.run!==r||t.phase!=='playing')return;
   if(d.ready&&d.address){r.state='live';r.address=d.address;}
@@ -538,14 +537,14 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const at=now();
   for(const t of tables.values()){
    if(t.matches.some(m=>live(m)&&at-m.launchedAt>timeoutMin*60e3))abort(t,'The match exceeded the time limit. Entries were refunded.');
-   if(t.run&&(t.run.state==='starting'||t.run.state==='live')&&at-t.run.launchedAt>timeoutMin*3*60e3)abort(t,'The tournament exceeded the time limit. Entries were refunded.');
+   if(t.run&&live(t.run)&&at-t.run.launchedAt>timeoutMin*3*60e3)abort(t,'The tournament exceeded the time limit. Entries were refunded.');
    if(t.phase==='open'&&t.fullAt&&at-t.fullAt>readySeconds*1000){
     const late=seats(t).filter(s=>!s.ready).map(s=>s.id);
     unseat(t,late,(late.length===1?'1 player was':late.length+' players were')+' removed for not pressing Ready in time.');
     continue;
    }
    if(t.phase==='open'&&!t.fullAt&&at-t.touchedAt>openExpireMin*60e3){close(t,null);continue;}
-   if(['complete','error'].includes(t.phase)&&at-t.finishedAt>30*60e3){for(const s of seats(t))if(byUser.get(s.id)===t.id)byUser.delete(s.id);tables.delete(t.id);}
+   if(['complete','error'].includes(t.phase)&&at-t.finishedAt>30*60e3)drop(t);
   }
   // Simulation: a match with only bots in it is decided by itself after a few seconds.
   if(bots==='any')for(const t of tables.values())for(const m of t.matches)
@@ -567,6 +566,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(!m||!finishMatch(t,m,team,team===0?'3 : 1':'1 : 3'))throw fail(409,'That result cannot be counted');
  }
 
+ const readyLeft=t=>t.phase==='open'&&t.fullAt?Math.max(0,Math.ceil((t.fullAt+readySeconds*1000-now())/1000)):null;
  const tagOf=id=>{try{return tag(id)||null;}catch{return null;}};
  const levelOf=id=>{if(isBotId(id))return null;const f=faceit?.peek(id);return f?.status==='ok'?f.level:null;};
  const seatView=(s,viewer)=>({...(s.bot?{bot:s.id}:{}),level:levelOf(s.id),tag:isBotId(s.id)?null:tagOf(s.id),label:name(s.id)||'Player',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
@@ -603,18 +603,13 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  function view(viewer){
   const mine=tables.get(byUser.get(viewer));
   // Queue positions only matter to a viewer whose match is waiting or running.
-  const queue=[];
-  if(mine&&ACTIVE.includes(mine.phase)){
-   for(const t of tables.values())if(ACTIVE.includes(t.phase))for(const m of t.matches)if(m.state==='queued')queue.push(m);
-   for(const t of tables.values())if(t.run?.state==='queued')queue.push(t.run);
-   queue.sort((a,b)=>a.queuedAt-b.queuedAt);
-  }
+  const queue=mine&&ACTIVE.includes(mine.phase)?queuedMatches():[];
   let table=null;
   if(mine){
    const matches=mine.matches.map(m=>matchView(mine,m,viewer,queue));
    const current=matches.find(m=>m.mine&&m.state!=='done')||null;
    table={...summary(mine,viewer),creator:mine.creator===viewer,prize:mine.prize,error:mine.error,notice:mine.notice,
-    readyLeft:mine.phase==='open'&&mine.fullAt?Math.max(0,Math.ceil((mine.fullAt+readySeconds*1000-now())/1000)):null,
+    readyLeft:readyLeft(mine),
     wheel:wheelView(mine),
     canCancel:ACTIVE.includes(mine.phase)&&(mine.creator===viewer||admin()===viewer),
     canAddBot:mine.phase==='open'&&admin()===viewer&&botsAllowed(mine)&&!isFull(mine),
@@ -660,12 +655,10 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  }
  // Operator view: every table, its players and where its matches are.
  function adminView(){
-  const queue=[];
-  for(const t of tables.values())if(ACTIVE.includes(t.phase)){if(t.run?.state==='queued')queue.push(t.run);for(const m of t.matches)if(m.state==='queued')queue.push(m);}
-  queue.sort((a,b)=>a.queuedAt-b.queuedAt);
+  const queue=queuedMatches();
   return {tables:[...tables.values()].sort((a,b)=>b.createdAt-a.createdAt).map(t=>({id:t.id,no:t.no,kind:t.kind,format:t.format,label:(t.kind==='spin'?'SpinCounter ':'')+FORMATS[t.format].label,stake:t.stake,pot:pot(t),commission:t.commission||0,prize:t.prize,
     times:t.spin?.times??null,phase:t.phase,map:t.map?.name||null,levels:t.levels,region:t.region,createdAt:t.createdAt,finishedAt:t.finishedAt,error:t.error,
-    readyLeft:t.phase==='open'&&t.fullAt?Math.max(0,Math.ceil((t.fullAt+readySeconds*1000-now())/1000)):null,
+    readyLeft:readyLeft(t),
     players:seats(t).map(s=>({id:s.bot?null:s.id,label:name(s.id)||'Player',level:levelOf(s.id),ready:s.ready,bot:Boolean(s.bot)})),
     matches:(t.run?[{label:'Server',state:t.run.state,slot:t.run.slot,queuePos:t.run.state==='queued'?queue.indexOf(t.run)+1:null,address:t.run.address}]:[])
      .concat(t.matches.map(m=>({label:m.label,state:m.state,slot:m.slot,score:m.score,queuePos:m.state==='queued'?queue.indexOf(m)+1:null,address:m.address})))})),
