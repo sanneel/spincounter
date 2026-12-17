@@ -87,7 +87,8 @@ body{background:#050505;color:#fafafa}
 #config .modes button>span:not(.squad){display:block;margin-top:4px;color:#f0edf0;font:600 clamp(10px,.97cqw,16px) Club,sans-serif;text-transform:none;white-space:nowrap}
 .squad{position:absolute;inset:0;z-index:-2;pointer-events:none}
 .squad img{position:absolute;left:75%;top:-5%;height:217%;transform:translateX(-50%);filter:drop-shadow(1px 0 4px #12121244)}
-[data-mode="1"] .squad img{left:72%;top:-12%;height:210%}
+/* where she stands in the hover clip (mode-1v1.mp4), so the picture and the clip line up */
+[data-mode="1"] .squad img{left:61%;top:-12%;height:210%}
 #config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.png) center/cover no-repeat;z-index:-3}
 
 /* the Create table button: entry, levels and region are picked in the pop-up it opens */
@@ -509,6 +510,8 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #config .field span{font-size:12px}
  #config .modes{gap:8px 6px}
  #config .modes button{aspect-ratio:5/4;padding:0 0 10px 8px;border-radius:12px}
+ /* a 5:4 card crops the 16:9 clip at the sides, which moves her to about 66% */
+ #config .modes [data-mode="1"] .squad img{left:66%}
  #config .modes button[aria-pressed=true]:before{top:6px;left:6px;width:14px;height:14px;font-size:10px}
  #config .modes [data-mode="2"][aria-pressed=true]:before{top:3px;left:4px;width:12px;height:12px;font-size:9px}
  #config .modes strong{font-size:clamp(15px,4.8vw,23px)}
