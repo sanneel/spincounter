@@ -317,10 +317,10 @@ test('the log is one JSON line per event, the cap counts 24 hours; alerts go to 
  let clock=Date.parse('2026-12-14T10:00:00Z');
  const path=join(dir,'log','payouts.jsonl'),j=makeJournal(path,{now:()=>clock});
  j.add('payout',{id:'a',coin:'BTC',raw:'1000'});clock+=3600e3;
- j.add('payout',{id:'b',coin:'BTC',raw:'2000'});j.add('payout',{id:'b',coin:'BTC',raw:'2000'});j.add('payout',{id:'c',coin:'USD',raw:'5'});
+ j.add('payout',{id:'b',coin:'BTC',raw:'2000',key:'n1'});j.add('payout',{id:'b',coin:'BTC',raw:'2000',key:'n1'});j.add('payout',{id:'c',coin:'USD',raw:'5'});
  assert.equal(readFileSync(path,'utf8').trim().split('\n').length,4);
- assert.equal(j.paidToday('BTC'),3000n,'a withdrawal signed twice counts once');
- assert.equal(j.paidToday('BTC','b'),1000n);
+ assert.equal(j.paidToday('BTC'),3000n,'two transactions on one key count once: only one can be mined');
+ assert.equal(j.paidToday('BTC','n1'),1000n);
  clock+=23.5*3600e3;assert.equal(j.paidToday('BTC'),2000n,'older than 24 hours drops out');
 
  const calls=[];

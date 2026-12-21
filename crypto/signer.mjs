@@ -20,13 +20,13 @@
 // The same hot key pays on every network: its EVM, Bitcoin, Litecoin and TRON addresses.
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {encodeFunctionData,erc20Abi,getAddress,isAddress,parseUnits,formatUnits} from 'viem';
+import {encodeFunctionData,erc20Abi,getAddress,isAddress,parseTransaction,parseUnits,formatUnits} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
 import {readKeyFile,checkKeyNetwork,chainFor,server,sleep} from './tools.mjs';
 import {makeJournal,openRequiredJournal} from './journal.mjs';
 import {makeAlerts} from './alerts.mjs';
 import {addressOfKey} from './hd.mjs';
-import {signUtxoWithdrawal} from './utxo.mjs';
+import {signUtxoWithdrawal,firstInput} from './utxo.mjs';
 import {signTronWithdrawal,compressedOf} from './tron.mjs';
 
 // One withdrawal -> signed transaction. Throws if anything does not add up.
@@ -53,6 +53,12 @@ function capOf(w,chain){
  if(chain.family==='utxo')return {group:chain.coin,decimals:8};
  return {group:'USD',decimals:chain.tokens[w.token]?.decimals??6};
 }
+// What the signed transaction uses up: a nonce (EVM) or a coin (BTC/LTC). TRON has neither, so each signature counts.
+function spendKey(family,chain,signedTx){
+ if(family==='evm')return chain+':nonce:'+(parseTransaction(signedTx).nonce??0);
+ if(family==='utxo')return chain+':'+firstInput(signedTx);
+ return null;
+}
 export const txLink=(chain,txid)=>chain.explorer?chain.explorer+(chain.txPath||'/tx/')+txid:txid;
 
 // privateKey (0x hex) is needed for BTC, LTC and TRON; account (viem) for EVM.
@@ -70,21 +76,28 @@ export async function runOnce({api,account,privateKey,chains,maxAmount,maxCoin={
   }
   const cap=capOf(w,chain),raw=BigInt(w.raw);
   const limit=dailyMax[cap.group]!=null?parseUnits(String(dailyMax[cap.group]),cap.decimals):null;
-  if(limit!==null&&journal.paidToday(cap.group,w.id)+raw>limit){
-   const reason='daily cap';
+  const hold=async(reason,text)=>{
    if(!journal.heldRecently(w.id,reason)){
     journal.add('held',{id:w.id,chain:w.chain,reason,raw:w.raw,units:w.units});
-    await alert(`Withdrawal ${w.id} (S$${w.units}, ${formatUnits(raw,cap.decimals)} ${w.token} on ${chain.name||w.chain}) is waiting: it would pass the signer's 24-hour cap of ${dailyMax[cap.group]} ${cap.group}. It goes out when the cap allows, or raise SIGNER_DAILY_MAX_${cap.group}.`);
+    await alert(`Withdrawal ${w.id} (S$${w.units}, ${formatUnits(raw,cap.decimals)} ${w.token} on ${chain.name||w.chain}) ${text}`);
    }
-   log.log('held',w.id,'daily cap');
+   log.log('held',w.id,reason);
+  };
+  const holdAtCap=()=>hold('daily cap',`is waiting: it would pass the signer's 24-hour cap of ${dailyMax[cap.group]} ${cap.group}. It goes out when the cap allows, or raise SIGNER_DAILY_MAX_${cap.group}.`);
+  const before=journal.payoutOf(w.id);
+  if(before&&['chain','token','raw','to'].some(k=>before[k]!==w[k])){
+   await hold('changed',`is refused: the same withdrawal was already signed for ${before.amount} ${before.token} to ${before.to}, and the website now says ${w.to}. The website may be broken into: run spincounter-signer lock and check it.`);
    continue;
   }
+  if(limit!==null&&journal.paidToday(cap.group,before?.key)+raw>limit){await holdAtCap();continue;}
   const signedTx=family==='utxo'?await signUtxoWithdrawal({w,privateKey:Buffer.from(privateKey.slice(2),'hex'),publicKey:pub,chain,api:chain.api,maxAmount:maxCoin[chain.coin]??(chain.coin==='BTC'?'0.01':'10')})
    :family==='tron'?await signTronWithdrawal({w,privateKey,chain,api:chain.api,maxAmount})
    :await signWithdrawal({w,account,chain,maxAmount});
+  const key=spendKey(family,w.chain,signedTx);
+  if(limit!==null&&journal.paidToday(cap.group,key)+raw>limit){await holdAtCap();continue;}
   // written before the website sees it, so the cap counts it even if the answer is lost
   const amount=formatUnits(raw,cap.decimals);
-  journal.add('payout',{id:w.id,chain:w.chain,coin:cap.group,token:w.token,raw:w.raw,amount,to:w.to,units:w.units});
+  journal.add('payout',{id:w.id,chain:w.chain,coin:cap.group,token:w.token,raw:w.raw,amount,to:w.to,units:w.units,...(key?{key}:{})});
   const r=await api.post('/api/signer/signed',{id:w.id,signedTx});
   journal.add('payout-sent',{id:w.id,chain:w.chain,txid:r.txid,status:r.status});
   await alert(`Payout: ${amount} ${w.token} on ${chain.name||w.chain} to ${w.to} (S$${w.units}). ${r.status==='sent'?'Sent':'Signed, not broadcast yet'}: ${txLink(chain,r.txid)}`);

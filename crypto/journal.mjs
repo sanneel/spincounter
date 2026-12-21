@@ -1,7 +1,8 @@
 // The signer's own record of every payout and sweep: one JSON line each, kept on
 // the signer machine (SIGNER_LOG). It is also what the daily payout cap counts,
 // so the cap holds even if the website is broken into. Entries:
-//   payout       a withdrawal signed, written before the website gets it {id, chain, coin, token, raw, amount, to, units}
+//   payout       a withdrawal signed, written before the website gets it {id, chain, coin, token, raw, amount, to, units, key}
+//                key: the nonce or coin the transaction spends. Only one transaction per key can ever be mined
 //   payout-sent  the website took it                                    {id, chain, txid, status}
 //   held         a withdrawal the signer would not sign                 {id, chain, reason}
 //   sweep        deposits moved into the hot wallet                     {chain, coin, amount, to, txid}
@@ -29,15 +30,21 @@ export function makeJournal(path=null,{now=()=>Date.now(),create=true}={}){
   return e;
  }
  const since=(ms,kind)=>{const from=now()-ms;return all().filter(e=>(!kind||e.kind===kind)&&Date.parse(e.at)>=from);};
- // base units of `coin` paid out in the last 24 hours; a withdrawal signed again (TRON, expired) counts once
- function paidToday(coin,except=null){
-  const seen=new Map();
-  for(const e of since(DAY,'payout'))if(e.coin===coin&&e.id!==except)seen.set(e.id,BigInt(e.raw));
-  return [...seen.values()].reduce((a,b)=>a+b,0n);
+ // base units of `coin` signed away in the last 24 hours. The withdrawal id comes from the website, so it
+ // cannot say two payouts are the same one: only a shared key does.
+ function paidToday(coin,exceptKey=null){
+  const byKey=new Map();let total=0n;
+  for(const e of since(DAY,'payout')){
+   if(e.coin!==coin||(exceptKey&&e.key===exceptKey))continue;
+   const raw=BigInt(e.raw);
+   if(!e.key)total+=raw;else if(raw>(byKey.get(e.key)??0n))byKey.set(e.key,raw);
+  }
+  return [...byKey.values()].reduce((a,b)=>a+b,total);
  }
+ const payoutOf=id=>all().find(e=>e.kind==='payout'&&e.id===id)??null;
  const heldRecently=(id,reason)=>since(DAY,'held').some(e=>e.id===id&&e.reason===reason);
  const last=(kind,chain)=>all().filter(e=>e.kind===kind&&(!chain||e.chain===chain)).at(-1)??null;
- return {add,all,since,paidToday,heldRecently,last,path};
+ return {add,all,since,paidToday,payoutOf,heldRecently,last,path};
 }
 
 // For the signer and sweeper. The log must already be there: deploy/signer/setup.sh

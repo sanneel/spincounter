@@ -183,7 +183,7 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
  function expire(){for(const o of q.expired.all(now()))expireOne(o);}
  function voidOffer(user,why,actor){
   const o=q.offer.get(user);if(!o)return 0;
-  const left=closeOffer(o,'void',String(why||'').slice(0,200)||null);
+  const left=tx(()=>closeOffer(o,'void',String(why||'').slice(0,200)||null));
   store.log(actor,'bonus-void',user,'offer '+o.id+(why?' · '+why:'')+' · S$'+left+' removed');
   return left;
  }

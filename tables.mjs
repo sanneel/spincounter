@@ -400,10 +400,13 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   byUser.delete(uid);
   if(!seats(t).some(s=>byUser.get(s.id)===t.id))tables.delete(t.id);
  }
+ // A refund after the wheel has spun, or once rounds are played, would let the creator undo a bad result.
+ const mayCancel=(t,uid)=>ACTIVE.includes(t.phase)&&(uid===admin()||(uid===t.creator&&t.kind!=='spin'&&!t.matches.some(m=>m.begun)));
  function cancel(uid){
   const t=tables.get(byUser.get(uid));
   if(!t||!ACTIVE.includes(t.phase))throw fail(409,'There is no match to cancel');
   if(uid!==t.creator&&uid!==admin())throw fail(403,'Only the table creator can cancel the match');
+  if(!mayCancel(t,uid))throw fail(409,t.kind==='spin'?'The wheel has already set the prize, so only the operator can cancel this match':'The match is being played, so only the operator can cancel it');
   abort(t,'Match canceled. Entries were refunded.');
  }
 
@@ -522,6 +525,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const d=await provider.poll({slot:m.slot,providerId:m.providerId});
   if(!live(m)||t.phase!=='playing')return;
   if(d.ready&&d.address){m.state='live';m.address=d.address;}
+  if(d.status==='running')m.begun=true;
   if(d.status==='review'){log.error('[match] needs review: server not ready in time or result did not match');abort(t,m.state==='live'?'The MatchZy result did not match the table. Entries were refunded.':'The server was not ready in time or MatchZy could not load the match. Entries were refunded.');return;}
   if(d.status==='canceled'){abort(t,'Match canceled without a winner. Entries were refunded.');return;}
   if(d.status==='finished'&&[0,1].includes(d.winnerTeam))finishMatch(t,m,d.winnerTeam,Array.isArray(d.scores)?d.scores.join(' : '):null);
@@ -616,7 +620,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    table={...summary(mine,viewer),creator:mine.creator===viewer,prize:mine.prize,error:mine.error,notice:mine.notice,
     readyLeft:mine.phase==='open'&&mine.fullAt?Math.max(0,Math.ceil((mine.fullAt+readySeconds*1000-now())/1000)):null,
     wheel:wheelView(mine),
-    canCancel:ACTIVE.includes(mine.phase)&&(mine.creator===viewer||admin()===viewer),
+    canCancel:mayCancel(mine,viewer),
     canAddBot:mine.phase==='open'&&admin()===viewer&&botsAllowed(mine)&&!isFull(mine),
     canRemoveBot:mine.phase==='open'&&admin()===viewer,
     matches,current,

@@ -1,5 +1,7 @@
 # DatHost optional test adapter
 
+**No longer used.** `server.mjs` accepts only `PROVIDER_MODE=mock` or `matchzy` and does not load `provider.mjs`. Kept for reference; for game servers see `MATCHZY.md`.
+
 Default provider is `mock` and makes no DatHost requests. It returns UUID reservations and TEST-NET-1 addresses only. This repo deliberately does **not** buy, clone, delete, or configure any server. No real-money flow is implemented.
 
 ## Live preconditions (only after approval)

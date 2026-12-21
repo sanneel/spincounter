@@ -5,7 +5,8 @@ A small Ubuntu VPS that holds the hot wallet key and the deposit seed. It runs o
 What it does:
 - **Every minute** it signs the withdrawals the website has approved, checking each against its own limits:
   - per payout: `SIGNER_MAX_*`
-  - per 24 hours: `SIGNER_DAILY_MAX_*`
+  - per 24 hours: `SIGNER_DAILY_MAX_*`. Every signed payout counts, whatever withdrawal id the website gives it. A Tron payout signed again after it expired counts twice
+  - a withdrawal that comes back with another address, amount, token or network is refused, with an alert
 - **Twice a day** it moves deposits into the hot wallet. Then it sends everything above the float (`HOT_FLOAT_*`) to your one cold wallet address per network (`COLD_WALLET_*`).
 - **It writes down every payout and sweep** in `/var/log/spincounter-signer/payouts.jsonl` and sends you an alert for each one (Telegram, or a Discord or Slack webhook). It also alerts you about anything it holds back, about a changed cold address, and about a failed sweep. The 24-hour cap is counted from this log, so the log is **append-only**: the signer can add lines but can't shorten, rename or delete it (only root can). If the log is missing, nothing is paid or swept, and you get one alert.
 - **The key file is encrypted** with a passphrase that is never stored on disk. After a reboot, nothing is signed until you run `spincounter-signer unlock`. While it's unlocked, anyone with root on the server can read the passphrase. The setup only allows SSH logins with keys, so keep your key safe, and run `spincounter-signer lock` when you won't be watching the alerts.

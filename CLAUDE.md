@@ -1,0 +1,74 @@
+# SpinCounter
+
+CS2 wagering lobby. Players sign in with Steam, sit at tables, play on DatHost servers through MatchZy or our SpinBracket plugin, and the site settles the stakes. `render.yaml` runs it on test points. Crypto payments exist, are off by default and have only been set up for testnets.
+
+Node 22.13 or newer, ES modules, no framework and no build step. The browser code is plain HTML, CSS and JS in `public/`.
+
+## Commands
+- Install: `npm ci`
+- All tests: `npm test`
+- One file: `node --test security.test.mjs`
+- Run locally: `LOCAL_TEST_LOGIN=yes PORT=3000 npm start`, then open http://127.0.0.1:3000. This gives ten fake Steam accounts, a mock game server and `/admin` without a code. The first account is the host.
+- Load test: `node loadtest.mjs`
+
+Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network and no keys, and must stay that way.
+
+## Where things are
+| File | What it does |
+| --- | --- |
+| `server.mjs` | HTTP routes, Steam sign-in, sessions, admin access, static files, settings from the environment |
+| `tables.mjs` | Tables, seats, ready check, server queue, brackets, settlement, parties |
+| `store.mjs` | SQLite: balances, holds, ledger, bonus, sessions, results, bans, admin log |
+| `wheel.mjs` | Wheel odds and the provably fair spin |
+| `promotions.mjs` | Bonus offers, wagering, daily pack, referrals, linked accounts |
+| `matchzy-provider.mjs`, `servers.mjs` | DatHost control, MatchZy and SpinBracket configs and webhooks |
+| `faceit.mjs`, `leetify.mjs`, `risk.mjs` | Player levels and smurf checks |
+| `totp.mjs`, `admin-totp.mjs` | Authenticator codes for the back office |
+| `crypto/wallet.mjs`, `crypto/monitor.mjs` | Deposits, withdrawals and KYC on the web server |
+| `crypto/signer.mjs`, `crypto/sweeper.mjs`, `crypto/journal.mjs` | Run on the separate signer machine that holds the keys |
+| `plugin/SpinBracket` | C# plugin for CounterStrikeSharp; the built dll is in `plugin/dist` |
+| `public/app.js`, `public/admin.js`, `public/wallet.js` | Lobby, back office and wallet pages |
+
+`provider.mjs` and `DATHOST.md` are an old experiment. `server.mjs` does not load them.
+
+More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt` and `CRYPTO.md` are in Georgian; keep them in Georgian.
+
+## Rules for money
+- Every balance change goes through `store.mjs` inside `tx()` and writes a ledger row. Never update a balance on its own. `tx()` cannot be nested.
+- A stake is held before the player gets the seat. A table settles or refunds once, never both.
+- Balances are whole S$. Bonus S$ is separate, can hold cents and only pays for wheel entries.
+- Once the wheel has spun, only the operator can cancel. A refund a player can trigger after seeing the result breaks the odds.
+- The odds a player saw when joining do not change for that table (wheel and commission).
+
+## Rules for security
+- The web server never holds a private key. The signer does not trust the website: it checks every payout against its own limits and its own journal.
+- Withdrawals need a person and a fresh authenticator code.
+- For anyone but the host, `/admin` and `/api/admin/*` answer with the same 404 as a page that does not exist.
+- Throw `fail(status, message)` for errors the player should see. Any other error becomes "Server error" and is logged without details for the visitor.
+- The content security policy blocks inline scripts, inline styles and `onclick=` style attributes. Put them in the js and css files.
+- Escape or use `textContent` for anything that comes from a player, Steam or FACEIT.
+- A new file in `public/` is served only after it is added to `assets` in `server.mjs`.
+- Webhooks are checked with a separate token per match. Keep the exact roster and score checks.
+- Secrets live in the Render dashboard or on the signer machine. Never in the code, the docs, the tests or a log line.
+
+## Working here
+- Match the code around you: short names, one space of indentation, few helper layers, no new dependency without a good reason.
+- Comment only when the reason is not clear from the code. Plain words, no double hyphens.
+- A bug fix comes with a test that fails without it. Security tests go in `security.test.mjs`.
+- Check visual changes in a browser at desktop and phone width.
+- If a rule players can see changes, update the FAQ in `public/index.html` and the matching .md file.
+- Changes in `crypto/signer.mjs`, `sweeper.mjs`, `journal.mjs` or `utxo.mjs` reach the signer machine only after `deploy/signer/bundle.ps1` and `spincounter-signer update`.
+- The plugin needs the .NET 10 SDK. If you change the C# code and cannot build it, say so: the dll in `plugin/dist` is then out of date.
+
+## Ask first
+- Starting a real DatHost server or using `PROVIDER_MODE=matchzy` with real credentials (it costs money).
+- Turning on `CRYPTO_PAYMENTS` or `CRYPTO_MAINNET` anywhere, or sending any transaction.
+- Deploying, or changing `render.yaml`.
+- Deleting or migrating data in an existing database.
+
+## Known gaps
+- The no-show rule in the plugin (cancel and refund after 5 minutes) has to change before real money.
+- Tables, queues and parties live in memory. A restart refunds held stakes but ends running matches, and can leave a rented server on.
+- No limit on what the house can lose: a stake of 1000 with a 100x slice pays 100,000.
+- Render's free plan has no disk, so balances and sign-ins are lost on every restart there.
+- Nothing has been checked against live DatHost, MatchZy or the plugin on a real server.

@@ -5,12 +5,12 @@
 (()=>{
  const offers=[
   {name:'Ignition', operator:true, duration:7000, color:'#ff681d'},
-  {name:'Tiger',    art:'/assets/banners/duo1.png', half:'top',    color:'#ff8a26'},
-  {name:'Frost',    art:'/assets/banners/duo1.png', half:'bottom', color:'#6caaff'},
-  {name:'Phantom',  art:'/assets/banners/duo2.png', half:'top',    color:'#c999ff'},
-  {name:'Champion', art:'/assets/banners/duo2.png', half:'bottom', color:'#ffbf48'},
-  {name:'Inferno',  art:'/assets/banners/duo3.png', half:'top',    color:'#ff5636'},
-  {name:'Arctic',   art:'/assets/banners/duo3.png', half:'bottom', color:'#ff9c4a'}
+  {name:'Tiger',    art:'/assets/banners/duo1.webp', half:'top',    color:'#ff8a26'},
+  {name:'Frost',    art:'/assets/banners/duo1.webp', half:'bottom', color:'#6caaff'},
+  {name:'Phantom',  art:'/assets/banners/duo2.webp', half:'top',    color:'#c999ff'},
+  {name:'Champion', art:'/assets/banners/duo2.webp', half:'bottom', color:'#ffbf48'},
+  {name:'Inferno',  art:'/assets/banners/duo3.webp', half:'top',    color:'#ff5636'},
+  {name:'Arctic',   art:'/assets/banners/duo3.webp', half:'bottom', color:'#ff9c4a'}
  ];
  const defaults={
   tag:'Welcome offer',

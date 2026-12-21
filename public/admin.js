@@ -245,7 +245,8 @@
     set("commissionMsg",ok?"":"A whole percent from 0 to "+data.commissionMax+".");
   }
   by("commissionInput").oninput=commissionMath;
-  by("commissionSave").onclick=async()=>{try{await post("/api/admin/commission",{percent:Number(by("commissionInput").value)});set("commissionMsg","Saved. New tables use it.");await refresh();}catch(e){set("commissionMsg",e.message);}};
+  by("commissionForm").addEventListener("submit",e=>{e.preventDefault();if(!by("commissionSave").disabled)by("commissionSave").click();});
+  by("commissionSave").onclick=async()=>{try{await post("/api/admin/commission",{percent:Number(by("commissionInput").value)});await refresh();set("commissionMsg","Saved. New tables use it.");}catch(e){set("commissionMsg",e.message);}};
   by("wheelSave").onclick=async()=>{try{await post("/api/admin/wheel",{segments:wheelDraft});set("wheelMsg","Saved. New matches use this wheel.");wheelDraft=null;await refresh();}catch(e){set("wheelMsg",e.message);}};
 
   /* ---------- smurf rules ---------- */
