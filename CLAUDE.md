@@ -38,6 +38,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), 
 - A stake is held before the player gets the seat. A table settles or refunds once, never both.
 - Balances are whole S$. Bonus S$ is separate, can hold cents and only pays for wheel entries.
 - Once the wheel has spun, only the operator can cancel. A refund a player can trigger after seeing the result breaks the odds.
+- No-shows forfeit; see `no-show.test.mjs`. When nobody is left in a SpinCounter match the prize is split, never refunded.
 - The odds a player saw when joining do not change for that table (wheel and commission).
 
 ## Rules for security
@@ -58,7 +59,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), 
 - Check visual changes in a browser at desktop and phone width.
 - If a rule players can see changes, update the FAQ in `public/index.html` and the matching .md file.
 - Changes in `crypto/signer.mjs`, `sweeper.mjs`, `journal.mjs` or `utxo.mjs` reach the signer machine only after `deploy/signer/bundle.ps1` and `spincounter-signer update`.
-- The plugin needs the .NET 10 SDK. If you change the C# code and cannot build it, say so: the dll in `plugin/dist` is then out of date.
+- The plugin needs the .NET 10 SDK (`apt-get install dotnet-sdk-10.0` on Ubuntu 24.04). If you change the C# code and cannot build it, say so: the dll in `plugin/dist` is then out of date.
 
 ## Ask first
 - Starting a real DatHost server or using `PROVIDER_MODE=matchzy` with real credentials (it costs money).
@@ -67,7 +68,8 @@ More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), 
 - Deleting or migrating data in an existing database.
 
 ## Known gaps
-- The no-show rule in the plugin (cancel and refund after 5 minutes) has to change before real money.
+- No-shows are forfeits only on servers with SpinBracket 0.4.0. SpinCounter tables without `SPIN_BRACKET_ONE_SERVER=yes` still refund when a match never starts or runs past the time limit, so keep it on for real money.
+- A SpinCounter match that runs past `MATCH_TIMEOUT_MINUTES` is refunded, which a losing player could try to reach by stalling.
 - Tables, queues and parties live in memory. A restart refunds held stakes but ends running matches, and can leave a rented server on.
 - No limit on what the house can lose: a stake of 1000 with a 100x slice pays 100,000.
 - Render's free plan has no disk, so balances and sign-ins are lost on every restart there.

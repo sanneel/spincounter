@@ -8,7 +8,15 @@
 //     "players": ["<semi A p1>", "<semi A p2>", "<semi B p1>", "<semi B p2>"],
 //     "events_url": "https://.../api/matchzy/webhook", "events_auth": "Bearer ..." , "cvars": { "mp_freezetime": "2" } }
 // Events are POSTed to events_url with that Authorization header:
-//   spin_bracket_loaded, spin_match_start, spin_round_end, spin_match_end, spin_bracket_end, spin_bracket_error
+//   spin_bracket_loaded, spin_match_wait, spin_match_start, spin_round_end, spin_match_end, spin_match_void,
+//   spin_bracket_end, spin_bracket_error
+//
+// No-shows: a match waits 5 minutes for its players (2 minutes after the first match). Whoever is not on the server
+// by then forfeits. If neither player is there, nobody goes through (spin_match_void).
+//
+// 1v1 matches run by MatchZy can be watched for no-shows too, with the match's own MatchZy config:
+//   spin_watch_url "<https url>" "<Authorization header value>"
+// After 5 minutes it reports who is on the server (spin_no_show) and the website decides the match.
 //
 // "bots": [ids] (optional) marks seats played by CS2 bots, for tests. Bot IDs are not Steam accounts.
 // Only the 4 listed SteamIDs may join; everyone else is kicked. The two players of the current match are put on
@@ -39,6 +47,20 @@ public class BracketConfig
     [JsonPropertyName("bots")] public List<string> Bots { get; set; } = new();
 }
 
+public class WatchTeam
+{
+    [JsonPropertyName("players")] public Dictionary<string, string> Players { get; set; } = new();
+}
+
+// The parts of a MatchZy match config the no-show watch needs.
+public class WatchConfig
+{
+    [JsonPropertyName("matchid")] public long MatchId { get; set; }
+    [JsonPropertyName("team1")] public WatchTeam Team1 { get; set; } = new();
+    [JsonPropertyName("team2")] public WatchTeam Team2 { get; set; } = new();
+    [JsonPropertyName("cvars")] public Dictionary<string, string> Cvars { get; set; } = new();
+}
+
 class Match
 {
     public required string Name;          // semi_a, semi_b, final
@@ -50,12 +72,15 @@ class Match
 public class SpinBracket : BasePlugin
 {
     public override string ModuleName => "SpinBracket";
-    public override string ModuleVersion => "0.3.7";
+    public override string ModuleVersion => "0.4.0";
     public override string ModuleAuthor => "SpinCounter";
     public override string ModuleDescription => "4-player bracket (two semifinals and a final) on one server";
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+    const int JoinSeconds = 300, RejoinSeconds = 120;   // before the first match, before the later ones
+    const double AwaySeconds = 90, AwayTotal = 180;     // per disconnect, and for one player over a whole match
 
     BracketConfig? cfg;
     readonly List<Match> matches = new();
@@ -68,6 +93,8 @@ public class SpinBracket : BasePlugin
     static readonly Random Coin = new();
     bool awaitRoundStart;                 // after a (re)start, the round that ends before the next round start is not a real one
     readonly Dictionary<ulong, Timer> disconnectTimers = new();
+    readonly Dictionary<ulong, DateTime> awaySince = new();
+    readonly Dictionary<ulong, double> awayUsed = new();
     // Rifle each player spawns with; chosen in chat with !ak, !m4 (M4A4) or !m4s (M4A1-S). AK until they choose.
     readonly Dictionary<ulong, string> rifles = new();
     static readonly Dictionary<string, (string Item, string Name)> RifleCommands = new()
@@ -84,6 +111,7 @@ public class SpinBracket : BasePlugin
     string? bootWorkshop; int mapStarts;  // +host_workshop_map from the command line: the second map start after boot
     Task sendChain = Task.CompletedTask;  // events leave one at a time, in order
     Timer? noShowTimer;
+    Timer? watchTimer;
 
     // Settings that make a duel: short waits, no halftime/overtime, no bots, teams not auto-balanced.
     static readonly Dictionary<string, string> BaseCvars = new()
@@ -102,6 +130,7 @@ public class SpinBracket : BasePlugin
     public override void Load(bool hotReload)
     {
         AddCommand("spin_bracket_load_url", "Load a SpinCounter bracket: spin_bracket_load_url <url> <auth header value>", OnLoadUrl);
+        AddCommand("spin_watch_url", "Report no-shows of a MatchZy match: spin_watch_url <url> <auth header value>", OnWatchUrl);
         AddCommand("spin_bracket_cancel", "Cancel the running bracket", (caller, info) => { if (caller == null) Cancel("canceled from console"); });
         AddCommandListener("jointeam", OnJoinTeam);
         AddCommand("spin_bracket_status", "Show the bracket state", (caller, info) => { if (caller == null) Console.WriteLine(StatusLine()); });
@@ -172,10 +201,13 @@ public class SpinBracket : BasePlugin
         string.Join(" | ", matches.Select(m => $"{m.Name} {m.A} {m.WinsA}:{m.WinsB} {m.B}"));
 
     // ---- loading ----
-    void OnLoadUrl(CCSPlayerController? caller, CommandInfo info)
+    void OnLoadUrl(CCSPlayerController? caller, CommandInfo info) => Fetch<BracketConfig>(caller, info, Start);
+    void OnWatchUrl(CCSPlayerController? caller, CommandInfo info) => Fetch<WatchConfig>(caller, info, StartWatch);
+
+    void Fetch<T>(CCSPlayerController? caller, CommandInfo info, Action<T?> then) where T : class
     {
         if (caller != null) return;                          // server console only
-        if (info.ArgCount < 2) { Log("usage: spin_bracket_load_url <url> [auth header value]"); return; }
+        if (info.ArgCount < 2) { Log($"usage: {info.GetArg(0)} <url> [auth header value]"); return; }
         var url = info.GetArg(1);
         var auth = info.ArgCount >= 4 ? info.GetArg(3) : info.ArgCount >= 3 ? info.GetArg(2) : "";
         if (!url.StartsWith("https://")) { Log("refusing non-https url"); return; }
@@ -188,8 +220,8 @@ public class SpinBracket : BasePlugin
                 using var res = await Http.SendAsync(req);
                 var body = await res.Content.ReadAsStringAsync();
                 if (!res.IsSuccessStatusCode) { Log($"config request failed: HTTP {(int)res.StatusCode}"); return; }
-                var parsed = JsonSerializer.Deserialize<BracketConfig>(body);
-                Server.NextFrame(() => Start(parsed));
+                var parsed = JsonSerializer.Deserialize<T>(body);
+                Server.NextFrame(() => then(parsed));
             }
             catch (Exception e) { Log($"config request failed: {e.Message}"); }
         });
@@ -201,6 +233,7 @@ public class SpinBracket : BasePlugin
             c.FirstTo < 1 || c.FirstTo > 16 || !c.Players.All(p => ulong.TryParse(p, out _)) || !c.Bots.All(c.Players.Contains))
         { Log("invalid bracket config"); return; }
         if (cfg != null) { Log("a bracket is already running; cancel it first"); return; }
+        watchTimer?.Kill(); watchTimer = null;
         cfg = c;
         roster = c.Players.Select(ulong.Parse).ToHashSet();
         botIds = c.Bots.Select(ulong.Parse).ToHashSet();
@@ -337,8 +370,9 @@ public class SpinBracket : BasePlugin
         var p = ev.Userid;
         if (cfg == null || p == null || !p.IsValid || p.IsBot) return HookResult.Continue;
         if (!roster.Contains(p.SteamID)) { Kick(p, "Not in this bracket"); return HookResult.Continue; }
-        if (disconnectTimers.Remove(p.SteamID, out var t)) t.Kill();
         var id = p.SteamID;
+        if (disconnectTimers.Remove(id, out var t)) t.Kill();
+        if (awaySince.Remove(id, out var since)) awayUsed[id] = awayUsed.GetValueOrDefault(id) + (DateTime.UtcNow - since).TotalSeconds;
         AddTimer(1f, () =>
         {
             var player = Find(id);
@@ -363,13 +397,14 @@ public class SpinBracket : BasePlugin
         var m = Current();
         if (live && m != null && (id == m.A || id == m.B))
         {
-            Log($"{id} left during {m.Name}: paused, 90 s to return");
+            if (disconnectTimers.ContainsKey(id)) return HookResult.Continue;   // gave up while reconnecting: the first countdown goes on
+            var left = (float)Math.Max(1, Math.Min(AwaySeconds, AwayTotal - awayUsed.GetValueOrDefault(id)));
+            Log($"{id} left during {m.Name}: paused, {left:0} s to return");
+            awaySince[id] = DateTime.UtcNow;
             paused = true;
             Server.NextFrame(() => Server.ExecuteCommand("mp_warmup_start"));
-            Server.PrintToChatAll(" \x04[SpinCounter]\x01 A player left. 90 seconds to come back.");
-            // 90 seconds to come back, then the opponent wins the match
-            if (disconnectTimers.Remove(id, out var old)) old.Kill();
-            disconnectTimers[id] = AddTimer(90f, () =>
+            Server.PrintToChatAll($" \x04[SpinCounter]\x01 A player left. {left:0} seconds to come back, then the opponent wins.");
+            disconnectTimers[id] = AddTimer(left, () =>
             {
                 disconnectTimers.Remove(id);
                 var cur = Current();
@@ -397,7 +432,12 @@ public class SpinBracket : BasePlugin
         var a = FindIn(m, m.A); var b = FindIn(m, m.B);
         if (a == null || b == null)                   // wait until both players are on the server
         {
-            noShowTimer ??= AddTimer(300f, () => { noShowTimer = null; Cancel("a player did not show up"); });
+            if (noShowTimer != null) return;
+            var seconds = current == 0 ? JoinSeconds : RejoinSeconds;
+            Log($"{m.Name}: waiting {seconds} s for its players");
+            Send(new { @event = "spin_match_wait", match = m.Name, seconds });
+            Server.PrintToChatAll($" \x04[SpinCounter]\x01 {Label(m)}: waiting for a player. Not here in {seconds / 60} minutes means a forfeit.");
+            noShowTimer = AddTimer(seconds, () => { noShowTimer = null; NoShow(m); });
             return;
         }
         noShowTimer?.Kill(); noShowTimer = null; paused = false;
@@ -413,6 +453,22 @@ public class SpinBracket : BasePlugin
         Server.PrintToChatAll($" \x04[SpinCounter]\x01 {Label(m)}: {a.PlayerName} vs {b.PlayerName}, first to {cfg.FirstTo}");
         if (!AwpMode) Server.PrintToChatAll(" \x04[SpinCounter]\x01 Rifle: type !ak, !m4 (M4A4) or !m4s (M4A1-S) in chat.");
         Send(new { @event = "spin_match_start", match = m.Name, players = new[] { m.A.ToString(), m.B.ToString() } });
+    }
+
+    void NoShow(Match m)
+    {
+        if (cfg == null || live || Current() != m) return;
+        bool a = botIds.Contains(m.A) || Find(m.A) != null, b = botIds.Contains(m.B) || Find(m.B) != null;
+        if (a && b) { TryStartCurrent(); return; }
+        if (a || b)
+        {
+            Server.PrintToChatAll($" \x04[SpinCounter]\x01 {Label(m)}: a player did not show up, the opponent wins.");
+            EndMatch(m, a ? m.A : m.B, forfeit: true);
+            return;
+        }
+        Log($"{m.Name}: neither player showed up");
+        Send(new { @event = "spin_match_void", match = m.Name });
+        if (m.Name == "final") Finish(); else Advance();
     }
 
     static string Label(Match m) => m.Name switch { "semi_a" => "Semifinal A", "semi_b" => "Semifinal B", _ => "Final" };
@@ -447,7 +503,7 @@ public class SpinBracket : BasePlugin
         if (cfg == null) return;
         live = false; paused = false;
         foreach (var timer in disconnectTimers.Values) timer.Kill();
-        disconnectTimers.Clear();
+        disconnectTimers.Clear(); awaySince.Clear(); awayUsed.Clear();
         m.Winner = winner; m.Loser = winner == m.A ? m.B : m.A;
         Log($"{m.Name} won by {winner} {m.WinsA}:{m.WinsB}{(forfeit ? " (forfeit)" : "")}");
         Send(new { @event = "spin_match_end", match = m.Name, winner = m.Winner.ToString(), loser = m.Loser.ToString(), score = new[] { m.WinsA, m.WinsB }, forfeit });
@@ -462,13 +518,29 @@ public class SpinBracket : BasePlugin
         });
         if (m.Name == "final")
         {
-            Send(new { @event = "spin_bracket_end", winner = m.Winner.ToString() });
-            Server.PrintToChatAll($" \x04[SpinCounter]\x01 Winner: {(botIds.Contains(m.Winner) ? "BOT" : Find(m.Winner)?.PlayerName ?? m.Winner.ToString())}");
-            Finish();   // at once: the site may load the next match on this server within seconds
+            Champion(m.Winner);
             return;
         }
-        if (matches.Count == 2 && matches.All(x => x.Winner != 0))
-            matches.Add(new Match { Name = "final", A = matches[0].Winner, B = matches[1].Winner });
+        Advance();
+    }
+
+    void Champion(ulong id)
+    {
+        Send(new { @event = "spin_bracket_end", winner = id.ToString() });
+        Server.PrintToChatAll($" \x04[SpinCounter]\x01 Winner: {(botIds.Contains(id) ? "BOT" : Find(id)?.PlayerName ?? id.ToString())}");
+        Finish();   // at once: the site may load the next match on this server within seconds
+    }
+
+    // After a semifinal: the next match, or the end if a semifinal had nobody in it.
+    void Advance()
+    {
+        if (current == 1)
+        {
+            var through = matches.Where(x => x.Winner != 0).Select(x => x.Winner).ToList();
+            if (through.Count == 1) { Champion(through[0]); return; }
+            if (through.Count == 0) { Finish(); return; }
+            matches.Add(new Match { Name = "final", A = through[0], B = through[1] });
+        }
         current++;
         AddTimer(5f, TryStartCurrent);
     }
@@ -483,7 +555,7 @@ public class SpinBracket : BasePlugin
     void Finish()
     {
         foreach (var t in disconnectTimers.Values) t.Kill();
-        disconnectTimers.Clear();
+        disconnectTimers.Clear(); awaySince.Clear(); awayUsed.Clear();
         noShowTimer?.Kill(); noShowTimer = null;
         cfg = null; matches.Clear(); current = -1; live = false; paused = false; waitingForMap = false; roster.Clear();
         if (botIds.Count > 0) Server.ExecuteCommand("bot_kick");
@@ -492,14 +564,36 @@ public class SpinBracket : BasePlugin
         Log("bracket finished");
     }
 
+    // ---- no-shows in a MatchZy match ----
+    void StartWatch(WatchConfig? w)
+    {
+        if (w == null || cfg != null) return;
+        var url = w.Cvars.GetValueOrDefault("matchzy_remote_log_url", "");
+        var auth = w.Cvars.GetValueOrDefault("matchzy_remote_log_header_value", "");
+        var ids = w.Team1.Players.Keys.Concat(w.Team2.Players.Keys).ToList();
+        if (!url.StartsWith("https://") || ids.Count < 2 || !ids.All(p => ulong.TryParse(p, out _))) { Log("invalid match config to watch"); return; }
+        watchTimer?.Kill();
+        Log($"watching match {w.MatchId}: {JoinSeconds} s for its players to join");
+        Post(url, auth, w.MatchId, new { @event = "spin_match_wait", seconds = JoinSeconds });
+        watchTimer = AddTimer(JoinSeconds, () =>
+        {
+            watchTimer = null;
+            var present = ids.Where(p => Find(ulong.Parse(p)) != null).ToArray();
+            if (present.Length < ids.Count) Post(url, auth, w.MatchId, new { @event = "spin_no_show", present });
+        });
+    }
+
     // ---- events to the website ----
     void Send(object payload)
     {
-        if (cfg == null) return;
-        var url = cfg.EventsUrl; var auth = cfg.EventsAuth;
+        if (cfg != null) Post(cfg.EventsUrl, cfg.EventsAuth, cfg.BracketId, payload);
+    }
+
+    void Post(string url, string auth, long matchId, object payload)
+    {
         // matchid first so the website can find the bracket; payload fields are merged in
         var doc = JsonSerializer.SerializeToNode(payload, Json)!.AsObject();
-        doc["matchid"] = cfg.BracketId;
+        doc["matchid"] = matchId;
         var body = doc.ToJsonString();
         sendChain = sendChain.ContinueWith(async _ =>
         {

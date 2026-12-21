@@ -849,13 +849,14 @@
     const cur=t.current;
     let status=PHASE_TEXT[t.phase]||"";
     if(["waiting","playing"].includes(t.phase)){
+      const forfeit=cur&&cur.joinLeft!==null?" A player who is not on the server in "+Math.floor(cur.joinLeft/60)+":"+String(cur.joinLeft%60).padStart(2,"0")+" forfeits.":"";
       if(t.out)status="You are out. You can follow the final here.";
       else if(cur?.state==="queued")status=cur.label+": in queue ("+cur.queuePos+"). Starts when the server is free.";
       else if(cur?.state==="starting")status=cur.label+": "+(state.servers?.warm||state.servers?.busy?"loading the match on the server…":"server is starting, 1–2 minutes…");
-      else if(cur?.state==="live")status=cur.label+": connect to the server.";
+      else if(cur?.state==="live")status=cur.label+": connect to the server."+forfeit;
       else if(cur?.state==="waiting"&&t.server){
         const sv=t.server;
-        status=sv.state==="queued"?"Waiting for a server (queue position "+sv.queuePos+").":sv.state==="starting"?"server is starting, 1–2 minutes…":"Join the server and wait: "+cur.label+" starts once both players are in.";
+        status=sv.state==="queued"?"Waiting for a server (queue position "+sv.queuePos+").":sv.state==="starting"?"server is starting, 1–2 minutes…":"Join the server and wait: "+cur.label+" starts once both players are in."+forfeit;
       }
       else if(t.bracket)status="Waiting for the other semifinal.";
     }
@@ -905,6 +906,8 @@
     // in a one-server bracket everyone joins the same server right away (spectators watch until their match)
     const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&validAddress(address);
     show("connection",connectable);
+    // time to join is short, so the server goes above the wheel once it has landed
+    by("tableView").classList.toggle("join",connectable&&spin&&!t.out&&by("stage").classList.contains("landed"));
     if(connectable){
       set("ip","connect "+address);
       if(state.mode==="mock"){by("connect").href="#";set("connect","Connect (demo)");}
@@ -915,8 +918,8 @@
       const r=t.result,won=r.won;
       by("resultBox").className="card panel result"+(won?" win":"");
       set("resultBadge",won?"You won":"Match finished");by("resultBadge").className="badge "+(won?"ok":"");
-      set("resultTitle",won?"You won the "+(t.bracket?"tournament":"match"):r.winners.join(", ")+" won");
-      set("resultAmount",won?"+"+money(r.each)+" added to your balance"+(t.kind==="spin"&&t.wheel?.result?" ("+times(t.wheel.result.times)+" on the wheel)":""):seat?"Your "+money(t.stake)+" entry went to the winner":"");
+      set("resultTitle",won?"You won the "+(t.bracket?"tournament":"match"):r.split?"Nobody joined the server":r.winners.join(", ")+" won");
+      set("resultAmount",r.split?(r.paid?"The prize was split. +"+money(r.each)+" added to your balance":"The prize was split between the finalists"):won?"+"+money(r.each)+" added to your balance"+(t.kind==="spin"&&t.wheel?.result?" ("+times(t.wheel.result.times)+" on the wheel)":""):seat?"Your "+money(t.stake)+" entry went to the winner":"");
       set("resultScore",r.score||"—");
       set("resultFormat",modeName(t.kind,t.format));
       set("resultRef",t.id.slice(0,8).toUpperCase());
@@ -944,7 +947,7 @@
         if(i)vs.append(el("span","vs","bm-x"));
         vs.append(el("span",side.map(p=>p.label).join(" + "),"bm-side"+(m.winnerTeam===i?" won":"")+(side.some(p=>p.me)?" me":"")));
       });
-      li.append(vs,el("span",(m.state==="queued"&&m.queuePos?"Queue "+m.queuePos:MATCH_STATE[m.state])+(m.score?", "+m.score:""),"bm-state"));
+      li.append(vs,el("span",(m.state==="queued"&&m.queuePos?"Queue "+m.queuePos:MATCH_STATE[m.state])+(m.nobody?", no show":m.forfeit?", forfeit":m.score?", "+m.score:""),"bm-state"));
       return li;
     });
     if(!list.some(m=>m.label==="Final")){

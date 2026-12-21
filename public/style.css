@@ -258,6 +258,9 @@ h3{font-size:17px;font-weight:700}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
 .actions .btn.big{width:auto;flex:1 1 220px}
 #matchBox{display:grid;gap:16px}
+#tableView.join:not([hidden]){display:flex;flex-direction:column}
+#tableView.join>.room-grid{order:-1;margin-bottom:16px}
+#tableView.join>*{flex:none}
 #matchBox>.actions{margin-top:0}
 #matchBox>.actions:not(:has(.btn:not([hidden]))){display:none}
 .connect{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px}

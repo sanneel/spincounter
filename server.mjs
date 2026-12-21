@@ -252,7 +252,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     warning:flag?.warning||null,tag:flag?.tag||null,banned:bans.get(id)?.reason||null}:null,
    canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,wheel:wheelPublic(),stake:{min:STAKE_MIN,max:STAKE_MAX},commission,
    maps,allowCustomMap,clips:clips.list,...lobby.view(id),
-   recent:recent.map(r=>({kind:r.kind,format:r.format,times:r.times??null,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(person)}))};
+   recent:recent.filter(r=>r.winners.length).map(r=>({kind:r.kind,format:r.format,times:r.times??null,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(person)}))};
  }
  async function body(req){
   const chunks=[];let bytes=0;

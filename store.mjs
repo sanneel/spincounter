@@ -191,7 +191,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   // A paid-out match: what each player won or lost against their entry.
   saveResult:r=>tx(()=>{
    q.result.run(r.tableId,r.kind,r.format,r.stake,r.prize,r.each,JSON.stringify(r.winners),r.score??null,r.finishedAt,r.times??null,r.pot??null);
-   for(const user of r.players){const won=r.winners.includes(user);q.playerResult.run(user,r.tableId,won?1:0,(won?r.each:0)-r.stake,r.finishedAt);}
+   for(const user of r.players){const paid=(r.paid||r.winners).includes(user);q.playerResult.run(user,r.tableId,r.winners.includes(user)?1:0,(paid?r.each:0)-r.stake,r.finishedAt);}
   }),
   recentResults:n=>q.recent.all(n).map(resultRow),
   history:(user,n)=>q.history.all(user,n).map(r=>({...resultRow(r),won:Boolean(r.won),delta:r.delta})),

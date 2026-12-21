@@ -451,13 +451,15 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(ev.type==='error'){abort(t,'The tournament stopped on the server. Entries were refunded.');return;}
   const m=t.matches[STAGE_INDEX[ev.match]];
   if(!m)return;
-  if(ev.type==='match_start'){m.state='live';m.launchedAt=now();return;}
+  if(ev.type==='wait'){m.joinBy=now()+ev.seconds*1000;return;}
+  if(ev.type==='match_start'){m.state='live';m.launchedAt=now();m.joinBy=null;return;}
   if(ev.type==='match_end'){
    if(m.state!=='live')m.state='live';
    const team=m.teams.findIndex(side=>side.includes(ev.winner));
-   finishMatch(t,m,team,ev.score);
-   if(t.phase==='complete')releaseRun(t);
+   finishMatch(t,m,team,ev.score,ev.forfeit);
   }
+  if(ev.type==='void')nobodyCame(t,m);
+  if(t.phase==='complete')releaseRun(t);
  }
  function releaseRun(t){
   const r=t.run;if(!r||r.state==='done')return;
@@ -471,24 +473,41 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   for(const m of t.matches){const was=m.state;m.state='done';if(!t.run&&(was==='starting'||was==='live')){m.failed=true;release(m);}}
   if(t.run){t.run.failed=true;releaseRun(t);}
  }
- function finishMatch(t,m,team,score){
+ function finishMatch(t,m,team,score,forfeit=false){
   if(!live(m)||t.phase!=='playing'||![0,1].includes(team))return false;
-  m.state='done';m.winnerTeam=team;m.score=typeof score==='string'&&/^\d{1,3}\s*:\s*\d{1,3}$/.test(score)?score:null;
+  m.state='done';m.winnerTeam=team;m.forfeit=forfeit;m.score=typeof score==='string'&&/^\d{1,3}\s*:\s*\d{1,3}$/.test(score)?score:null;
   release(m);
-  const final=t.matches.find(x=>x.label==='Final');
-  if(t.bracket&&!final){
-   if(t.matches.every(x=>x.state==='done')){const f=addMatch(t,'Final',t.matches.map(x=>x.teams[x.winnerTeam]));if(t.run)f.state='waiting';}
-   schedule();return true;
+  if(t.bracket&&m.label!=='Final')semisDone(t);
+  else pay(t,m.teams[team],m.score);
+  return true;
+ }
+ // Neither player joined. A refund would let friends skip a bad spin by staying away, so in a SpinCounter match the
+ // other semifinal goes on for the whole prize, and with nobody left the prize is split.
+ function nobodyCame(t,m){
+  if(t.phase!=='playing'||m.state==='done')return;
+  if(t.kind!=='spin'){abort(t,'Nobody joined the server. Entries were refunded.');return;}
+  m.state='done';m.nobody=true;release(m);
+  if(m.label==='Final')pay(t,m.teams.flat(),null,true);
+  else semisDone(t);
+ }
+ function semisDone(t){
+  if(t.matches.every(x=>x.state==='done')){
+   const through=t.matches.filter(x=>x.winnerTeam!==null).map(x=>x.teams[x.winnerTeam]);
+   if(through.length===2){const f=addMatch(t,'Final',through);if(t.run)f.state='waiting';}
+   else if(through.length===1)pay(t,through[0],null);
+   else pay(t,seats(t).map(s=>s.id),null,true);
   }
-  // last match decided: pay the prize
-  const winners=m.teams[team],each=Math.floor(t.prize/winners.length);
+  schedule();
+ }
+ // The last match is decided. split: nobody won, the prize goes back in equal parts.
+ function pay(t,winners,score,split=false){
+  const each=Math.floor(t.prize/winners.length);
   // the winning team's captain leads the list (the lobby names a 5v5 team after them): the table's creator, else the first to sit
   // a seat the party leader paid for pays out to the leader
   ledger.settle(t.id,humans(winners).map(id=>[payerOf(t,id),each]));
-  t.phase='complete';t.finishedAt=now();t.result={winners,each,score:m.score};
-  try{onResult({tableId:t.id,kind:t.kind,format:t.format,times:t.spin?.times??null,pot:pot(t),stake:t.stake,prize:t.prize,each,winners:captainFirst(t,humans(winners)),players:humans(seats(t).map(s=>s.id)),score:m.score,finishedAt:t.finishedAt});}
+  t.phase='complete';t.finishedAt=now();t.result={winners,each,score,split};
+  try{onResult({tableId:t.id,kind:t.kind,format:t.format,times:t.spin?.times??null,pot:pot(t),stake:t.stake,prize:t.prize,each,winners:split?[]:captainFirst(t,humans(winners)),paid:humans(winners),players:humans(seats(t).map(s=>s.id)),score,finishedAt:t.finishedAt});}
   catch(e){log.error('[result] could not save:',String(e?.message||e).slice(0,200));}
-  return true;
  }
  // Free the slot. Keep the server running when tables still want it, so the next match starts at once.
  // The slot stays busy until a start call still in flight has settled, so two starts never overlap on one server.
@@ -526,9 +545,12 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(!live(m)||t.phase!=='playing')return;
   if(d.ready&&d.address){m.state='live';m.address=d.address;}
   if(d.status==='running')m.begun=true;
+  m.joinBy=d.joinBy??null;
   if(d.status==='review'){log.error('[match] needs review: server not ready in time or result did not match');abort(t,m.state==='live'?'The MatchZy result did not match the table. Entries were refunded.':'The server was not ready in time or MatchZy could not load the match. Entries were refunded.');return;}
   if(d.status==='canceled'){abort(t,'Match canceled without a winner. Entries were refunded.');return;}
-  if(d.status==='finished'&&[0,1].includes(d.winnerTeam))finishMatch(t,m,d.winnerTeam,Array.isArray(d.scores)?d.scores.join(' : '):null);
+  // after a no-show MatchZy still has the match loaded, so the server has to restart
+  if(d.status==='noshow'){m.failed=true;nobodyCame(t,m);return;}
+  if(d.status==='finished'&&[0,1].includes(d.winnerTeam)){m.failed=d.forfeit;finishMatch(t,m,d.winnerTeam,Array.isArray(d.scores)?d.scores.join(' : '):null,d.forfeit);}
  }
  async function keepRun(t){
   const r=t.run;
@@ -584,7 +606,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const mine=m.teams.flat().includes(viewer);
   return {label:m.label,state:m.state,mine,
    teams:m.teams.map(side=>side.map(id=>({label:name(id)||'Player',me:id===viewer}))),
-   winnerTeam:m.winnerTeam,score:m.score,
+   winnerTeam:m.winnerTeam,score:m.score,forfeit:Boolean(m.forfeit),nobody:Boolean(m.nobody),
+   joinLeft:m.state!=='done'&&m.joinBy?Math.max(0,Math.ceil((m.joinBy-now())/1000)):null,
    queuePos:m.state==='queued'?queue.indexOf(m)+1:null,
    address:mine&&m.state==='live'?(t.run?t.run.address:m.address):null};
  }
@@ -625,8 +648,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
     canRemoveBot:mine.phase==='open'&&admin()===viewer,
     matches,current,
     server:mine.run?{state:mine.run.state,queuePos:mine.run.state==='queued'?queue.indexOf(mine.run)+1:null,address:mine.run.state==='live'&&mine.teams.flat().some(s=>s.id===viewer)?mine.run.address:null}:null,
-    out:mine.bracket&&mine.matches.some(m=>m.state==='done'&&m.winnerTeam!==null&&m.teams.flat().includes(viewer)&&!m.teams[m.winnerTeam].includes(viewer)),
-    result:mine.result?{won:mine.result.winners.includes(viewer),each:mine.result.each,score:mine.result.score,
+    out:mine.bracket&&mine.matches.some(m=>m.teams.flat().includes(viewer)&&(m.nobody||(m.state==='done'&&m.winnerTeam!==null&&!m.teams[m.winnerTeam].includes(viewer)))),
+    result:mine.result?{won:!mine.result.split&&mine.result.winners.includes(viewer),paid:mine.result.winners.includes(viewer),each:mine.result.each,score:mine.result.score,split:mine.result.split,
      winners:mine.result.winners.map(id=>name(id)||'Player')}:null};
   }
   const cache=openList(),audience=viewer?'member':'anon';
