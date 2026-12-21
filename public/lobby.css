@@ -91,14 +91,17 @@ body{background:#050505;color:#fafafa}
 [data-mode="1"] .squad img{left:61%;top:-12%;height:210%}
 #config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.png) center/cover no-repeat;z-index:-3}
 
-/* the Create table button: entry, levels and region are picked in the pop-up it opens */
+/* Quick Play: joins the fullest table after a look at the entry; the note says which one */
 #config>.deck{align-self:end;min-width:0}
 #config .go{display:flex;align-items:center;justify-content:center;gap:.5em;width:100%;height:clamp(56px,5.2cqw,78px);padding:0 1.2em;border:0;border-radius:50px;background:var(--orange);color:#110c07;font:840 clamp(19px,1.75cqw,29px) Club,sans-serif;letter-spacing:-.02em;white-space:nowrap;cursor:pointer}
 #config .go svg{width:.95em;height:.95em;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round}
 #config .go:hover{filter:brightness(1.12)}
 #config .go:active{scale:.98}
 #config .go:focus-visible{outline:2px solid #ff9d5d;outline-offset:3px}
-/* Party: under Create table, opens the party pop-up */
+#config .go{flex-direction:column;gap:2px}
+#config .go small{font:700 13px/1.2 Club,sans-serif;letter-spacing:0;opacity:.8}
+.deck-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* Create table and Party: both open a pop-up */
 #config .party-btn{display:flex;align-items:center;justify-content:center;gap:.5em;width:100%;height:46px;margin-top:10px;border:1px solid #3a3a3a;border-radius:50px;color:#fafafa;font:800 16px Club,sans-serif;letter-spacing:-.01em;white-space:nowrap}
 #config .party-btn svg{width:20px;height:20px}
 #config .party-btn:hover{border-color:var(--orange);color:#fff}
@@ -236,6 +239,25 @@ body{background:#050505;color:#fafafa}
 .rv-go:hover:not(:disabled){filter:brightness(1.12)}
 .rv-go:disabled{background:#303030;color:#8a8a8a;cursor:default}
 .rv .fine{margin-top:12px;color:var(--mute);font:500 12px/1.5 Club,sans-serif;text-align:center}
+
+/* a player's profile, opened from their name */
+.pname{max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.pname:hover{text-decoration:underline;text-underline-offset:3px}
+.pname:focus-visible{outline:2px solid #ff9d5d;outline-offset:2px}
+.pl-who{display:flex;align-items:center;gap:12px;min-width:0}
+.pl-who h2{overflow-wrap:anywhere;font:800 22px/1.2 Club,sans-serif;text-transform:none}
+.pl-tags{display:flex;align-items:center;gap:8px;margin-top:12px;font:600 14px Club,sans-serif}
+.pl-tags:empty{display:none}
+.pl-list{display:grid;gap:8px;margin:0 0 16px;padding:0;list-style:none;font:600 14px Club,sans-serif}
+.pl-list li{display:grid;grid-template-columns:62px minmax(0,1fr) auto 84px;align-items:center;gap:10px}
+.pl-list li.muted{display:block}
+.pl-list small{color:var(--mute);text-align:right}
+.pl-report{display:grid;gap:12px}
+.pl-report label{display:grid;gap:6px;font:700 13px Club,sans-serif}
+.pl-report :is(select,textarea){width:100%;padding:11px 12px;border:1px solid #333;border-radius:12px;background:#101010;color:#fafafa;font:600 15px/1.4 Club,sans-serif;resize:vertical}
+.alert-ask{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:14px;padding:10px 16px;border-radius:14px;background:#1c1c1c;color:#e5e2dd;font:600 14px/1.4 Club,sans-serif}
+.alert-ask[hidden]{display:none}
+.alert-ask span{flex:1 1 240px}
 
 /* hover clips (clips.js): the video fades in over the picture once it plays */
 video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s;pointer-events:none}

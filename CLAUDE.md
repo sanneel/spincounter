@@ -18,7 +18,8 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | --- | --- |
 | `server.mjs` | HTTP routes, Steam sign-in, sessions, admin access, static files, settings from the environment |
 | `tables.mjs` | Tables, seats, ready check, server queue, brackets, settlement, parties |
-| `store.mjs` | SQLite: balances, holds, ledger, bonus, sessions, results, bans, admin log |
+| `store.mjs` | SQLite: balances, holds, ledger, bonus, sessions, results, bans, player reports, admin log |
+| `playerkey.mjs` | The key players see instead of someone's SteamID |
 | `wheel.mjs` | Wheel odds and the provably fair spin |
 | `promotions.mjs` | Bonus offers, wagering, daily pack, referrals, linked accounts |
 | `matchzy-provider.mjs`, `servers.mjs` | DatHost control, MatchZy and SpinBracket configs and webhooks |
@@ -28,6 +29,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `crypto/signer.mjs`, `crypto/sweeper.mjs`, `crypto/journal.mjs` | Run on the separate signer machine that holds the keys |
 | `plugin/SpinBracket` | C# plugin for CounterStrikeSharp; the built dll is in `plugin/dist` |
 | `public/app.js`, `public/admin.js`, `public/wallet.js` | Lobby, back office and wallet pages |
+| `public/alerts.js`, `public/ticker.js` | Sound, browser notifications, tab title and the timer that keeps running in a hidden tab |
 
 `provider.mjs` and `DATHOST.md` are an old experiment. `server.mjs` does not load them.
 
@@ -48,6 +50,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), 
 - Throw `fail(status, message)` for errors the player should see. Any other error becomes "Server error" and is logged without details for the visitor.
 - The content security policy blocks inline scripts, inline styles and `onclick=` style attributes. Put them in the js and css files.
 - Escape or use `textContent` for anything that comes from a player, Steam or FACEIT.
+- Never send a player someone else's SteamID, balance or party codes. Use `keyOf(id)` from `playerkey.mjs`; profiles (`/api/player/:key`) show no money.
 - A new file in `public/` is served only after it is added to `assets` in `server.mjs`.
 - Webhooks are checked with a separate token per match. Keep the exact roster and score checks.
 - Secrets live in the Render dashboard or on the signer machine. Never in the code, the docs, the tests or a log line.
@@ -73,4 +76,6 @@ More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), 
 - Tables, queues and parties live in memory. A restart refunds held stakes but ends running matches, and can leave a rented server on.
 - No limit on what the house can lose: a stake of 1000 with a 100x slice pays 100,000.
 - Render's free plan has no disk, so balances and sign-ins are lost on every restart there.
+- The live score comes from `spin_round_end` (SpinBracket) and `round_end` (MatchZy) and is only for show. The MatchZy field names are assumed to match `map_result`; if they differ, no score appears.
+- Alerts need the page to stay open. Phones may pause it in the background.
 - Nothing has been checked against live DatHost, MatchZy or the plugin on a real server.

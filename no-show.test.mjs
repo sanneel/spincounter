@@ -44,7 +44,7 @@ async function site(t,extra={}){
   const all=async()=>{const out={};for(let i=0;i<4;i++){const s=await state(i);out[s.me.id]=s;}return P.map(id=>out[id]);};
   return {P,ev,all,stops:()=>stops};
  }
- return {state,post,users,open,bracket,send,lines,stops:()=>stops};
+ return {state,post,users,open,bracket,send,load,lines,stops:()=>stops};
 }
 const forfeit=(match,winner,loser)=>({event:'spin_match_end',match,winner,loser,score:[0,0],forfeit:true});
 
@@ -128,4 +128,31 @@ test('1v1: nobody joins, everyone is refunded; a match that is live cannot be fo
  assert.equal(await b.ev({event:'going_live',map_number:0}),200);
  assert.equal(await b.ev({event:'spin_no_show',present:[b.here]}),200);
  assert.equal((await b.app.state(0)).table.phase,'playing');
+});
+
+test('1v1: the round score MatchZy sends is shown, and one for other teams is not',async t=>{
+ const {app,ev}=await duel(t),cfg=await app.load(app.lines[0]),team=(n,score)=>({id:cfg['team'+n].id,name:cfg['team'+n].name,score});
+ const round=(a,b)=>ev({event:'round_end',map_number:0,team1:a,team2:b}),live=async()=>(await app.state(0)).table.matches[0].live;
+ await round(team(1,1),team(2,0));assert.equal(await live(),null,'not live yet');
+ await ev({event:'going_live',map_number:0});
+ assert.equal(await round(team(1,2),team(2,1)),200);assert.deepEqual(await live(),[2,1]);
+ await round({...team(1,9),id:'someone'},team(2,1));await round(team(1,'9'),team(2,1));assert.deepEqual(await live(),[2,1]);
+ assert.equal((await app.state(0)).table.phase,'playing');
+});
+
+test('the score of a running match reaches the players and never decides the match',async t=>{
+ const {P,ev,all}=await (await site(t)).bracket();
+ const round=(match,score)=>ev({event:'spin_round_end',match,score});
+ const semi=async()=>(await all())[2].table.matches[0];
+ await round('semi_a',[1,0]);assert.equal((await semi()).live,null,'not started yet');
+ await ev({event:'spin_match_start',match:'semi_a',players:[P[0],P[1]]});
+ assert.equal((await semi()).on,true);
+ await round('semi_a',[1,0]);await round('semi_a',[1,1]);
+ assert.deepEqual((await semi()).live,[1,1]);
+ await round('semi_a',[1,0]);assert.deepEqual((await semi()).live,[1,1],'an older report');
+ for(const bad of [[4,0],[-1,2],['2','1'],[2],null])await round('semi_a',bad);
+ await round('semi_b',[3,0]);assert.deepEqual((await semi()).live,[1,1]);
+ await round('semi_a',[3,1]);assert.equal((await semi()).state,'live','only the match end counts');
+ assert.equal(await ev({event:'spin_match_end',match:'semi_a',winner:P[0],loser:P[1],score:[3,1]}),200);
+ const m=await semi();assert.equal(m.score,'3 : 1');assert.equal(m.live,null);
 });

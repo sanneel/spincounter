@@ -21,6 +21,7 @@
 <script defer src="/promo-terms.js"></script>
 <script defer src="/daily-bonus.js"></script>
 <script defer src="/lobby-promos.js"></script>
+<script defer src="/alerts.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
@@ -99,8 +100,11 @@
      <button type="button" data-mode="2"><span class="squad" aria-hidden="true"></span><strong>5v5</strong><span>10 players · Teams</span></button>
     </div>
     <div class="deck">
-     <button type="button" class="go" id="qPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Create table</button>
-     <button type="button" class="party-btn" id="partyBtn" data-icon="team" aria-haspopup="dialog"><span id="partyBtnText">Party</span></button>
+     <button type="button" class="go" id="quickPlay" aria-haspopup="dialog"><span>Quick Play</span><small id="quickNote"></small></button>
+     <div class="deck-row">
+      <button type="button" class="party-btn" id="qPlay" data-icon="plus" aria-haspopup="dialog">Create table</button>
+      <button type="button" class="party-btn" id="partyBtn" data-icon="team" aria-haspopup="dialog"><span id="partyBtnText">Party</span></button>
+     </div>
     </div>
     <div class="maps" id="mapPick" role="group" aria-labelledby="mapField" hidden><div class="field" id="mapField">Host map</div></div>
    </section>
@@ -129,6 +133,9 @@
      <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
      <details><summary>What is SD?</summary><p>SD (SpinDollar) is SpinCounter's virtual money, shown with the orange <i class="coin-ic" title="SD (SpinDollar)">$</i> coin. While SpinCounter is in testing, SD have no cash value and no payments are processed. Every player starts with $1,000.</p></details>
      <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
+     <details><summary>How do I know my match is ready?</summary><p>While you sit at a table, the page plays a sound when the table is full and when the server is ready, and the browser tab shows the time left. In the match room you can also turn on browser notifications. Keep the page open: a phone may pause it when you switch to another app.</p></details>
+     <details><summary>What can other players see about me?</summary><p>Your Steam name and picture, FACEIT level, matches, wins and the results of your last ten matches. Not your Steam ID or your balance. The leaderboard also shows SD won.</p></details>
+     <details><summary>How do I report a player?</summary><p>Click their name in the match room, on the leaderboard or in recent results. You can report players you shared a match with, up to 5 a day. We read every report.</p></details>
      <details><summary>When do I get my entry back?</summary><p>If you leave a match before it starts, if the server fails to start, or if the match is cancelled. A match that runs past the time limit is cancelled and refunded too.</p></details>
      <details><summary>What if a player never joins the server?</summary><p>In SpinCounter and 1v1 they forfeit and the opponent wins. You have 5 minutes to join for your first match and 2 minutes for a later SpinCounter match; the match room counts down. If you leave during a SpinCounter match you have 90 seconds to come back, and 3 minutes in total per match. If nobody comes to a SpinCounter semifinal, the winner of the other one takes the prize; if there is nobody left to play, the prize is split. A 1v1 that nobody joins is refunded. In 5v5 the player who opened the match can cancel it until the first round starts, and every entry goes back.</p></details>
     </div>
@@ -253,11 +260,14 @@
    </div>
    <div class="card panel">
     <h2 class="x">Settings</h2>
+    <div class="setting"><span>Sound alerts</span><button type="button" class="btn" id="setSound" aria-pressed="true">On</button></div>
+    <div class="setting"><span>Browser notifications</span><button type="button" class="btn" id="setNotes" aria-pressed="false">Off</button></div>
     <div class="setting"><span>Account</span><button type="button" class="btn" id="pfLogout">Sign out</button></div>
    </div>
   </section>
  
   <section id="tableView" class="room" hidden>
+   <div class="alert-ask" id="alertAsk" hidden><span>Get a notification when the table is full and when the server is ready.</span><button type="button" class="btn" id="alertAskYes">Turn on</button><button type="button" class="link" id="alertAskNo">Not now</button></div>
    <div class="stage" id="stage" hidden>
     <div class="stage-top">
      <div class="stage-where">
@@ -379,6 +389,25 @@
  <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span class="sd-note"><i class="coin-ic" title="SD (SpinDollar)">$</i>SD = SpinDollar, SpinCounter's virtual money. It has no cash value while we test; no payments are processed.</span><span>Game art © Valve Corporation.</span></div></footer>
 </div>
 
+<dialog id="playerBox" class="review-dialog" aria-labelledby="plName">
+ <form method="dialog" class="rv">
+  <div class="rv-head"><div class="pl-who"><span class="avatar" id="plAvatar"></span><h2 id="plName">Player</h2></div><button class="rv-close" value="close" aria-label="Close">×</button></div>
+  <p class="rv-sub" id="plSub"></p>
+  <div id="plBody" hidden>
+   <div class="pl-tags" id="plTags"></div>
+   <dl class="rv-facts"><div><dt>Matches</dt><dd id="plPlayed"></dd></div><div><dt>Wins</dt><dd id="plWins"></dd></div><div><dt>Win rate</dt><dd id="plRate"></dd></div></dl>
+   <div class="field-label">Recent matches</div>
+   <ul class="pl-list" id="plList"></ul>
+   <button type="button" class="link" id="plReport" hidden>Report this player</button>
+   <div class="pl-report" id="plForm" hidden>
+    <label>Reason<select id="plReason"></select></label>
+    <label>What happened (optional)<textarea id="plNote" maxlength="300" rows="3"></textarea></label>
+    <button type="button" class="rv-go" id="plSend">Send report</button>
+   </div>
+   <p class="lv-note" id="plNoteText" role="status"></p>
+  </div>
+ </form>
+</dialog>
 <dialog id="info" class="info-dialog" aria-labelledby="infoTitle"><h2 id="infoTitle"></h2><div id="infoText"></div><button type="button" id="infoClose">Close</button></dialog>
 </body>
 </html>

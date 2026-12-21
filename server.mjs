@@ -20,6 +20,7 @@ import {parseServers,REGION_NAMES} from './servers.mjs';
 import {openStore} from './store.mjs';
 import {makePromotions,parsePromo} from './promotions.mjs';
 import {makeDemo} from './demo.mjs';
+import {makePlayerKeys} from './playerkey.mjs';
 import {makeClips} from './clips.mjs';
 import {parseSecret,verify as verifyCode} from './totp.mjs';
 
@@ -32,9 +33,10 @@ const random=()=>randomBytes(24).toString('base64url');
 const hashed=token=>createHash('sha256').update(String(token)).digest('base64url');
 // Ceilings that keep memory bounded. Past one, the oldest entry is dropped.
 const MAX_SESSIONS=200000, MAX_NONCES=100000, LOGIN_MS=8*60e3, BOARD_MS=15e3;
+const REPORT_REASONS=['Cheating','Smurfing','Lost on purpose','Toxic behaviour','Offensive name','Other'], REPORTS_PER_DAY=5;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length===y.length&&timingSafeEqual(x,y)};
-const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/coin.js':['coin.js','text/javascript; charset=utf-8'],'/coin.css':['coin.css','text/css; charset=utf-8'],'/lobby-promos.js':['lobby-promos.js','text/javascript; charset=utf-8'],'/lobby-promos.css':['lobby-promos.css','text/css; charset=utf-8'],'/daily-bonus.js':['daily-bonus.js','text/javascript; charset=utf-8'],'/daily-bonus.css':['daily-bonus.css','text/css; charset=utf-8'],'/promo-terms.js':['promo-terms.js','text/javascript; charset=utf-8'],...Object.fromEntries([['promo-hero.jpg','image/jpeg'],['invite.jpg','image/jpeg'],['cup.jpg','image/jpeg'],['chip-bonus.png','image/png'],['chip-invite.png','image/png']].map(([f,t])=>['/assets/promo/'+f,['assets/promo/'+f,t]])),'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/assets/banners/operator-ember.webp':['assets/banners/operator-ember.webp','image/webp'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],'/clips.js':['clips.js','text/javascript; charset=utf-8'],'/admin':['admin.html','text/html; charset=utf-8'],'/admin.js':['admin.js','text/javascript; charset=utf-8'],'/admin.css':['admin.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>['/assets/agents/'+f+'.png',['assets/agents/'+f+'.png','image/png']])),...Object.fromEntries(['duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.webp',['assets/banners/'+f+'.webp','image/webp']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
+const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/coin.js':['coin.js','text/javascript; charset=utf-8'],'/coin.css':['coin.css','text/css; charset=utf-8'],'/lobby-promos.js':['lobby-promos.js','text/javascript; charset=utf-8'],'/lobby-promos.css':['lobby-promos.css','text/css; charset=utf-8'],'/daily-bonus.js':['daily-bonus.js','text/javascript; charset=utf-8'],'/daily-bonus.css':['daily-bonus.css','text/css; charset=utf-8'],'/promo-terms.js':['promo-terms.js','text/javascript; charset=utf-8'],...Object.fromEntries([['promo-hero.jpg','image/jpeg'],['invite.jpg','image/jpeg'],['cup.jpg','image/jpeg'],['chip-bonus.png','image/png'],['chip-invite.png','image/png']].map(([f,t])=>['/assets/promo/'+f,['assets/promo/'+f,t]])),'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/alerts.js':['alerts.js','text/javascript; charset=utf-8'],'/ticker.js':['ticker.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/assets/banners/operator-ember.webp':['assets/banners/operator-ember.webp','image/webp'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],'/clips.js':['clips.js','text/javascript; charset=utf-8'],'/admin':['admin.html','text/html; charset=utf-8'],'/admin.js':['admin.js','text/javascript; charset=utf-8'],'/admin.css':['admin.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>['/assets/agents/'+f+'.png',['assets/agents/'+f+'.png','image/png']])),...Object.fromEntries(['duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.webp',['assets/banners/'+f+'.webp','image/webp']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
 
 const PRIVATE_V4=/^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
 export function isPrivateIp(ip){
@@ -134,6 +136,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   boards.set(key,{at:Date.now(),rows});return rows;
  }
  const saveResult=r=>{store.saveResult(r);boards.clear();recent=[r,...recent].slice(0,8);};
+ const {keyOf,idOf}=makePlayerKeys(store);
  const person=id=>({name:profiles.get(id)?.name||'Player',avatar:profiles.get(id)?.avatar||null});
  const mapPool=parseMapPool(JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8')));
  const allowCustomMap=env.MAPS_ALLOW_CUSTOM!=='no';
@@ -174,7 +177,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  }
  const flagOf=user=>{if(!flags.has(user)){const c=store.check(user);flags.set(user,c?{warning:c.warning,tag:c.tag}:null);}return flags.get(user);};
  const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,faceit,ledger,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
-  maxOpen:setting('MAX_OPEN_TABLES',5000,1,1e6),onResult:r=>{saveResult(r);try{promotions.onResult(r,wheelMath(wheel).edge);}catch(e){console.error('[promo] result:',String(e?.message||e).slice(0,200));}for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,commission:()=>commission,canPlay,tag:u=>flagOf(u)?.tag||null,
+  maxOpen:setting('MAX_OPEN_TABLES',5000,1,1e6),onResult:r=>{saveResult(r);try{promotions.onResult(r,wheelMath(wheel).edge);}catch(e){console.error('[promo] result:',String(e?.message||e).slice(0,200));}for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,commission:()=>commission,canPlay,playerKey:keyOf,tag:u=>flagOf(u)?.tag||null,
   readySeconds:setting('READY_SECONDS',90,1,3600),openExpireMin:setting('OPEN_MATCH_MINUTES',45,1,1440),bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:setting('SERVER_IDLE_STOP_MINUTES',10,1,1440)});
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
@@ -252,7 +255,23 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     warning:flag?.warning||null,tag:flag?.tag||null,banned:bans.get(id)?.reason||null}:null,
    canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,wheel:wheelPublic(),stake:{min:STAKE_MIN,max:STAKE_MAX},commission,
    maps,allowCustomMap,clips:clips.list,...lobby.view(id),
-   recent:recent.filter(r=>r.winners.length).map(r=>({kind:r.kind,format:r.format,times:r.times??null,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(person)}))};
+   recent:recent.filter(r=>r.winners.length).map(r=>({kind:r.kind,format:r.format,times:r.times??null,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(w=>({...person(w),key:keyOf(w)}))}))};
+ }
+ // Only someone who shared a table with a player can report them. where: that table.
+ function reportState(id,who){
+  const table=lobby.tableOf(id),where=isSteamID(who)?(table&&table===lobby.tableOf(who)?table:store.sharedMatch(id,who)):null;
+  const today=where?store.reportedSince(id,Date.now()-24*3600e3):[];
+  return {allowed:Boolean(where),done:today.includes(who),full:today.length>=REPORTS_PER_DAY,reasons:REPORT_REASONS,where};
+ }
+ function report(id,b){
+  const who=idOf(String(b.player||''));if(!who||!profiles.has(who))throw fail(404,'No such player');
+  if(who===id)throw fail(400,'You cannot report yourself');
+  const s=reportState(id,who);
+  if(!s.allowed)throw fail(403,'You can only report players you shared a match with');
+  if(s.done)throw fail(409,'You already reported this player today');
+  if(s.full)throw fail(429,'You can send '+REPORTS_PER_DAY+' reports a day. Try again tomorrow.');
+  if(!REPORT_REASONS.includes(b.reason))throw fail(400,'Choose a reason');
+  store.saveReport({reporter:id,target:who,reason:b.reason,note:String(b.note||'').replace(/\s+/g,' ').trim().slice(0,300),tableId:s.where});
  }
  async function body(req){
   const chunks=[];let bytes=0;
@@ -304,7 +323,14 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
    if(method==='GET'&&sharedParty){const x=lobby.partyPeek(sharedParty[1]);if(!x)throw fail(404,'No party with that code');return reply(res,200,{party:x});}
    if(method==='GET'&&p==='/api/leaderboard'){
     const period=params.get('period')==='all'?'all':'week',mode=['spin','1v1','5v5'].includes(params.get('mode'))?params.get('mode'):'all';
-    return reply(res,200,{period,mode,rows:leaderboard(period,mode).map((x,i)=>({rank:i+1,name:x.name||'Player',avatar:x.avatar,played:x.played,wins:x.wins,net:x.net,me:x.user===id}))});
+    return reply(res,200,{period,mode,rows:leaderboard(period,mode).map((x,i)=>({rank:i+1,key:keyOf(x.user),name:x.name||'Player',avatar:x.avatar,played:x.played,wins:x.wins,net:x.net,me:x.user===id}))});
+   }
+   const playerPage=p.match(/^\/api\/player\/([\w-]{22})$/);
+   if(method==='GET'&&playerPage){
+    const who=idOf(playerPage[1]);if(!who||!profiles.has(who))throw fail(404,'No such player');
+    const f=faceit?.peek(who),{played,wins}=store.stats(who);
+    return reply(res,200,{...person(who),me:who===id,level:f?.status==='ok'?f.level:store.check(who)?.level??null,tag:flagOf(who)?.tag||null,played,wins,
+     matches:store.history(who,10).map(r=>({kind:r.kind,format:r.format,won:r.won,score:r.score,at:r.finishedAt})),report:id&&id!==who?reportState(id,who):null});
    }
    if(method==='GET'&&p==='/api/profile'){
     if(!id)throw fail(401,'Sign in with Steam first');
@@ -333,7 +359,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     if(p==='/api/admin/overview'){
      const day=24*3600e3,at=Date.now(),periods={today:at-at%day,week:at-7*day,month:at-30*day,all:0};
      return reply(res,200,{periods:Object.fromEntries(Object.entries(periods).map(([k,since])=>[k,store.overview(since)])),
-      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),lobby:lobby.adminView(),mode,crypto:Boolean(crypto),
+      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),reports:store.openReports(),lobby:lobby.adminView(),mode,crypto:Boolean(crypto),
       sources:{faceit:faceit?(env.FACEIT_API_KEY?'live':'fixture'):'off',leetify:leetify?(env.LEETIFY_API_KEY?'live':'fixture'):'off'},
       averages:avg(),baseline:BASELINE,codeRequired:!codeFree,unlockMinutes:unlockMin});
     }
@@ -341,12 +367,13 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      const filter=['all','flagged','banned'].includes(params.get('filter'))?params.get('filter'):'all';
      return reply(res,200,{players:store.players({q:String(params.get('q')||'').slice(0,40),filter,limit:200})});
     }
+    if(p==='/api/admin/reports')return reply(res,200,{reports:store.reports()});
     if(p==='/api/admin/player'){
      const user=String(params.get('id')||'');if(!isSteamID(user))throw fail(400,'id must be a SteamID64');
      const c=store.check(user),level=c?.faceit?.status==='ok'?c.faceit.level:null;
      return reply(res,200,{user,profile:person(user),balance:ledger.balance(user),stats:store.stats(user),check:c,average:level?avg()[level]:null,
       ban:bans.get(user)||null,table:lobby.tableOf(user),history:store.history(user,20).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,times:r.times,at:r.finishedAt})),
-      ledger:store.ledgerFor(user,30),bonusLedger:store.bonusFor(user,20),promo:promotions.playerAdmin(user),log:store.logs(30,user)});
+      ledger:store.ledgerFor(user,30),bonusLedger:store.bonusFor(user,20),promo:promotions.playerAdmin(user),log:store.logs(30,user),reports:store.reports(user,20)});
     }
     if(p==='/api/admin/log')return reply(res,200,{log:store.logs(200)});
     if(p==='/api/admin/promo')return reply(res,200,{...promotions.adminView(),edge:wheelMath(wheel).edge,codeRequired:!codeFree});
@@ -423,6 +450,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
       // lifted by hand: the automatic ban will not come back for the same flags
       store.setReviewed(user,true);}
      else if(p==='/api/admin/review'){needUser();store.setReviewed(user,Boolean(b.on));store.log(id,b.on?'reviewed':'unreviewed',user,b.on?'Auto-ban off for this player':null);}
+     else if(p==='/api/admin/report-close'){const who=store.closeReport(Number(b.id)||0);if(!who)throw fail(404,'That report is already closed');store.log(id,'report-closed',who,'report '+Number(b.id));}
      else if(p==='/api/admin/recheck'){needUser();await checkPlayer(user,{fresh:true});store.log(id,'recheck',user);}
      else if(p==='/api/admin/cancel-table'){lobby.adminCancel(String(b.tableId||''));store.log(id,'cancel-match',null,String(b.tableId||'').slice(0,8).toUpperCase());}
      else if(p==='/api/admin/unblock-server'){lobby.unblock(b.slot);store.log(id,'unblock-server',null,'slot '+Number(b.slot));}
@@ -450,6 +478,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      else throw fail(404,'not found');
      return reply(res,200,crypto.wallet.admin());
     }
+    if(p==='/api/report'){report(id,await body(req));return reply(res,200,{ok:true});}
     // Parties (5v5 squads): the leader creates or joins a 5v5 table and the whole party sits on one team.
     if(p==='/api/party/create'){lobby.partyCreate(id);return reply(res,200,snapshot(id));}
     if(p==='/api/party/join'){const b=await body(req);lobby.partyJoin(id,String(b.code||'').slice(0,8));return reply(res,200,snapshot(id));}

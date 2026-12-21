@@ -47,7 +47,11 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   -- and it becomes cash only when its wagering is done (promotions.mjs).
   CREATE TABLE IF NOT EXISTS bonus(user TEXT PRIMARY KEY,balance INTEGER NOT NULL CHECK(balance>=0));
   CREATE TABLE IF NOT EXISTS bonus_ledger(id INTEGER PRIMARY KEY,user TEXT NOT NULL,amount INTEGER NOT NULL,kind TEXT NOT NULL,ref TEXT,at INTEGER NOT NULL);
-  CREATE INDEX IF NOT EXISTS bonus_ledger_user ON bonus_ledger(user,id);`);
+  CREATE INDEX IF NOT EXISTS bonus_ledger_user ON bonus_ledger(user,id);
+  -- Players reported by someone they shared a table with; the operator closes each one.
+  CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY,at INTEGER NOT NULL,reporter TEXT NOT NULL,target TEXT NOT NULL,reason TEXT NOT NULL,note TEXT,table_id TEXT,closed INTEGER NOT NULL DEFAULT 0);
+  CREATE INDEX IF NOT EXISTS reports_target ON reports(target,closed);
+  CREATE INDEX IF NOT EXISTS reports_reporter ON reports(reporter,at);`);
  // the part of a held entry that came from bonus S$ (added with promotions)
  if(!new Set(db.prepare('PRAGMA table_info(holds)').all().map(c=>c.name)).has('bonus'))db.exec('ALTER TABLE holds ADD COLUMN bonus INTEGER NOT NULL DEFAULT 0');
 
@@ -111,6 +115,12 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
    ORDER BY bn.user IS NOT NULL DESC,(c.warning IS NOT NULL)+(c.tag IS NOT NULL) DESC,lastSeen DESC NULLS LAST LIMIT ?`),
   flagCounts:db.prepare("SELECT SUM(warning IS NOT NULL) AS warned,SUM(tag IS NOT NULL) AS tagged,SUM(warning IS NOT NULL OR tag IS NOT NULL) AS flagged FROM checks c WHERE NOT EXISTS(SELECT 1 FROM bans b WHERE b.user=c.user)"),
   banCount:db.prepare('SELECT COUNT(*) AS n FROM bans'),
+  report:db.prepare('INSERT INTO reports(at,reporter,target,reason,note,table_id) VALUES(?,?,?,?,?,?)'),
+  reportsBy:db.prepare('SELECT target FROM reports WHERE reporter=? AND at>=?'),
+  reports:db.prepare("SELECT r.*,a.name AS reporterName,b.name AS targetName FROM reports r LEFT JOIN profiles a ON a.user=r.reporter LEFT JOIN profiles b ON b.user=r.target WHERE (?='' AND r.closed=0) OR r.target=? ORDER BY r.id DESC LIMIT ?"),
+  reportCount:db.prepare('SELECT COUNT(*) AS n FROM reports WHERE closed=0'),
+  closeReport:db.prepare('UPDATE reports SET closed=1 WHERE id=? AND closed=0 RETURNING target'),
+  shared:db.prepare('SELECT a.result_id AS id FROM player_results a JOIN player_results b ON b.result_id=a.result_id WHERE a.user=? AND b.user=? ORDER BY a.finished DESC LIMIT 1'),
   ledgerFor:db.prepare('SELECT amount,kind,ref,at FROM ledger WHERE user=? ORDER BY id DESC LIMIT ?'),
  };
  const resultRow=r=>({tableId:r.id,kind:r.kind,format:r.format,times:r.multiplier??null,pot:r.pot??null,stake:r.stake,prize:r.prize,each:r.each_amount,winners:JSON.parse(r.winners),score:r.score,finishedAt:r.finished});
@@ -216,6 +226,14 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   },
   players:({q:term='',filter='all',limit=100}={})=>{const t=String(term).trim();return q.players.all(t,'%'+t+'%',t,filter,filter,filter,limit).map(x=>({user:x.user,name:x.name,avatar:x.avatar,balance:x.balance??0,level:x.level,warning:x.warning?JSON.parse(x.warning):null,tag:x.tag,reviewed:Boolean(x.reviewed),checked:x.checked,banned:x.banned,banAuto:Boolean(x.banAuto),played:x.played,wins:x.wins,net:x.net,lastSeen:x.lastSeen}));},
   flagCounts:()=>{const f=q.flagCounts.get();return {warned:f.warned??0,tagged:f.tagged??0,flagged:f.flagged??0,banned:q.banCount.get().n};},
+  // The last finished match both played in, or null.
+  sharedMatch:(a,b)=>q.shared.get(a,b)?.id??null,
+  saveReport:({reporter,target,reason,note,tableId})=>{q.report.run(Date.now(),reporter,target,reason,note||null,tableId??null);},
+  reportedSince:(reporter,since)=>q.reportsBy.all(reporter,since).map(x=>x.target),
+  // Open reports, or every report about one player.
+  reports:(target='',n=100)=>q.reports.all(target,target,n).map(x=>({id:x.id,at:x.at,reporter:x.reporter,reporterName:x.reporterName,target:x.target,targetName:x.targetName,reason:x.reason,note:x.note,match:x.table_id?.slice(0,8).toUpperCase()??null,closed:Boolean(x.closed)})),
+  openReports:()=>q.reportCount.get().n,
+  closeReport:id=>q.closeReport.get(id)?.target??null,
   ledgerFor:(user,n=30)=>q.ledgerFor.all(user,n),
   // For crypto/wallet.mjs: its own tables in the same file, and the same all-or-nothing money moves.
   bonusFor:(user,n=30)=>q.bonusFor.all(user,n),

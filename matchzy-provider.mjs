@@ -182,7 +182,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   function status(c) {
     const active = !c.terminal && !c.error && c.setup && !!c.address;
     return { providerId:c.providerId, address:active ? c.address : null, ready:active,
-      joinBy:c.live ? null : c.joinBy ?? null, forfeit:Boolean(c.forfeit),
+      joinBy:c.live ? null : c.joinBy ?? null, forfeit:Boolean(c.forfeit), liveScore:c.liveScore ?? null,
       status:c.error ? 'review' : c.canceled ? 'canceled' : c.nobody ? 'noshow' : c.terminal ? 'finished' : c.live && active ? 'running' : active ? 'ready' : 'starting',
       winner:c.winner ?? null, winnerTeam:c.winnerTeam ?? null, scores:c.scores ?? null, cancelReason:c.canceled ? 'MATCHZY_NO_WINNER' : null };
   }
@@ -225,6 +225,11 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       case 'spin_match_wait':
         if (!c.setup || body.match !== nextStage(c) || !waitTime(body.seconds)) return no;
         return { ...yes, bracketEvent: { type: 'wait', match: body.match, seconds: body.seconds } };
+      case 'spin_round_end': {
+        const sc = body.score;
+        if (c.stage !== body.match || !Array.isArray(sc) || sc.length !== 2 || !sc.every(n => score(n) && n <= firstTo)) return yes; // late or odd: only shown to the players
+        return { ...yes, bracketEvent: { type: 'score', match: body.match, score: [...sc] } };
+      }
       case 'spin_match_void':
         if (!c.setup || c.stage || body.match !== nextStage(c)) return no;
         endStage(c, body.match, null);
@@ -382,6 +387,12 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
           if (body.map_number !== 0 || !c.setup) return {accepted:false};
           c.live=true;
           break;
+        case 'round_end': {
+          // only shown to the players; map_result decides the match
+          const now = [body.team1?.score,body.team2?.score];
+          if (c.live && [0,1].every(i => exactTeam(body,c,i)) && now.every(score)) c.liveScore = now;
+          return yes;
+        }
         case 'spin_match_wait':
           if (!c.setup || !waitTime(body.seconds)) return {accepted:false};
           c.joinBy = Date.now() + body.seconds * 1000;

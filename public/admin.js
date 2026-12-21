@@ -117,6 +117,20 @@
     const q=by("plSearch").value.trim(),f=tab==="watch"?(plFilter==="banned"?"banned":"flagged"):plFilter;
     try{plData=(await get("/api/admin/players?filter="+f+"&q="+encodeURIComponent(q))).players;renderPlayers();}catch(e){failNote(e);}
   }
+  let reports=[];
+  async function loadReports(){
+    show("reportCard",tab==="watch"&&reports.length>0);
+    if(tab!=="watch")return;
+    try{reports=(await get("/api/admin/reports")).reports;}catch(e){failNote(e);return;}
+    show("reportCard",tab==="watch"&&reports.length>0);
+    by("reportRows").replaceChildren(...reports.map(r=>{
+      const tr=el("tr"),who=el("td"),why=el("td"),from=el("td"),last=el("td"),done=el("button","Close","btn sm");
+      who.append(playerLink(r.target,r.targetName));from.append(playerLink(r.reporter,r.reporterName));
+      why.append(el("b",r.reason));if(r.note)why.append(el("small"," "+r.note,"muted"));
+      done.type="button";done.onclick=async()=>{done.disabled=true;await act("/api/admin/report-close",{id:r.id});loadReports();};last.append(done);
+      tr.append(el("td",when(r.at),"muted"),who,why,from,el("td",r.match||"—","muted"),last);return tr;
+    }));
+  }
   function flagChips(p){
     const box=el("span",undefined,"flags");
     if(p.banned)box.append(el("span","Banned"+(p.banAuto?" (auto)":""),"chip bad"));
@@ -167,6 +181,7 @@
     const fl=by("pdFlags");fl.replaceChildren();
     if(c?.warning){const n=el("div",undefined,"flag-note");n.append(el("strong","Stats high for FACEIT level "+f?.level),el("p",c.warning.join(" · ")));fl.append(n);}
     if(c?.tag){const n=el("div",undefined,"flag-note");n.append(el("strong","Tagged: new account"),el("p","Few matches on FACEIT and Leetify (under "+data.risk.lowMatches+" each)."));fl.append(n);}
+    for(const r of p.reports){const n=el("div",undefined,"flag-note");n.append(el("strong","Reported"+(r.closed?" (closed)":"")+": "+r.reason),el("p",[when(r.at),"by "+(r.reporterName||r.reporter),r.note].filter(Boolean).join(" · ")));fl.append(n);}
     if(c?.reviewed){fl.append(el("p","Reviewed by the operator: the automatic ban is off for this player.","muted small"));}
     const st=p.stats;
     kv("pdSite",[["Matches",String(st.played)],["Won",st.wins+(st.played?" ("+pct(100*st.wins/st.played,0)+")":""),st.played>=data.risk.banMatches&&100*st.wins/st.played>=data.risk.banWinRate?"neg":""],["Net",signed(st.net),st.net>0?"pos":st.net<0?"neg":""],["Balance",pts(p.balance)],["Now at a match",p.table?"Yes":"No"],["Last check",c?when(c.checked):"Never"]]);
@@ -380,7 +395,7 @@
     for(const s of document.querySelectorAll(".bo-tab"))s.hidden=locked||s.id!=="tab-"+(tab==="watch"?"players":tab);
     if(locked)return;
     for(const a of document.querySelectorAll("[data-tab]"))a.setAttribute("aria-current",String(a.dataset.tab===tab));
-    if(tab==="players"||tab==="watch"){if(tab==="watch"&&plFilter==="all")plFilter="flagged";loadPlayers();}
+    if(tab==="players"||tab==="watch"){if(tab==="watch"&&plFilter==="all")plFilter="flagged";loadPlayers();loadReports();}
     if(tab==="log")loadLog();
     if(tab==="promo")loadPromo();
     render();
@@ -390,7 +405,7 @@
     show("lockNow",data.codeRequired);set("unlockMin",data.unlockMinutes);
     const live=data.lobby.tables.filter(t=>["open","waiting","playing"].includes(t.phase)).length;
     show("navLive",live>0);set("navLive",live);
-    const watch=data.flags.flagged;show("navWatch",watch>0);set("navWatch",watch);
+    const watch=data.flags.flagged+data.reports;show("navWatch",watch>0);set("navWatch",watch);
     show("navWallet",data.crypto);
     if(tab==="overview")renderOverview();
     else if(tab==="live")renderLive();

@@ -78,7 +78,7 @@ export function memoryLedger(balances){
 }
 
 // bots: 'any' = any table (simulation), 'bracket' = Spin brackets run by the SpinBracket plugin, null = off.
-export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,bots=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000,onResult=()=>{},wheel=()=>DEFAULT_WHEEL,canPlay=()=>null,tag=()=>null,readySeconds=90,openExpireMin=45,commission=()=>0}){
+export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,bots=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000,onResult=()=>{},wheel=()=>DEFAULT_WHEEL,canPlay=()=>null,tag=()=>null,readySeconds=90,openExpireMin=45,commission=()=>0,playerKey=()=>null}){
  const tables=new Map(), byUser=new Map();
  // The open-table list is the same for every viewer, so it is built once and
  // reused until a table changes (or for a second, so names and levels catch up).
@@ -445,6 +445,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
    })
    .catch(e=>{if(e?.uncertain)r.uncertain=true;log.error('[bracket] start failed:',String(e?.message||e).slice(0,200));abort(t,startFailure(e));});
  }
+ // Rounds won so far. Reports can arrive out of order, so an older one is skipped.
+ const setLive=(m,now)=>{if(!m.liveScore||now[0]+now[1]>=m.liveScore[0]+m.liveScore[1])m.liveScore=now;};
  // Reports from the SpinBracket plugin: a match started or ended; the site keeps the bracket and pays out.
  function bracketEvent(t,ev){
   if(!t.run||t.phase!=='playing'||!ev)return;
@@ -452,6 +454,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const m=t.matches[STAGE_INDEX[ev.match]];
   if(!m)return;
   if(ev.type==='wait'){m.joinBy=now()+ev.seconds*1000;return;}
+  if(ev.type==='score'){if(m.state==='live')setLive(m,ev.score);return;}
   if(ev.type==='match_start'){m.state='live';m.launchedAt=now();m.joinBy=null;return;}
   if(ev.type==='match_end'){
    if(m.state!=='live')m.state='live';
@@ -546,6 +549,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(d.ready&&d.address){m.state='live';m.address=d.address;}
   if(d.status==='running')m.begun=true;
   m.joinBy=d.joinBy??null;
+  if(d.liveScore)setLive(m,d.liveScore);
   if(d.status==='review'){log.error('[match] needs review: server not ready in time or result did not match');abort(t,m.state==='live'?'The MatchZy result did not match the table. Entries were refunded.':'The server was not ready in time or MatchZy could not load the match. Entries were refunded.');return;}
   if(d.status==='canceled'){abort(t,'Match canceled without a winner. Entries were refunded.');return;}
   // after a no-show MatchZy still has the match loaded, so the server has to restart
@@ -595,18 +599,21 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
 
  const tagOf=id=>{try{return tag(id)||null;}catch{return null;}};
  const levelOf=id=>{if(isBotId(id))return null;const f=faceit?.peek(id);return f?.status==='ok'?f.level:null;};
- const seatView=(s,viewer)=>({...(s.bot?{bot:s.id}:{}),level:levelOf(s.id),tag:isBotId(s.id)?null:tagOf(s.id),label:name(s.id)||'Player',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
+ // keyed: the viewer sits at the same table and may open the player's profile
+ const seatView=(s,viewer,keyed)=>({...(keyed?{key:playerKey(s.id)}:{}),...(s.bot?{bot:s.id}:{}),level:levelOf(s.id),tag:isBotId(s.id)?null:tagOf(s.id),label:name(s.id)||'Player',avatar:profiles.get(s.id)?.avatar||null,ready:s.ready,me:s.id===viewer});
  function summary(t,viewer){
   const taken=seats(t).length;
   return {id:t.id,no:t.no,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),commission:t.commission||0,map:t.map?.name||null,levels:t.levels,region:t.region,
    top:t.wheel?wheelMath(t.wheel).top:null,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
-   teams:viewer?t.teams.map(x=>x.map(s=>seatView(s,viewer))):null};
+   teams:viewer?t.teams.map(x=>x.map(s=>seatView(s,viewer,byUser.get(viewer)===t.id))):null};
  }
  function matchView(t,m,viewer,queue){
   const mine=m.teams.flat().includes(viewer);
   return {label:m.label,state:m.state,mine,
-   teams:m.teams.map(side=>side.map(id=>({label:name(id)||'Player',me:id===viewer}))),
-   winnerTeam:m.winnerTeam,score:m.score,forfeit:Boolean(m.forfeit),nobody:Boolean(m.nobody),
+   teams:m.teams.map(side=>side.map(id=>({key:playerKey(id),label:name(id)||'Player',me:id===viewer}))),
+   winnerTeam:m.winnerTeam,score:m.score,live:m.state==='live'&&m.liveScore?m.liveScore:null,
+   // the match is being played, so nobody has to join any more
+   on:m.state==='live'&&Boolean(t.run||m.begun||m.liveScore),forfeit:Boolean(m.forfeit),nobody:Boolean(m.nobody),
    joinLeft:m.state!=='done'&&m.joinBy?Math.max(0,Math.ceil((m.joinBy-now())/1000)):null,
    queuePos:m.state==='queued'?queue.indexOf(m)+1:null,
    address:mine&&m.state==='live'?(t.run?t.run.address:m.address):null};

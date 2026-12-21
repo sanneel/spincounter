@@ -38,6 +38,14 @@
   const lvlStep = level => level>=10?"l10":level>=8?"l8":level>=4?"l4":level>=2?"l2":"l1";
   const lvlTag = level => el("span",level,"lvl "+lvlStep(level));
   const TAG_TEXT = {new:"New account"};
+  // A name that opens the player's profile. Bots have no key and stay plain text.
+  function nameNode(tag,text,key,className){
+    const n=el(tag,key?undefined:text,className);
+    if(key){const b=el("button",text,"pname");b.type="button";b.dataset.player=key;n.append(b);}
+    return n;
+  }
+  // Bonus SD also pays for SpinCounter entries.
+  const funds = kind => state.me.balance+(kind==="spin"?Math.floor(state.me.bonus||0):0);
   const modeName = (kind,format) => kind==="spin"?"SpinCounter"+(format==="1v1"?"":" "+state.formats[format].label):state.formats[format]?.label||format;
 
   // A row of toggle buttons. Buttons are only rebuilt when the options change,
@@ -237,6 +245,12 @@
     }
   }
 
+  function renderQuick(){
+    const t=quickTable();
+    set("quickNote",t?money(t.stake)+" entry · "+t.taken+"/"+t.total+" players":"No open table, start one");
+    by("quickPlay").disabled=busy;
+  }
+
   /* ---------- review: what you put in and what you can win, before you sit down ---------- */
   const reviewBox=by("review");
   let review=null;
@@ -252,7 +266,7 @@
   const newMap = () => isFive()?pick.map:pick.kind==="classic"?(state.maps?.[pick.format]?.[0]?.name||null):null;
   function renderReview(){
     if(!review||!state)return;
-    const me=state.me,t=review.table&&((state.tables||[]).find(x=>x.id===review.table.id)||review.table);
+    const me=state.me,listed=review.table&&(state.tables||[]).find(x=>x.id===review.table.id),t=review.table&&(listed||review.table);
     const kind=t?t.kind:pick.kind,format=t?t.format:pick.format,stake=t?t.stake:pick.stake;
     const map=t?t.map:newMap();
     set("rvTitle",t?cardTitle(t)+(t.no?" #"+t.no:""):"Create table");
@@ -303,10 +317,12 @@
     if(!me)return;
     const range=t?t.levels:pickedLevels(),outside=Boolean(range&&!levelOk({levels:range}));
     const cost=leaderPays?stake*n:stake;
-    const poor=me.balance<cost,full=Boolean(t&&t.taken>=t.total),banned=Boolean(me.banned);
+    const poor=(leaderPays?me.balance:funds(kind))<cost,full=Boolean(t&&t.taken>=t.total),banned=Boolean(me.banned);
     const badStake=!t&&ownStake.bad;
     const notLeader=squad&&!party.leader,need=squad?party.members.length:1;
     const noRoom=Boolean(squad&&t&&t.teams&&!t.teams.some(x=>t.size-x.length>=need));
+    review.next=Boolean(review.quick&&(!listed||full));
+    if(review.next){by("rvGo").disabled=busy;set("rvGo","This table is taken. Find another");return;}
     by("rvGo").disabled=busy||Boolean(state.table)||poor||outside||full||banned||badStake||notLeader||noRoom;
     set("rvGo",banned?"Your account is banned":state.table?"Finish your current match first":notLeader?"Your party leader picks the table":badStake?"Entry: "+state.stake.min+" to "+state.stake.max.toLocaleString("en-US")+" SD":poor?(leaderPays?"Not enough balance for "+n+" entries":"Not enough balance"):full?"This match is full":noRoom?"No team has "+need+" free seats":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):squad?(leaderPays?(t?"Join":"Create table")+" · you pay "+money(cost):t?"Join with your party · "+money(stake):"Create table with your party"):(t?"Join · "+money(stake):"Create table"));
   }
@@ -361,11 +377,26 @@
     renderReview();
     if(!reviewBox.open)reviewBox.showModal();
   }
+  // Quick Play: the table in the chosen mode that needs the fewest players, the cheaper one first,
+  // among those the viewer can pay for and is allowed to join.
+  function quickTable(skip){
+    const me=state.me,squad=me&&isFive()&&state.party?.leader?state.party.members.length:1;
+    return (state.tables||[]).filter(t=>t.kind===pick.kind&&t.format===pick.format&&t.taken<t.total&&!t.mine&&!skip?.has(t.id)
+      &&(!me||(funds(t.kind)>=t.stake&&levelOk(t)))&&(squad<2||!t.teams||t.teams.some(x=>t.size-x.length>=squad)))
+      .sort((a,b)=>(a.total-a.taken)-(b.total-b.taken)||a.stake-b.stake)[0]||null;
+  }
+  function openQuick(skip=new Set(),why=""){
+    const t=quickTable(skip);
+    openReview(t?{table:t,quick:true,skip}:{play:true});
+    const note=t?why&&why+" Here is another table.":why?why+" No other table is open, so you can create one.":"";
+    if(note){set("rvError",note);show("rvError",true);}
+  }
   reviewBox.addEventListener("close",()=>{review=null;});
   reviewBox.addEventListener("click",e=>{if(e.target===reviewBox)reviewBox.close();});
   by("rvGo").addEventListener("click",async()=>{
     if(!review||!state)return;
-    const t=review.table;
+    const t=review.table,{quick,skip}=review;
+    if(review.next){openQuick(skip.add(t.id));return;}
     // who pays for a party at 5v5; the server ignores it anywhere else
     const pay=state.party?.leader&&state.party.members.length>1?pick.pay:undefined;
     if(t)await act("join",{tableId:t.id,pay});
@@ -374,6 +405,7 @@
       await act("tables",{kind:pick.kind,format:pick.format,stake:pick.stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined,pay});
     }
     if(state?.table){if(reviewBox.open)reviewBox.close();}
+    else if(actionError&&quick&&review){const why=actionError.replace(/\.?$/,".");actionError="";render();openQuick(skip.add(t.id),why);}
     else if(actionError){set("rvError",actionError);show("rvError",true);}
   });
 
@@ -493,7 +525,8 @@
       for(const w of r.winners.slice(0,r.winners.length>2?1:2))faces.append(avatarNode(w.name,w.avatar));
       const body=el("div",undefined,"win-body");
       // a 5v5 team goes by its captain: Team_name
-      body.append(el("strong",r.format==="5v5"?"Team_"+captain.name:r.winners.map(w=>w.name).join(" & ")||captain.name,"win-name"));
+      const label=r.format==="5v5"?"Team_"+captain.name:r.winners.map(w=>w.name).join(" & ")||captain.name;
+      body.append(copy?el("strong",label,"win-name"):nameNode("strong",label,captain.key,"win-name"));
       const meta=el("span",undefined,"win-meta");
       const time=el("span",ago(r.at),"win-time"+(Date.now()-r.at<600000?" fresh":""));time.dataset.at=r.at;
       meta.append(el("span",modeName(r.kind,r.format),"chip"),time);
@@ -567,7 +600,7 @@
   }
   function lbName(x){
     const who=el("span",undefined,"lb-who");
-    who.append(avatarNode(x.name,x.avatar),el("b",x.name+(x.me?" (you)":"")));
+    who.append(avatarNode(x.name,x.avatar),nameNode("b",x.name+(x.me?" (you)":""),x.key));
     return who;
   }
   function renderLeaderboard(){
@@ -651,12 +684,56 @@
     set("flagText",(me.warning?me.warning.join(" · ")+". ":"Few matches on FACEIT and Leetify. ")+"Playing below your real level is smurfing: a flagged account that keeps winning here is banned.");
   }
 
+  /* ---------- another player's profile ---------- */
+  const playerBox=by("playerBox");let player=null;
+  async function openPlayer(key){
+    player={key,data:null};renderPlayer("Loading…");
+    if(!playerBox.open)playerBox.showModal();
+    let data=null;
+    try{const r=await fetch("/api/player/"+encodeURIComponent(key),{credentials:"same-origin",cache:"no-store"});if(r.ok)data=await r.json();}catch{}
+    if(player?.key!==key)return;
+    player.data=data;renderPlayer(data?"":"Could not load this player. Try again.");
+  }
+  function renderPlayer(sub){
+    const p=player.data;
+    set("plName",p?p.name:"Player");set("plSub",sub);show("plBody",Boolean(p));show("plForm",false);set("plNoteText","");
+    by("plAvatar").replaceWith(Object.assign(avatarNode(p?.name,p?.avatar),{id:"plAvatar"}));
+    if(!p)return;
+    by("plTags").replaceChildren(...[p.level&&lvlTag(p.level),p.level&&el("span","FACEIT level "+p.level),p.tag&&el("span",TAG_TEXT[p.tag]||p.tag,"ptag")].filter(Boolean));
+    set("plPlayed",p.played);set("plWins",p.wins);set("plRate",p.played?Math.round(100*p.wins/p.played)+"%":"—");
+    by("plList").replaceChildren(...(p.matches.length?p.matches.map(m=>{
+      const li=el("li");
+      li.append(el("span",m.won?"Won":"Lost","badge "+(m.won?"ok":"")),el("b",modeName(m.kind,m.format)),el("span",m.score||""),el("small",ago(m.at)));
+      return li;
+    }):[el("li","No finished matches yet.","muted")]));
+    const r=p.report;
+    show("plReport",Boolean(r?.allowed&&!r.done&&!r.full));
+    if(r)set("plNoteText",r.done?"You reported this player today.":!r.allowed?"You can report players you shared a match with.":r.full?"You have sent all your reports for today.":"");
+  }
+  by("plReport").addEventListener("click",()=>{
+    by("plReason").replaceChildren(...player.data.report.reasons.map(x=>new Option(x,x)));
+    by("plNote").value="";show("plReport",false);show("plForm",true);by("plReason").focus();
+  });
+  by("plSend").addEventListener("click",async()=>{
+    if(!player?.data||busy)return;
+    const now=player;
+    by("plSend").disabled=true;
+    await act("report",{player:now.key,reason:by("plReason").value,note:by("plNote").value});
+    by("plSend").disabled=false;
+    const err=actionError;actionError="";render();
+    if(player!==now)return;
+    if(!err){now.data.report.done=true;renderPlayer("");}
+    set("plNoteText",err||"Report sent. Thank you, we will look at it.");
+  });
+  playerBox.addEventListener("close",()=>{player=null;});
+  playerBox.addEventListener("click",e=>{if(e.target===playerBox)playerBox.close();});
+
   /* ---------- open matches: cards ---------- */
   const cardTitle = t => t.kind==="spin"?modeName(t.kind,t.format):state.formats[t.format].label+(t.map?" · "+t.map:"");
   function joinButton(t){
     const b=el("button","Join");b.type="button";
     if(state.me){
-      const poor=state.me.balance<t.stake,outside=!levelOk(t);
+      const poor=funds(t.kind)<t.stake,outside=!levelOk(t);
       b.disabled=busy||Boolean(state.table)||t.taken>=t.total||poor||outside;
       if(poor)b.textContent="Low balance";
       else if(outside)b.textContent="Level "+(t.levels.min===t.levels.max?t.levels.min:t.levels.min+"–"+t.levels.max);
@@ -711,7 +788,7 @@
     set("tablesCount",total);show("tablesCount",total>0);
     // closest to starting first
     const list=all.filter(t=>inTab(t,kindFilter)&&matchesSearch(t,term)).sort((a,b)=>(a.total-a.taken)-(b.total-b.taken));
-    const key=JSON.stringify([kindFilter,term,list,all.length,total,state.me&&[state.me.balance,state.me.faceit?.level],Boolean(state.table),busy]);
+    const key=JSON.stringify([kindFilter,term,list,all.length,total,state.me&&[state.me.balance,state.me.bonus,state.me.faceit?.level],Boolean(state.table),busy]);
     if(key===rowsKey)return;rowsKey=key;
     if(list.length){by("rows").replaceChildren(...list.map(tableRow));}
     else{
@@ -719,10 +796,10 @@
       if(term||kindFilter!=="all"){
         li.append(term?"No matches found for “"+by("search").value.trim()+"”.":"No "+LOBBY_TABS.find(([v])=>v===kindFilter)[1]+" matches are open right now.");
         const clear=el("button","Clear filters");clear.type="button";clear.dataset.action="reset";li.append(clear);
-      }else li.append("No one is waiting right now. Press Play to open a match.");
+      }else li.append("No one is waiting right now. Press Create table to open a match.");
       by("rows").replaceChildren(li);
     }
-    if(total>all.length)by("rows").append(el("li","Showing the "+all.length+" matches closest to starting. Play above searches all "+total+".","noresults"));
+    if(total>all.length)by("rows").append(el("li","Showing the "+all.length+" matches closest to starting, out of "+total+".","noresults"));
   }
   function pickedLevels(){
     if(!state.faceit||(!pick.lvMin&&!pick.lvMax))return null;
@@ -747,7 +824,7 @@
     }
     const row=el("div",undefined,"player"+(s.me?" me":"")+(result?" "+result:""));
     row.append(stageFace(s));
-    const who=el("div",undefined,"who"),name=el("b",s.me?"You":s.label);if(s.me)name.title=s.label;
+    const who=el("div",undefined,"who"),name=nameNode("b",s.me?"You":s.label,s.key);if(s.me)name.title=s.label;
     who.append(name);
     if(s.level||s.tag){const tags=el("span",undefined,"tags");if(s.level)tags.append(lvlTag(s.level));if(s.tag)tags.append(el("span",TAG_TEXT[s.tag]||s.tag,"ptag"));who.append(tags);}
     row.append(who);
@@ -759,13 +836,17 @@
     if(s.bot&&t.canRemoveBot){const x=el("button","×","bot-remove");x.type="button";x.disabled=busy;x.setAttribute("aria-label","Remove "+s.label);x.addEventListener("click",()=>act("remove-bot",{botId:s.bot}));row.append(x);}
     return row;
   }
+  // Rebuild a part of the room only when it changed, so the refresh does not take keyboard focus.
+  function fill(box,data,build){const key=JSON.stringify(data);if(box.dataset.key!==key){box.dataset.key=key;box.replaceChildren(...build());}}
+  const seatRights=t=>[t.phase,busy,t.canAddBot,t.canRemoveBot];
   const MATCH_CHIP={queued:"In queue",waiting:"Waiting",starting:"Starting",live:"Live"};
+  const scoreNow=m=>m.state==="live"&&m.live?" "+m.live.join(" : "):"";
   function renderSemi(id,side,t){
     const m=t.matches?.find(x=>x.label==="Semifinal "+"AB"[side]),done=m?.state==="done"&&m.winnerTeam!==null&&m.winnerTeam!==undefined;
     const head=el("div",undefined,"semi-head");head.append(el("p","Semifinal 0"+(side+1),"stage-label"));
-    if(m&&(done||MATCH_CHIP[m.state]))head.append(el("span",done?(m.score||"Done"):MATCH_CHIP[m.state],"st-chip"+(m.state==="live"?" live":"")));
+    if(m&&(done||MATCH_CHIP[m.state]))head.append(el("span",done?(m.score||"Done"):MATCH_CHIP[m.state]+scoreNow(m),"st-chip"+(m.state==="live"?" live":"")));
     const seats=t.teams[side],row=i=>stageSeat(seats[i],t,done?(i===m.winnerTeam?"won":"lost"):"");
-    by(id).replaceChildren(head,row(0),el("i","VS","vs"),row(1));
+    fill(by(id),[seats,m,seatRights(t)],()=>[head,row(0),el("i","VS","vs"),row(1)]);
   }
   function renderFinal(t){
     const m=t.matches?.find(x=>x.label==="Final"),box=by("stFinal");
@@ -780,7 +861,7 @@
       return el("b",names,m.state==="done"&&m.winnerTeam===k?"won":m.teams[k].some(p=>p.me)?"me":"");
     };
     box.replaceChildren(el("p","Final","stage-label"),side(0),el("i","VS","vs"),side(1));
-    if(m&&(m.state==="done"||MATCH_CHIP[m.state]))box.append(el("span",m.state==="done"?(m.score||"Done"):MATCH_CHIP[m.state],"st-chip"+(m.state==="live"?" live":"")));
+    if(m&&(m.state==="done"||MATCH_CHIP[m.state]))box.append(el("span",m.state==="done"?(m.score||"Done"):MATCH_CHIP[m.state]+scoreNow(m),"st-chip"+(m.state==="live"?" live":"")));
   }
   function renderStage(t){
     const landed=renderWheel(t),open=t.phase==="open";
@@ -833,7 +914,7 @@
       n.append(avatarNode(s.label,null),el("strong",s.label,"rname"),x);return n;
     }
     n.append(avatarNode(s.label,s.avatar));
-    const name=el("strong",s.label,"rname");if(s.me)name.append(el("span","YOU","you"));
+    const name=nameNode("strong",s.label,s.key,"rname");if(s.me)name.append(el("span","YOU","you"));
     if(s.level)n.append(lvlTag(s.level));
     if(s.tag)name.append(el("span",TAG_TEXT[s.tag]||s.tag,"ptag"));
     n.append(name,el("span",s.ready?"Ready":"Waiting","rstate"+(s.ready?" ready":"")));
@@ -851,6 +932,7 @@
     if(["waiting","playing"].includes(t.phase)){
       const forfeit=cur&&cur.joinLeft!==null?" A player who is not on the server in "+Math.floor(cur.joinLeft/60)+":"+String(cur.joinLeft%60).padStart(2,"0")+" forfeits.":"";
       if(t.out)status="You are out. You can follow the final here.";
+      else if(cur?.on)status=cur.label+": the match is on."+(cur.address?" If you lose the connection, use the address below to come back.":"");
       else if(cur?.state==="queued")status=cur.label+": in queue ("+cur.queuePos+"). Starts when the server is free.";
       else if(cur?.state==="starting")status=cur.label+": "+(state.servers?.warm||state.servers?.busy?"loading the match on the server…":"server is starting, 1–2 minutes…");
       else if(cur?.state==="live")status=cur.label+": connect to the server."+forfeit;
@@ -866,7 +948,7 @@
     set("rosterTitleA",t.bracket?"Semifinal A":"Team A");set("rosterTitleB",t.bracket?"Semifinal B":"Team B");
     renderBracket(t);
     set("tvStatus",status);by("tvStatus").classList.toggle("bad",t.phase==="error");
-    for(const side of [0,1])by(side?"rosterB":"rosterA").replaceChildren(...Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i],t)));
+    for(const side of [0,1])fill(by(side?"rosterB":"rosterA"),[t.teams[side],t.size,seatRights(t)],()=>Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i],t)));
     if(t.kind==="spin"){
       set("potLabel","Prize");
       if(t.wheel?.result&&by("stage").classList.contains("landed")){set("potValue",money(t.prize));set("potNote",times(t.wheel.result.times)+" the entry. The winner of the final takes it.");}
@@ -899,7 +981,8 @@
     }
     const badge={open:["Waiting",""],waiting:["In queue",""],playing:["Live","live"],complete:["Finished","ok"],error:["Stopped","bad"]}[t.phase]||["",""];
     // while seats fill, the step bar and the panel heading already say "waiting"
-    set("tvBadge",badge[0]);by("tvBadge").className="badge "+badge[1];show("tvBadge",t.phase!=="open");
+    const only=t.matches?.length===1?t.matches[0]:null;
+    set("tvBadge",badge[0]+(only?scoreNow(only):""));by("tvBadge").className="badge "+badge[1];show("tvBadge",t.phase!=="open");
     by("ready").disabled=by("leave").disabled=busy;
     const active=["waiting","playing","complete","error"].includes(t.phase);
     show("matchBox",active);
@@ -947,7 +1030,7 @@
         if(i)vs.append(el("span","vs","bm-x"));
         vs.append(el("span",side.map(p=>p.label).join(" + "),"bm-side"+(m.winnerTeam===i?" won":"")+(side.some(p=>p.me)?" me":"")));
       });
-      li.append(vs,el("span",(m.state==="queued"&&m.queuePos?"Queue "+m.queuePos:MATCH_STATE[m.state])+(m.nobody?", no show":m.forfeit?", forfeit":m.score?", "+m.score:""),"bm-state"));
+      li.append(vs,el("span",(m.state==="queued"&&m.queuePos?"Queue "+m.queuePos:MATCH_STATE[m.state])+scoreNow(m)+(m.nobody?", no show":m.forfeit?", forfeit":m.score?", "+m.score:""),"bm-state"));
       return li;
     });
     if(!list.some(m=>m.label==="Final")){
@@ -961,6 +1044,8 @@
 
   /* ---------- render ---------- */
   let firstRender=true,lastPhase=null;
+  // the viewer's last click that changes their seat, so its result is not announced as news
+  let ownUntil=0;
   function render(){
     if(!state){set("error",pollError);show("error",Boolean(pollError));return;}
     const me=state.me;
@@ -988,7 +1073,7 @@
     show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&route!=="leaderboard"&&route!=="promotions");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
       renderOdds();
-      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();renderBannerWheel();}
+      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderQuick();renderLists();renderFeed();renderBannerWheel();}
       if(reviewBox.open)renderReview();
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
@@ -1008,13 +1093,15 @@
       if(r.status===304){pollError="";failures=0;return;}
       if(!r.ok)throw new Error();
       const data=await r.json();if(!data||!Array.isArray(data.tables))throw new Error();
-      state=data;pollError="";failures=0;etag=r.headers.get("ETag")||"";
+      state=data;pollError="";failures=0;
+      const lost=window.spinAlerts?.update(state,Date.now()<ownUntil);if(lost)actionError=lost;
+      etag=r.headers.get("ETag")||"";
       window.spinClips?.set(state.clips);
     }catch{failures++;pollError=state?"Connection interrupted. Retrying…":"Cannot reach the server. Retrying…";}
     finally{refreshing=false;render();}
   }
   async function act(route,payload){
-    if(busy)return;busy=true;actionError="";render();
+    if(busy)return;busy=true;actionError="";ownUntil=Date.now()+5000;render();
     try{
       const options={method:"POST",credentials:"same-origin",headers:{"X-Spin-Action":"1"}};
       if(payload!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
@@ -1072,7 +1159,7 @@
       else backToTables();
       return;
     }
-    window.scrollTo(0,0);render();
+    actionError="";window.scrollTo(0,0);render();
   });
   /* ---------- the shell: menu, account bar, search and short notes ---------- */
   const body=document.body,phone=matchMedia("(max-width:900px)");
@@ -1161,6 +1248,7 @@
     const d=n.dataset;
     if(n.closest("#menu")&&!n.matches(".fold")&&phone.matches)drawer(false);
     if(n.closest("#meMenu")&&n.tagName==="A")closeMenu();
+    if(d.player){openPlayer(d.player);return;}
     if(d.action&&ACTIONS[d.action]){ACTIONS[d.action]();return;}
     if(!state)return;
     if(d.mode!==undefined&&n.closest("#config")){const i=Number(d.mode);if(modeOn(i)){[pick.kind,pick.format]=MODES[i];render();}return;}
@@ -1175,19 +1263,23 @@
     if(d.filter!==undefined){kindFilter=d.filter;render();}
   });
   by("qPlay").addEventListener("click",()=>openReview({play:true}));
+  by("quickPlay").addEventListener("click",()=>{if(state)openQuick();});
   // the mode cards play their clip on hover too
   document.querySelectorAll("#config .modes [data-mode]").forEach(b=>window.spinClips?.attach(b,["mode-spincounter","mode-1v1","mode-5v5"][Number(b.dataset.mode)]));
   // Search narrows the open matches; Enter jumps to them.
   by("search").addEventListener("input",()=>{if(routeName()==="play"&&!state?.table)renderLists();});
   by("search").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();toLobby(()=>{render();by("matches").scrollIntoView({behavior:"smooth"});});}});
 
-  // Hidden tabs do not poll. A seated player is refreshed every 2s, the list every
-  // 4s, with jitter so browsers do not arrive together, and backing off on errors.
-  async function poll(){
-    if(!document.hidden)await read();
+  // A hidden tab is only refreshed for alerts: while the viewer sits at a table that is not over. A seated player is
+  // refreshed every 2s, the list every 4s, with jitter so browsers do not arrive together, and backing off on errors.
+  let nextRead=0;
+  function poll(){
+    if(Date.now()<nextRead)return;
     const wait=Math.min(30000,(state?.table?2000:4000)*2**Math.min(failures,4));
-    setTimeout(poll,wait*(0.85+Math.random()*0.3));
+    nextRead=Date.now()+wait*(0.85+Math.random()*0.3);
+    const seated=state?.table&&!["complete","error"].includes(state.table.phase);
+    if(!document.hidden||(seated&&window.spinAlerts?.wanted()))read();
   }
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)read();});
-  read().then(()=>setTimeout(poll,2000));
+  read().then(()=>{nextRead=Date.now()+2000;if(window.spinAlerts)window.spinAlerts.ticker(poll);else setInterval(poll,500);});
 })();
