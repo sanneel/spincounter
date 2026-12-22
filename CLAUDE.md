@@ -22,6 +22,8 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `playerkey.mjs` | The key players see instead of someone's SteamID |
 | `friends.mjs` | Friend requests and friends lists |
 | `wheel.mjs` | Wheel odds and the provably fair spin |
+| `packs.mjs`, `packs.json` | Skin packs: chances from live prices, opening, selling back, sending to Steam |
+| `csboard.mjs` | CSBoard, the skin supplier: prices without a key, buying with one |
 | `promotions.mjs` | Bonus offers, wagering, daily pack, referrals, linked accounts |
 | `matchzy-provider.mjs`, `servers.mjs` | DatHost control, MatchZy and SpinBracket configs and webhooks |
 | `faceit.mjs`, `leetify.mjs`, `risk.mjs` | Player levels and smurf checks |
@@ -30,11 +32,12 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `crypto/signer.mjs`, `crypto/sweeper.mjs`, `crypto/journal.mjs` | Run on the separate signer machine that holds the keys |
 | `plugin/SpinBracket` | C# plugin for CounterStrikeSharp; the built dll is in `plugin/dist` |
 | `public/app.js`, `public/admin.js`, `public/wallet.js` | Lobby, back office and wallet pages |
+| `public/packs.js`, `public/packs.css` | Pack shelf, pack page with the tear, My skins |
 | `public/alerts.js`, `public/ticker.js` | Sound, browser notifications, tab title and the timer that keeps running in a hidden tab |
 
 `provider.mjs` and `DATHOST.md` are an old experiment. `server.mjs` does not load them.
 
-More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt` and `CRYPTO.md` are in Georgian; keep them in Georgian.
+More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs and CSBoard), `CRYPTO.md` (payments), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt` and `CRYPTO.md` are in Georgian; keep them in Georgian.
 
 ## Rules for money
 - Every balance change goes through `store.mjs` inside `tx()` and writes a ledger row. Never update a balance on its own. `tx()` cannot be nested.
@@ -43,11 +46,14 @@ More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), 
 - Once the wheel has spun, only the operator can cancel. A refund a player can trigger after seeing the result breaks the odds.
 - No-shows forfeit; see `no-show.test.mjs`. When nobody is left in a SpinCounter match the prize is split, never refunded.
 - Challenges (private 1v1 tables, `t.private`) settle like any 1v1 but stay out of the lobby, Quick Play, recent results and the leaderboard, so friends cannot pass points to each other to climb it.
+- Packs give back 90% of their price on average (`PACK_RETURN`). If a price or chance moved since the player saw it, the opening is refused and nothing is taken. Bonus S$ never pays for packs.
+- A skin is marked `sending` before CSBoard is called. An unclear answer stays `sending`: never buy again and never hand the skin back while the order could still exist.
 - The odds a player saw when joining do not change for that table (wheel and commission).
 
 ## Rules for security
 - The web server never holds a private key. The signer does not trust the website: it checks every payout against its own limits and its own journal.
 - Withdrawals need a person and a fresh authenticator code.
+- A real skin leaves only with real payments, an approved KYC, the host's fresh code and the player's own trade link. Never for test points.
 - For anyone but the host, `/admin` and `/api/admin/*` answer with the same 404 as a page that does not exist.
 - Throw `fail(status, message)` for errors the player should see. Any other error becomes "Server error" and is logged without details for the visitor.
 - The content security policy blocks inline scripts, inline styles and `onclick=` style attributes. Put them in the js and css files.
@@ -69,6 +75,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), 
 ## Ask first
 - Starting a real DatHost server or using `PROVIDER_MODE=matchzy` with real credentials (it costs money).
 - Turning on `CRYPTO_PAYMENTS` or `CRYPTO_MAINNET` anywhere, or sending any transaction.
+- Setting `SKIN_DELIVERY=yes` or `CSBOARD_API_KEY` anywhere, or buying a skin.
 - Deploying, or changing `render.yaml`.
 - Deleting or migrating data in an existing database.
 
@@ -79,5 +86,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), 
 - No limit on what the house can lose: a stake of 1000 with a 100x slice pays 100,000.
 - Render's free plan has no disk, so balances and sign-ins are lost on every restart there.
 - The live score comes from `spin_round_end` (SpinBracket) and `round_end` (MatchZy) and is only for show. The MatchZy field names are assumed to match `map_result`; if they differ, no score appears.
+- Buying from CSBoard was written from its public docs and tested against fakes only. It needs a partner account with trading on.
+- CSBoard money is bought by hand. If its balance runs out, sending is refused and the player keeps the skin.
 - Alerts need the page to stay open. Phones may pause it in the background.
 - Nothing has been checked against live DatHost, MatchZy or the plugin on a real server.

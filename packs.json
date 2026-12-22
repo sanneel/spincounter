@@ -1,0 +1,56 @@
+[
+ {"id":"tiger","name":"Tiger","price":10,"skins":[
+  {"name":"★ Flip Knife | Tiger Tooth (Factory New)","image":"/assets/skins/knife_flip_an_tiger_orange.webp","rarity":"Rare Special","usd":174.3},
+  {"name":"AUG | Bengal Tiger (Minimal Wear)","image":"/assets/skins/aug_hy_tiger.webp","rarity":"Classified","usd":20.21},
+  {"name":"USP-S | Blood Tiger (Factory New)","image":"/assets/skins/usp_silencer_hy_redtiger.webp","rarity":"Mil-Spec","usd":14.62},
+  {"name":"P250 | Bengal Tiger (Field-Tested)","image":"/assets/skins/p250_hy_p250_tiger.webp","rarity":"Mil-Spec","usd":11.35},
+  {"name":"AUG | Bengal Tiger (Field-Tested)","image":"/assets/skins/aug_hy_tiger.webp","rarity":"Classified","usd":7.84},
+  {"name":"M4A1-S | Blood Tiger (Field-Tested)","image":"/assets/skins/m4a1_silencer_hy_redtiger.webp","rarity":"Mil-Spec","usd":3.92},
+  {"name":"M4A4 | Jungle Tiger (Field-Tested)","image":"/assets/skins/m4a1_hy_v_tiger.webp","rarity":"Industrial","usd":2.47}
+ ]},
+ {"id":"breach","name":"Breach","price":10,"skins":[
+  {"name":"AK-47 | Vulcan (Field-Tested)","image":"/assets/skins/ak47_cu_ak47_rubber.webp","rarity":"Covert","usd":155.9},
+  {"name":"AK-47 | Asiimov (Field-Tested)","image":"/assets/skins/ak47_cu_ak47_asiimov.webp","rarity":"Covert","usd":34.83},
+  {"name":"AK-47 | Redline (Field-Tested)","image":"/assets/skins/ak47_cu_ak47_cobra.webp","rarity":"Classified","usd":22.62},
+  {"name":"AK-47 | Point Disarray (Field-Tested)","image":"/assets/skins/ak47_cu_ak47_point_disarray.webp","rarity":"Classified","usd":10.64},
+  {"name":"AK-47 | Phantom Disruptor (Field-Tested)","image":"/assets/skins/ak47_cu_ak_47_phantom_disruptor.webp","rarity":"Classified","usd":4.68},
+  {"name":"AK-47 | Slate (Field-Tested)","image":"/assets/skins/ak47_gs_ak47_professional.webp","rarity":"Restricted","usd":3.64},
+  {"name":"AK-47 | Safety Net (Field-Tested)","image":"/assets/skins/ak47_hy_mesh_safetyorange.webp","rarity":"Restricted","usd":2.4}
+ ]},
+ {"id":"blaze","name":"Blaze","price":20,"skins":[
+  {"name":"Desert Eagle | Blaze (Factory New)","image":"/assets/skins/deagle_aa_flames.webp","rarity":"Restricted","usd":547.06},
+  {"name":"AWP | Sovereign Flame (Battle-Scarred)","image":"/assets/skins/awp_awp_sovereign_flame.webp","rarity":"Covert","usd":120.75},
+  {"name":"AWP | Wildfire (Field-Tested)","image":"/assets/skins/awp_cu_awp_wildfire.webp","rarity":"Covert","usd":36.04},
+  {"name":"Galil AR | Amber Fade (Factory New)","image":"/assets/skins/galilar_aa_fade_metallic.webp","rarity":"Mil-Spec","usd":14.71},
+  {"name":"Desert Eagle | Crimson Web (Field-Tested)","image":"/assets/skins/deagle_hy_webs_darker.webp","rarity":"Restricted","usd":7.96},
+  {"name":"XM1014 | Incinegator (Field-Tested)","image":"/assets/skins/xm1014_cu_xm1014_incinerator.webp","rarity":"Classified","usd":4.71},
+  {"name":"MAC-10 | Heat (Minimal Wear)","image":"/assets/skins/mac10_cu_mac10_redhot.webp","rarity":"Restricted","usd":4.03}
+ ]},
+ {"id":"dragon","name":"Dragon","price":30,"skins":[
+  {"name":"SSG 08 | Dragonfire (Field-Tested)","image":"/assets/skins/ssg08_cu_ssg08_dragonfire_scope.webp","rarity":"Covert","usd":213.88},
+  {"name":"P90 | Emerald Dragon (Minimal Wear)","image":"/assets/skins/p90_cu_dragon_p90_bravo.webp","rarity":"Classified","usd":97.49},
+  {"name":"Glock-18 | Dragon Tattoo (Factory New)","image":"/assets/skins/glock_am_dragon_glock.webp","rarity":"Restricted","usd":83.96},
+  {"name":"Desert Eagle | Kumicho Dragon (Minimal Wear)","image":"/assets/skins/deagle_aq_deserteagle_kumichodragon.webp","rarity":"Classified","usd":22.83},
+  {"name":"M4A4 | 龍王 (Dragon King) (Field-Tested)","image":"/assets/skins/m4a1_cu_m4a4_ancestral.webp","rarity":"Classified","usd":11.76},
+  {"name":"P2000 | Imperial Dragon (Field-Tested)","image":"/assets/skins/hkp2000_gs_p2000_imperial_dragon.webp","rarity":"Classified","usd":10.54},
+  {"name":"Zeus x27 | Dragon Snore (Field-Tested)","image":"/assets/skins/taser_cu_overpass_dragon_zeus.webp","rarity":"Classified","usd":9.14}
+ ]},
+ {"id":"phantom","name":"Phantom","price":50,"skins":[
+  {"name":"★ Sport Gloves | Vice (Field-Tested)","image":"/assets/skins/sporty_gloves_sporty_blue_pink.webp","rarity":"Rare Special","usd":356.59},
+  {"name":"★ Sport Gloves | Violet Beadwork (Field-Tested)","image":"/assets/skins/sporty_gloves_glove_sport_beadwork_diamonds_purple.webp","rarity":"Rare Special","usd":213.12},
+  {"name":"★ Driver Gloves | Imperial Plaid (Field-Tested)","image":"/assets/skins/slick_gloves_slick_plaid_purple.webp","rarity":"Rare Special","usd":118.44},
+  {"name":"★ Hydra Gloves | Case Hardened (Field-Tested)","image":"/assets/skins/studded_hydra_gloves_bloodhound_hydra_case_hardened.webp","rarity":"Rare Special","usd":47.74},
+  {"name":"AK-47 | Phantom Disruptor (Factory New)","image":"/assets/skins/ak47_cu_ak_47_phantom_disruptor.webp","rarity":"Classified","usd":33.39},
+  {"name":"★ Hydra Gloves | Rattler (Well-Worn)","image":"/assets/skins/studded_hydra_gloves_bloodhound_hydra_snakeskin_brass.webp","rarity":"Rare Special","usd":25.98},
+  {"name":"SG 553 | Ultraviolet (Field-Tested)","image":"/assets/skins/sg556_so_purple.webp","rarity":"Mil-Spec","usd":9.12}
+ ]},
+ {"id":"eagle","name":"Eagle","price":100,"skins":[
+  {"name":"AK-47 | Gold Arabesque (Field-Tested)","image":"/assets/skins/ak47_gs_ak47_gold_arabesque.webp","rarity":"Covert","usd":1051.96},
+  {"name":"★ M9 Bayonet | Lore (Field-Tested)","image":"/assets/skins/knife_m9_bayonet_cu_m9_bay_lore.webp","rarity":"Rare Special","usd":393.69},
+  {"name":"Desert Eagle | Golden Koi (Minimal Wear)","image":"/assets/skins/deagle_am_scales_bravo.webp","rarity":"Covert","usd":165.61},
+  {"name":"★ Flip Knife | Lore (Field-Tested)","image":"/assets/skins/knife_flip_cu_flip_lore.webp","rarity":"Rare Special","usd":125},
+  {"name":"★ Gut Knife | Lore (Field-Tested)","image":"/assets/skins/knife_gut_cu_gut_lore.webp","rarity":"Rare Special","usd":58.84},
+  {"name":"★ Shadow Daggers | Lore (Field-Tested)","image":"/assets/skins/knife_push_cu_push_lore.webp","rarity":"Rare Special","usd":41.03},
+  {"name":"XM1014 | Ancient Lore (Field-Tested)","image":"/assets/skins/xm1014_am_ancient_warm.webp","rarity":"Restricted","usd":14.48}
+ ]}
+]

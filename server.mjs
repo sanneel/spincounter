@@ -23,6 +23,8 @@ import {makeDemo} from './demo.mjs';
 import {makePlayerKeys} from './playerkey.mjs';
 import {makeFriends} from './friends.mjs';
 import {makeClips} from './clips.mjs';
+import {makePacks,parsePacks} from './packs.mjs';
+import {makeCsboard,fixtureSupplier} from './csboard.mjs';
 import {parseSecret,verify as verifyCode} from './totp.mjs';
 
 const STEAM='https://steamcommunity.com/openid/login';
@@ -40,6 +42,13 @@ const ONLINE_MS=50e3;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length===y.length&&timingSafeEqual(x,y)};
 const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/coin.js':['coin.js','text/javascript; charset=utf-8'],'/coin.css':['coin.css','text/css; charset=utf-8'],'/lobby-promos.js':['lobby-promos.js','text/javascript; charset=utf-8'],'/lobby-promos.css':['lobby-promos.css','text/css; charset=utf-8'],'/daily-bonus.js':['daily-bonus.js','text/javascript; charset=utf-8'],'/daily-bonus.css':['daily-bonus.css','text/css; charset=utf-8'],'/promo-terms.js':['promo-terms.js','text/javascript; charset=utf-8'],...Object.fromEntries([['promo-hero.jpg','image/jpeg'],['invite.jpg','image/jpeg'],['cup.jpg','image/jpeg'],['chip-bonus.png','image/png'],['chip-invite.png','image/png']].map(([f,t])=>['/assets/promo/'+f,['assets/promo/'+f,t]])),'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/alerts.js':['alerts.js','text/javascript; charset=utf-8'],'/ticker.js':['ticker.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/assets/banners/operator-ember.webp':['assets/banners/operator-ember.webp','image/webp'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],'/clips.js':['clips.js','text/javascript; charset=utf-8'],'/admin':['admin.html','text/html; charset=utf-8'],'/admin.js':['admin.js','text/javascript; charset=utf-8'],'/admin.css':['admin.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>['/assets/agents/'+f+'.png',['assets/agents/'+f+'.png','image/png']])),...Object.fromEntries(['duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.webp',['assets/banners/'+f+'.webp','image/webp']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
+
+const PACKS_RAW=JSON.parse(readFileSync(new URL('./packs.json',import.meta.url),'utf8'));
+for(const p of PACKS_RAW){
+ assets['/assets/packs/'+p.id+'.webp']=['assets/packs/'+p.id+'.webp','image/webp'];
+ for(const s of p.skins)assets[s.image]=[s.image.slice(1),'image/webp'];
+}
+Object.assign(assets,{'/packs.js':['packs.js','text/javascript; charset=utf-8'],'/packs.css':['packs.css','text/css; charset=utf-8']});
 
 const PRIVATE_V4=/^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
 export function isPrivateIp(ip){
@@ -73,7 +82,7 @@ function mockProvider(env){
  };
 }
 
-export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chainClients,cryptoManual=false}={}){
+export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chainClients,cryptoManual=false,skinSupplier}={}){
  const origin = new URL(env.APP_ORIGIN||env.RENDER_EXTERNAL_URL||'http://127.0.0.1:3000').origin;
  const secure=origin.startsWith('https:');
  const local=env.LOCAL_TEST_LOGIN==='yes' && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin) && !env.RENDER && !env.RENDER_EXTERNAL_URL;
@@ -295,6 +304,15 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  const demo=demoOn?makeDemo({lobby,store,setProfile,profiles,saveResult}):null;
  const demoTimer=demo?setInterval(()=>{try{demo.refill();}catch(e){console.error('[demo]',String(e?.message||e).slice(0,200));}},15000).unref():null;
  const clips=makeClips();
+ // Skin packs (packs.mjs): on with test points, and only with SKIN_PACKS=yes once money is real.
+ // Real skins leave only with real money, a CSBoard key and SKIN_DELIVERY=yes.
+ const packsOn=cryptoConfig?env.SKIN_PACKS==='yes':env.SKIN_PACKS!=='no',delivery=env.SKIN_DELIVERY==='yes';
+ if(delivery&&(!packsOn||!cryptoConfig||cryptoConfig.testnet||!env.CSBOARD_API_KEY))throw new Error('SKIN_DELIVERY=yes needs SKIN_PACKS=yes, real payments and CSBOARD_API_KEY');
+ const packs=packsOn?makePacks({store,packs:parsePacks(PACKS_RAW),delivery,supplier:skinSupplier||(local&&env.PACK_PRICES!=='live'?fixtureSupplier(PACKS_RAW):makeCsboard({key:env.CSBOARD_API_KEY||null,fetcher})),
+  canOpen:u=>bans.has(u)?'Your account is banned: '+bans.get(u).reason:null}):null;
+ const packTick=()=>packs?.tick().catch(e=>console.error('[packs]',String(e?.message||e).slice(0,200)));
+ void packTick();
+ const packTimer=packs?setInterval(packTick,60e3).unref():null;
  let polling=false;
  const timer=setInterval(async()=>{if(polling)return;polling=true;try{await lobby.tick()}catch(e){console.error('[lobby] tick:',String(e?.message||e).slice(0,200))}finally{polling=false}},4000).unref();
  const server=createServer({requestTimeout:12000,headersTimeout:10000,maxHeaderSize:16384},async(req,res)=>{
@@ -324,6 +342,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
    // A referral link: remember the code for 30 days, then the lobby.
    const refLink=p.match(/^\/r\/([A-Za-z0-9]{4,12})$/);
    if(method==='GET'&&refLink){res.setHeader('Set-Cookie',setCookie('sc_ref',refLink[1].toUpperCase(),30*86400));return redirect(res,'/');}
+   if(method==='GET'&&p==='/api/packs'){if(!packs)throw fail(404,'Packs are off');return reply(res,200,{...packs.view(id),balance:id?ledger.balance(id):null,wallet:Boolean(crypto)});}
    if(method==='GET'&&p==='/api/promo')return reply(res,200,{...(id?{signedIn:true,...promotions.view(id)}:promotions.publicView()),realMoney:Boolean(cryptoConfig)});
    if(method==='GET'&&p==='/promotions')return redirect(res,'/#/promotions');
    if(method==='GET'&&p==='/api/state')return sendState(req,res,id);
@@ -387,6 +406,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
       ban:bans.get(user)||null,table:lobby.tableOf(user),history:store.history(user,20).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,times:r.times,at:r.finishedAt})),
       ledger:store.ledgerFor(user,30),bonusLedger:store.bonusFor(user,20),promo:promotions.playerAdmin(user),log:store.logs(30,user),reports:store.reports(user,20)});
     }
+    if(p==='/api/admin/skins')return reply(res,200,{on:Boolean(packs),delivery,codeRequired:!codeFree,skins:packs?packs.requests():[]});
     if(p==='/api/admin/log')return reply(res,200,{log:store.logs(200)});
     if(p==='/api/admin/promo')return reply(res,200,{...promotions.adminView(),edge:wheelMath(wheel).edge,codeRequired:!codeFree});
     throw fail(404,'not found');
@@ -450,6 +470,16 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     }
     if(p==='/api/admin/lock'){unlocks.delete(sessionKey(req));return reply(res,200,{ok:true});}
     // Offers: deposit wheel spin, daily pack
+    if(p.startsWith('/api/packs/')){
+     if(!packs)throw fail(404,'Packs are off');
+     const b=await body(req);let out={};
+     if(p==='/api/packs/open')out=packs.open(id,{pack:b.pack,rev:b.rev,next:b.next});
+     else if(p==='/api/packs/sell')out=packs.sell(id,b.id);
+     else if(p==='/api/packs/send')packs.send(id,b.id,b.tradeUrl);
+     else if(p==='/api/packs/cancel')packs.cancelSend(id,b.id);
+     else throw fail(404,'not found');
+     return reply(res,200,{...out,view:{...packs.view(id),balance:ledger.balance(id),wallet:Boolean(crypto)}});
+    }
     if(p==='/api/promo/spin')return reply(res,200,promotions.spin(id));
     if(p==='/api/promo/daily')return reply(res,200,promotions.openPack(id,(await body(req)).choice));
     if(p==='/api/promo/optin'){const b=await body(req);return reply(res,200,promotions.optIn(id,String(b.offer||''),Boolean(b.on)));}
@@ -474,6 +504,15 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      else if(p==='/api/admin/promo/pay'){checkCode(b.code,id,'pay referrals');return reply(res,200,promotions.payReferrals(id));}
      else if(p==='/api/admin/commission'){const next=parseCommission(b);store.setMeta('commission',JSON.stringify({percent:next}));store.log(id,'commission',null,commission+'% → '+next+'%');commission=next;}
      else if(p==='/api/admin/risk'){const next=parseRisk({...riskConfig,...b.config});store.setMeta('risk',JSON.stringify(next));riskConfig=next;averages=null;store.log(id,'risk-settings',null,JSON.stringify(next));}
+     // a real skin leaves: KYC, then a fresh code, as for withdrawals
+     else if(p==='/api/admin/skin-approve'){
+      if(!packs||!delivery)throw fail(404,'Sending skins is off');
+      const owner=packs.owner(b.id);if(!owner||crypto.wallet.kycOf(owner).status!=='approved')throw fail(409,'The player needs KYC first');
+      if(bans.has(owner))throw fail(409,'That player is banned');
+      checkCode(b.code,id,'send skin');store.log(id,'skin-approved',owner,String(b.id).slice(0,8));await packs.approve(b.id);
+     }
+     else if(p==='/api/admin/skin-reject'){if(!packs)throw fail(404,'Packs are off');const owner=packs.owner(b.id);packs.reject(b.id,b.note);store.log(id,'skin-rejected',owner,String(b.id).slice(0,8));}
+     else if(p==='/api/admin/skin-release'){if(!packs)throw fail(404,'Packs are off');const owner=packs.owner(b.id);checkCode(b.code,id,'release skin');await packs.release(b.id);store.log(id,'skin-released',owner,String(b.id).slice(0,8));}
      else throw fail(404,'not found');
      return reply(res,200,{ok:true});
     }
@@ -536,7 +575,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   }
  });
  const sweep=setInterval(()=>{store.expireSessions();try{promotions.expire();}catch(e){console.error('[promo] expire:',e.message);}},3600e3).unref();
- server.on('close',()=>{clearInterval(timer);clearInterval(sweep);clearInterval(demoTimer);crypto?.stop();});
+ server.on('close',()=>{clearInterval(timer);clearInterval(sweep);clearInterval(demoTimer);clearInterval(packTimer);crypto?.stop();});
  return {server,origin,local,store,crypto,demo};
 }
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){

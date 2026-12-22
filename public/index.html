@@ -15,12 +15,14 @@
 <link rel="stylesheet" href="/lobby.css">
 <link rel="stylesheet" href="/lobby-promos.css">
 <link rel="stylesheet" href="/daily-bonus.css">
+<link rel="stylesheet" href="/packs.css">
 <script defer src="/coin.js"></script>
 <script defer src="/clips.js"></script>
 <script defer src="/promo.js"></script>
 <script defer src="/promo-terms.js"></script>
 <script defer src="/daily-bonus.js"></script>
 <script defer src="/lobby-promos.js"></script>
+<script defer src="/packs.js"></script>
 <script defer src="/alerts.js"></script>
 <script defer src="/app.js"></script>
 </head>
@@ -29,7 +31,8 @@
 <aside id="menu" aria-label="Main menu">
  <div class="brandline"><a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a></div>
  <nav aria-label="Lobby">
-  <a href="#/" data-route="play" data-icon="tables">Tables <b id="tablesCount" hidden></b></a>
+  <a href="#/" data-route="play" data-icon="tables">Home <b id="tablesCount" hidden></b></a>
+  <a href="#/skins" data-route="skins" data-icon="skin">My skins</a>
   <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
   <a href="#/leaderboard" data-route="leaderboard" data-icon="cup">Leaderboard</a>
   <button type="button" data-icon="gift" data-action="daily">Daily Bonus</button>
@@ -49,10 +52,10 @@
 
 <!-- phones and tablets: the bottom tab bar, always on screen -->
 <nav id="tabbar" aria-label="Quick menu">
- <a href="#/" data-route="play" data-icon="tables">Tables</a>
- <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
+ <a href="#/" data-route="play" data-icon="tables">Home</a>
+ <a href="#/skins" data-route="skins" data-icon="skin">My skins</a>
  <button type="button" data-icon="gift" data-action="daily">Daily</button>
- <a href="#/leaderboard" data-route="leaderboard" data-icon="cup">Leaders</a>
+ <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
  <button type="button" id="tabMenu" data-icon="hamb" aria-controls="menu" aria-expanded="false">Menu</button>
 </nav>
 
@@ -94,6 +97,11 @@
     <ul class="grid" id="inviteRows"></ul>
    </section>
 
+   <section id="packsHome" aria-labelledby="packsTitle" hidden>
+    <div class="line"><h1 id="packsTitle">Skin packs</h1></div>
+    <div class="pk-grid" id="packGrid"></div>
+   </section>
+
    <section id="config" aria-label="Set up a match">
     <div class="modes" role="group" aria-labelledby="modeField">
      <div class="field" id="modeField">Game mode</div>
@@ -130,6 +138,8 @@
     <div class="card faq">
      <details><summary>How does a SpinCounter match work?</summary><p>Four players meet in two semifinals and a final on SpinCounter's own map. The winner of the final takes the prize.</p></details>
      <details><summary>How is the SpinCounter prize decided?</summary><p>By the wheel. It spins once all four players are ready, and the winner of the final takes what it lands on, a multiple of the entry. These are the real chances:</p><ul class="legend" id="wheelLegend" aria-label="What the wheel pays"></ul><p>Every spin can be checked. When a match opens we show a hash of a secret seed; after the spin the seed is shown. The result is HMAC-SHA256(seed, match id), so it was fixed before anyone sat down.</p></details>
+     <details><summary>How do skin packs work?</summary><p>Pay SD, open the pack and get one CS2 skin. Every pack page lists the skins, what each one sells for and its real chance. Skin prices come from the CSBoard market and move during the day, so the chances move with them: a pack always gives back 90% of its price on average, and most packs give less than they cost. Your skin's value is fixed the moment you get it. Sell it for SD at once or keep it in My skins. Bonus SD does not pay for packs.</p></details>
+     <details><summary>Can I get the skin on Steam?</summary><p>Not while SpinCounter is in testing, because test SD have no cash value. After that you can send a kept skin to your own Steam account with your trade link. Each one is checked by a person first, and your account needs an ID check.</p></details>
      <details><summary>What do the FACEIT level limits do?</summary><p>Whoever opens a match can let in only some FACEIT levels, for example up to level 6. Players outside the range cannot join. Your level comes from FACEIT and is shown next to your balance.</p></details>
      <details><summary>What counts as smurfing?</summary><p>Playing on an account below your real level. We compare FACEIT stats with the average for each level and look at how many matches an account has on FACEIT and Leetify. Flagged accounts see a warning; a flagged account that keeps winning here is banned.</p></details>
      <details><summary>Which map do we play?</summary><p>SpinCounter and 1v1 always play on their own map with their own rules. In 5v5 the player who opens the match chooses the map.</p></details>
@@ -229,6 +239,9 @@
    </form>
   </dialog>
 
+  <section id="packView" class="page" hidden></section>
+  <section id="skinsView" class="page" hidden></section>
+  <p id="packSay" class="sr-only" role="status"></p>
   <section id="signinView" class="page" hidden>
    <div class="card panel signin">
     <h1 class="x">Sign in to see your profile</h1>

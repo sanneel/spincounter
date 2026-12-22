@@ -249,7 +249,7 @@
 
   function renderQuick(){
     const t=quickTable();
-    set("quickNote",t?money(t.stake)+" entry · "+t.taken+"/"+t.total+" players":"No open table, start one");
+    set("quickNote",t?money(t.stake)+" entry · "+t.taken+"/"+t.total+" players":"Start one, bring a friend");
     by("quickPlay").disabled=busy;
   }
 
@@ -637,7 +637,7 @@
   }
 
   /* ---------- profile and matches ---------- */
-  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile"})[location.hash]||"play";
+  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":location.hash.startsWith("#/packs/")?"packs":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/skins":"skins"})[location.hash]||"play";
   // A table has its own link, #/table/<id>, so it can be shared and the back button means "back to tables".
   const hashTable=()=>location.hash.match(/^#\/table\/([\w-]{8,64})$/)?.[1]||null;
   let seatedIn=null;
@@ -900,6 +900,8 @@
     if(!filtersBuilt){filtersBuilt=true;box.replaceChildren(...LOBBY_TABS.map(([v,label])=>{const b=el("button",label);b.type="button";b.dataset.filter=v;return b;}));}
     for(const b of box.children)b.setAttribute("aria-pressed",String(b.dataset.filter===kindFilter));
     const total=state.lobby.tables;
+    // an empty list says nobody is here: with packs on the page it stays away until someone waits
+    show("matches",all.length>0||!document.documentElement.classList.contains("has-packs"));
     set("tablesCount",total);show("tablesCount",total>0);
     // closest to starting first
     const list=all.filter(t=>inTab(t,kindFilter)&&matchesSearch(t,term)).sort((a,b)=>(a.total-a.taken)-(b.total-b.taken));
@@ -1192,13 +1194,14 @@
     }
     const play=route==="play";
     show("home",play&&!t);show("tableView",play&&Boolean(t));
-    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&route!=="leaderboard"&&route!=="promotions");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
+    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","packs"].includes(route));show("packView",route==="packs");show("skinsView",Boolean(me)&&route==="skins");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
       renderOdds();
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderQuick();renderLists();renderFeed();renderBannerWheel();}
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
-    }else if(me){renderAccount(route);loadProfile();}
+    }else if(me&&route!=="skins"&&route!=="packs"){renderAccount(route);loadProfile();}
+    window.spinPacks?.show(route,me?.key);
     // a match that just ended changes the profile
     if(t?.phase==="complete"&&lastPhase!=="complete")profileAt=0;
     lastPhase=t?.phase;
@@ -1207,6 +1210,7 @@
   }
   // The server answers "304 Not Modified" while nothing has changed.
   let etag="",failures=0;
+  window.spinRefresh=()=>read();
   async function read(){
     if(refreshing)return;refreshing=true;
     try{
@@ -1290,6 +1294,7 @@
   const body=document.body,phone=matchMedia("(max-width:900px)");
   const ICONS={
     tables:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+    skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",
     promo:"M3 10l17-6v16L3 14z M6 15l2 6h4l-2-5 M15 6v12",
     cup:"M6 3h12v6a6 6 0 01-12 0z M6 5H2v2q0 5 5 5 M18 5h4v2q0 5-5 5 M12 15v5 M7 21h10",
     gift:"M4 12v9h16v-9 M2 8h20v4H2z M12 8v13 M12 8Q11 2 7 2C3 2 4 8 9 8 M12 8q1-6 5-6c4 0 3 6-2 6",

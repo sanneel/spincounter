@@ -131,6 +131,21 @@
       tr.append(el("td",when(r.at),"muted"),who,why,from,el("td",r.match||"—","muted"),last);return tr;
     }));
   }
+  async function loadSkins(){
+    let d;try{d=await get("/api/admin/skins");}catch(e){failNote(e);return;}
+    set("skSub",!d.on?"Packs are off.":!d.delivery?"Sending to Steam is off. Players can keep and sell their skins.":"A yes buys the skin on CSBoard and sends it to the player's own Steam account.");
+    if(!d.skins.length){const tr=el("tr");tr.append(Object.assign(el("td","Nobody is waiting.","muted empty"),{colSpan:6}));by("skRows").replaceChildren(tr);return;}
+    const code=()=>d.codeRequired?prompt("6-digit code from your authenticator app"):"";
+    by("skRows").replaceChildren(...d.skins.map(s=>{
+      const tr=el("tr"),who=el("td"),last=el("td");who.append(playerLink(s.user,s.player));
+      const add=(text,cls,run)=>{const b=el("button",text,"btn sm "+cls);b.type="button";b.onclick=async()=>{b.disabled=true;await run();loadSkins();};last.append(b);};
+      if(s.status==="asked"){
+        add("Send","primary",async()=>{const c=code();if(c!==null)await act("/api/admin/skin-approve",{id:s.id,code:c});});
+        add("Say no","",async()=>{const note=prompt("Reason (the player sees it)");if(note!==null)await act("/api/admin/skin-reject",{id:s.id,note});});
+      }else add("Give it back","",async()=>{const c=code();if(c!==null)await act("/api/admin/skin-release",{id:s.id,code:c});});
+      tr.append(el("td",when(s.updated),"muted"),who,el("td",s.name),el("td",pts(s.value),"num"),el("td",s.status==="asked"?"Waiting for you":"On its way"),last);return tr;
+    }));
+  }
   function flagChips(p){
     const box=el("span",undefined,"flags");
     if(p.banned)box.append(el("span","Banned"+(p.banAuto?" (auto)":""),"chip bad"));
@@ -396,6 +411,7 @@
     if(locked)return;
     for(const a of document.querySelectorAll("[data-tab]"))a.setAttribute("aria-current",String(a.dataset.tab===tab));
     if(tab==="players"||tab==="watch"){if(tab==="watch"&&plFilter==="all")plFilter="flagged";loadPlayers();loadReports();}
+    if(tab==="skins")loadSkins();
     if(tab==="log")loadLog();
     if(tab==="promo")loadPromo();
     render();

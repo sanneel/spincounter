@@ -100,7 +100,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   log:db.prepare('INSERT INTO admin_log(at,actor,action,target,detail) VALUES(?,?,?,?,?)'),
   logs:db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?'),
   logsFor:db.prepare('SELECT * FROM admin_log WHERE target=? ORDER BY id DESC LIMIT ?'),
-  house:db.prepare("SELECT COALESCE(SUM(amount),0) AS net,COUNT(*) AS n FROM ledger WHERE user='#house' AND at>=?"),
+  house:db.prepare("SELECT COALESCE(SUM(amount),0) AS net,COALESCE(SUM(kind='house'),0) AS n FROM ledger WHERE user='#house' AND at>=?"),
   volume:db.prepare("SELECT COALESCE(SUM(-amount),0) AS staked FROM ledger WHERE kind='stake' AND at>=? AND user NOT LIKE '7656119000001%'"),
   backs:db.prepare("SELECT COALESCE(SUM(amount),0) AS back FROM ledger WHERE kind='stake_back' AND at>=? AND user NOT LIKE '7656119000001%'"),
   resultCount:db.prepare("SELECT kind,format,COUNT(*) AS n FROM results WHERE finished>=? AND id NOT LIKE 'demo-%' GROUP BY kind,format"),

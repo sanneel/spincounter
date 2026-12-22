@@ -25,6 +25,7 @@
   <a href="#wheel" data-tab="wheel">Wheel</a>
   <a href="#rules" data-tab="rules">Smurf rules</a>
   <a href="#promo" data-tab="promo">Promotions <b id="navPromo" hidden></b></a>
+  <a href="#skins" data-tab="skins">Skins</a>
   <a href="#log" data-tab="log">Log</a>
   <a href="/wallet" id="navWallet" hidden>Wallet approvals</a>
  </nav>
@@ -43,6 +44,11 @@
    <button class="btn primary" type="submit">Unlock</button>
   </form>
   <p id="unlockErr" class="error" role="alert" hidden></p>
+ </section>
+
+ <section id="tab-skins" class="bo-tab" hidden>
+  <header class="bo-head"><div><h1>Skins to send</h1><p class="muted" id="skSub"></p></div></header>
+  <article class="bo-card"><table class="bo-table"><thead><tr><th>Asked</th><th>Player</th><th>Skin</th><th class="num">Value</th><th>Status</th><th></th></tr></thead><tbody id="skRows"></tbody></table></article>
  </section>
 
  <!-- Overview -->
