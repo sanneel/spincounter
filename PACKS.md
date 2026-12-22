@@ -13,6 +13,7 @@ A player pays SD, opens a pack and gets one real CS2 skin. They can sell it for 
 - The pack page shows every skin, its value and its chance. If they change while the player is looking, the opening is refused and nothing is taken.
 - Before opening, the player sees the SHA-256 of a secret seed. After opening they see the seed, so anyone can check the result.
 - A skin keeps the value it had when it was won.
+- The reel is only for show. The server has already picked the skin, and the skins rolling past are drawn with the same chances. Tap it to skip.
 
 ## Settings
 | Setting | Meaning |

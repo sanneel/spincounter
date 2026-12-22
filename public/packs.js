@@ -20,13 +20,20 @@
   const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||"HTTP "+r.status);
   data=b.view;at=Date.now();window.spinRefresh?.();return b;
  }
- const skinArt=s=>{const f=el("span",null,"sk-art r-"+s.rarity.toLowerCase().replace(/\W+/g,"-")),i=el("img");i.src=s.image;i.alt="";i.loading="lazy";f.append(i);return f;};
- const names=n=>{const m=n.match(/^(★ )?(.*?) \| (.*) \((.*?)\)$/);return m?{gun:m[2],skin:m[3],wear:m[4]}:{gun:n,skin:n,wear:""};};
+ const tone=s=>"r-"+s.rarity.toLowerCase().replace(/\W+/g,"-");
+ const pic=(src,cls,now)=>{const i=el("img",undefined,cls);i.src=src;i.alt="";if(!now)i.loading="lazy";return i;};
+ const names=n=>{const m=n.match(/^(★ )?(.*?) \| (.*) \((.*?)\)$/);return m?{gun:m[2],skin:m[3].replace(/^[^\x00-\x7f]+ \((.*)\)$/,"$1"),wear:m[4]}:{gun:n,skin:n,wear:""};};
+ function tile(s){
+  const li=el("li",undefined,"sk-tile "+tone(s)),n=names(s.name),box=el("span",undefined,"sk-name");
+  box.append(el("b",n.skin),el("small",n.gun+", "+n.wear));
+  li.append(pic(s.image),box,el("b",money(s.value),"sk-value"));return li;
+ }
 
  function card(p){
-  const a=link(undefined,"pk-card pk-"+p.id,"#/packs/"+p.id),i=el("img",undefined,"pk-img"),t=el("span",undefined,"pk-tag");
-  i.src="/assets/packs/"+p.id+".webp";i.alt="";t.append(el("b",p.name),el("span",money(p.price)));a.append(i,t);
-  a.setAttribute("aria-label",p.name+" pack, "+p.price+" SD");return a;
+  const a=link(undefined,"pk-card pk-scene pk-"+p.id,"#/packs/"+p.id),best=p.skins[0],t=el("span",undefined,"pk-tag");
+  t.append(el("b",p.name,"pk-name"),el("small","Best "+money(best.value)),el("span",money(p.price),"pk-price"));
+  a.append(pic("/assets/packs/"+p.id+".webp","pk-img"),pic(best.image,"pk-best"),t);
+  a.setAttribute("aria-label",p.name+" pack, "+p.price+" SD, best skin "+best.value+" SD");return a;
  }
  let homeKey="";
  function home(){
@@ -36,15 +43,11 @@
   by("packGrid").replaceChildren(...(data?.packs||[]).map(card));
  }
 
- function chances(p){
-  const ul=el("ul",undefined,"sk-list");
-  for(const s of p.skins){
-   const li=el("li"),n=names(s.name),box=el("span",undefined,"sk-name");
-   box.append(el("b",n.skin),el("small",n.gun+", "+n.wear));
-   const right=el("span",undefined,"sk-num");right.append(el("b",money(s.value)),el("small",pct(s.chance)));
-   li.append(skinArt(s),box,right);ul.append(li);
-  }
-  return ul;
+ function inside(p){
+  const sec=el("section",undefined,"pk-inside"),head=el("div",undefined,"pk-head"),ul=el("ul",undefined,"sk-tiles");
+  head.append(el("h2","Inside the "+p.name+" pack"));
+  for(const s of p.skins){const li=tile(s);li.append(el("span",pct(s.chance),"sk-chance"));if(stage.win?.name===s.name)li.classList.add("got");ul.append(li);}
+  sec.append(head,ul,el("p",money(Math.round(p.average*100)/100)+" back on average. Most packs give less than they cost. 18+","pk-fine"),fairness(p));return sec;
  }
  function fairness(p){
   const d=el("details",undefined,"pk-fair");d.append(el("summary","Is it fair?"));
@@ -53,24 +56,20 @@
   if(stage.proof)d.append(el("small","Your last pack"),el("code",stage.proof.seed),el("small","Its result, 0 to 99,999"),el("code",String(stage.proof.roll)));
   return d;
  }
- function side(p){
-  const box=el("div",undefined,"pk-side"),s=stage.win;
-  if(stage.step==="open"&&s){
-   const n=names(s.name);
-   box.classList.add("won");box.append(el("h1",n.skin,"pk-won"),el("p",n.gun+", "+n.wear,"pk-gun"));
+ function panel(p){
+  const box=el("div",undefined,"pk-panel"),s=stage.win;
+  if(stage.step!=="open"||!s){
    if(stage.note)box.append(el("p",stage.note,"pk-note"));
-   if(stage.sold||stage.kept){
-    const go=link("Play CS2 with it","pk-go","#/");go.onclick=()=>setTimeout(()=>by("config").scrollIntoView({block:"center"}),150);
-    box.append(go,again(p,"pk-ghost"));
-    if(stage.kept)box.append(link("My skins","pk-ghost","#/skins"));
-   }else box.append(button("Sell for "+money(s.value),"pk-go",()=>sell(s)),button("Keep it","pk-ghost",()=>{stage.kept=true;stage.note="Saved in My skins.";draw();}),again(p,"pk-ghost"));
-   return box;
+   box.append(data.balance===null?link("Sign in with Steam","pk-go","/auth/steam"):again(p,"pk-go",true));return box;
   }
-  const head=el("div",undefined,"pk-head");head.append(el("h1",p.name+" pack"),el("b",money(p.price)));
-  box.append(head);
-  if(stage.note)box.append(el("p",stage.note,"pk-note bad"));
-  box.append(data.balance===null?link("Sign in with Steam","pk-go","/auth/steam"):again(p,"pk-go",true),chances(p),el("p",money(Math.round(p.average*100)/100)+" back on average. Most packs give less than they cost. 18+","pk-fine"),fairness(p));
-  return box;
+  const n=names(s.name),acts=el("div",undefined,"pk-acts");
+  box.append(el("h1",n.skin,"pk-won"),el("p",n.gun+", "+n.wear,"pk-gun"));
+  if(stage.note)box.append(el("p",stage.note,"pk-note"));
+  if(stage.sold||stage.kept){
+   const go=link("Play CS2","pk-ghost","#/");go.onclick=()=>setTimeout(()=>by("config").scrollIntoView({block:"center"}),150);
+   acts.append(again(p,"pk-go"),stage.kept?link("My skins","pk-ghost","#/skins"):go);
+  }else acts.append(button("Sell for "+money(s.value),"pk-go",()=>sell(s)),button("Keep it","pk-ghost",()=>{stage.kept=true;stage.note="Saved in My skins.";draw();}));
+  box.append(acts);return box;
  }
  function again(p,cls,first){
   if(data.balance<p.price)return data.wallet?link("Deposit to open","pk-go"===cls?cls:"pk-ghost","/wallet"):Object.assign(button("You need "+money(p.price)+" to open this",cls,()=>{}),{disabled:true});
@@ -81,31 +80,52 @@
   if(view.hidden)return;
   if(stage.pack!==id)stage={pack:id,step:"shut",win:null,note:"",proof:null};
   if(!p){view.replaceChildren(el("p",data||off?"That pack is not on sale right now.":"Loading the pack","muted"),link("All packs","pk-ghost","#/"));return;}
-  const box=el("div",undefined,"pk-box"),st=el("div",undefined,"pk-stage pk-"+p.id+" "+stage.step),src="url(/assets/packs/"+p.id+".webp)";
-  const bag=button(undefined,"pk-bag",()=>{if(!busy&&stage.step==="shut"&&data.balance>=p.price)open(p.id);});bag.setAttribute("aria-label","Open the "+p.name+" pack");
-  bag.disabled=busy||stage.step!=="shut"||!(data.balance>=p.price);
-  for(const c of ["pk-body","pk-top"]){const i=el("span",undefined,c);i.style.backgroundImage=src;bag.append(i);}
-  if(stage.win){const w=skinArt(stage.win);w.classList.add("pk-win");w.querySelector("img").alt=stage.win.name;w.querySelector("img").loading="eager";st.append(w);}
-  st.append(bag);box.append(st,side(p));
-  const others=el("div",undefined,"pk-more");others.append(...data.packs.filter(x=>x.id!==id).map(card));
+  const st=el("div",undefined,"pk-stage pk-scene pk-"+p.id+" "+stage.step),src="url(/assets/packs/"+p.id+".webp)",fair=view.querySelector(".pk-fair")?.open;
+  if(stage.win){
+   st.classList.add(tone(stage.win));const w=pic(stage.win.image,"pk-win",true);w.alt=stage.win.name;st.append(el("i",undefined,"pk-rays"),w);
+  }else{
+   const bag=button(undefined,"pk-bag",()=>{if(!busy&&data.balance>=p.price)open(p.id);});bag.setAttribute("aria-label","Open the "+p.name+" pack");
+   bag.disabled=busy||!(data.balance>=p.price);
+   for(const c of ["pk-body","pk-top"]){const i=el("span",undefined,c);i.style.backgroundImage=src;bag.append(i);}
+   const out=el("div",undefined,"pk-burst");out.append(...p.skins.slice(0,4).map(s=>pic(s.image,"",true)));
+   const word=el("h1",p.name,"pk-word");word.style.setProperty("--n",p.name.length);st.append(word,out,bag);
+  }
+  st.append(panel(p));
+  const others=el("div",undefined,"pk-grid pk-others");others.append(...data.packs.filter(x=>x.id!==id).map(card));
   const bar=el("div",undefined,"pk-bar");bar.append(link("All packs","pk-back","#/"));if(data.balance!==null)bar.append(el("span","You have "+money(data.balance)));
-  view.replaceChildren(bar,box,others);
+  view.replaceChildren(bar,st,inside(p),others);if(fair)view.querySelector(".pk-fair").open=true;
+ }
+ // The skins rolling past are picked with the pack's real chances, so the reel does not promise more than the pack does.
+ function reel(p,win){
+  const any=()=>{let r=Math.random()*1e5;return p.skins.find(s=>(r-=s.chance)<0)||p.skins[0];},at=38;
+  const box=el("div",undefined,"pk-reel"),row=el("div",undefined,"pk-row");
+  for(let i=0;i<at+6;i++){const s=i===at?win:any(),c=el("span",undefined,"pk-cell "+tone(s));c.append(pic(s.image,"",true));row.append(c);}
+  box.append(row);
+  const run=()=>new Promise(done=>{
+   const cell=row.children[at],x=box.clientWidth/2-cell.offsetLeft-cell.offsetWidth*(.2+Math.random()*.6);
+   const a=row.animate([{transform:"translateX(0)"},{transform:"translateX("+x+"px)"}],{duration:4600,easing:"cubic-bezier(.08,.72,.12,1)",fill:"forwards"});
+   a.onfinish=()=>{cell.classList.add("hit");setTimeout(done,550);};box.onclick=()=>a.finish();
+  });
+  return {box,run};
  }
  async function open(id){
   if(busy)return;busy=true;
   const p=data.packs.find(x=>x.id===id);stage={pack:id,step:"shut",win:null,note:"",proof:null};draw();
-  const st=document.querySelector(".pk-stage");st?.classList.add("shake");
-  if(st&&(st.getBoundingClientRect().top<0||st.getBoundingClientRect().bottom>innerHeight))st.scrollIntoView({block:"center",behavior:still.matches?"auto":"smooth"});
+  const st=document.querySelector(".pk-stage"),box=st.getBoundingClientRect();st.classList.add("shake");
+  if(box.top<0||box.bottom>innerHeight)st.scrollIntoView({block:"start",behavior:still.matches?"auto":"smooth"});
+  let got=null;
   try{
-   const [r]=await Promise.all([post("open",{pack:id,rev:p.rev,next:data.next}),wait(still.matches?0:650)]);
-   const pic=new Image();pic.src=r.skin.image;await Promise.race([pic.decode().catch(()=>{}),wait(2500)]);
-   stage.win=r.skin;stage.proof=r.proof;
-   if(st?.isConnected&&!still.matches){
-    const w=skinArt(r.skin);w.classList.add("pk-win");st.prepend(w);st.classList.remove("shake");void st.offsetWidth;st.classList.add("tear");await wait(850);
+   const [r]=await Promise.all([post("open",{pack:id,rev:p.rev,next:data.next}),wait(still.matches?0:700)]);got=r;
+   await Promise.race([Promise.all([...new Set([r.skin.image,...p.skins.map(s=>s.image)])].map(u=>{const i=new Image();i.src=u;return i.decode().catch(()=>{});})),wait(2500)]);
+   if(st.isConnected&&!still.matches){
+    st.classList.replace("shake","tear");await wait(600);
+    if(st.isConnected){const r2=reel(p,r.skin);st.append(r2.box);st.classList.add("rolling");await Promise.race([r2.run(),wait(6500)]);}
    }
-   stage.step="open";
-  }catch(e){await load();stage.note=e.message;}
-  finally{busy=false;draw();by("packSay").textContent=stage.win?"You got "+stage.win.name+", worth "+stage.win.value+" SD":stage.note;}
+  }catch(e){if(!got){await load();stage.note=e.message;}}
+  finally{
+   if(got&&stage.pack===id){stage.win=got.skin;stage.proof=got.proof;stage.step="open";}
+   busy=false;draw();by("packSay").textContent=got?"You got "+got.skin.name+", worth "+got.skin.value+" SD":stage.note;
+  }
  }
  async function sell(s){
   if(busy)return;busy=true;
@@ -127,10 +147,9 @@
   const out=[head];
   if(skinsNote)out.push(el("p",skinsNote,"pk-note"));
   if(!list.length)out.push(el("p","Skins you keep show up here.","muted"),link("Open a pack","pk-go short","#/"));
-  const ul=el("ul",undefined,"sk-grid");
+  const ul=el("ul",undefined,"sk-tiles mine");
   for(const s of list){
-   const li=el("li"),n=names(s.name),row=el("div",undefined,"sk-row"),box=el("span",undefined,"sk-name");
-   box.append(el("b",n.skin),el("small",n.gun+", "+n.wear));row.append(box,el("b",money(s.value)));li.append(skinArt(s),row);
+   const li=tile(s);
    if(s.note)li.append(el("p",s.note,"pk-note"));
    const acts=el("div",undefined,"sk-acts");
    if(s.status==="owned"){
