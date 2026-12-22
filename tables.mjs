@@ -80,6 +80,8 @@ export function memoryLedger(balances){
 // bots: 'any' = any table (simulation), 'bracket' = Spin brackets run by the SpinBracket plugin, null = off.
 export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,faceit=null,bots=null,balances,ledger=memoryLedger(balances),profiles,admin=()=>null,timeoutMin=60,prewarm=true,idleStopMin=10,log=console,now=()=>Date.now(),maxOpen=5000,onResult=()=>{},wheel=()=>DEFAULT_WHEEL,canPlay=()=>null,tag=()=>null,readySeconds=90,openExpireMin=45,commission=()=>0,playerKey=()=>null}){
  const tables=new Map(), byUser=new Map();
+ // Challenges: private tables a player was invited to, and who turned whom down lately.
+ const invites=new Map(), declined=new Map();
  // The open-table list is the same for every viewer, so it is built once and
  // reused until a table changes (or for a second, so names and levels catch up).
  // When building it gets slow, changes are batched so it costs at most ~5% of the time.
@@ -246,6 +248,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const out=new Set(ids),all=seats(t);
   for(const s of all)if(s.paidBy&&out.has(s.paidBy))out.add(s.id);
   t.teams=t.teams.map(x=>x.filter(s=>!out.has(s.id)));
+  if(out.has(t.invited))t.invited=null;
   const payers=new Set();
   for(const s of all){
    if(!out.has(s.id))continue;
@@ -273,7 +276,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(name){const m=options.find(x=>x.name===name);if(!m)throw fail(400,'This map is not available for this format');return {name:m.name,map:m.map};}
   return options[0]?{name:options[0].name,map:options[0].map}:null;
  }
- function create(uid,{kind,format,stake,map,customMap,minLevel,maxLevel,region,pay}){
+ function create(uid,{kind,format,stake,map,customMap,minLevel,maxLevel,region,pay,challenge=false,invited=null}){
   stake=Number(stake);check(kind,format,stake);
   const blocked=canPlay(uid,{kind,format,stake,mates:[],opponents:[]});if(blocked)throw fail(403,blocked);
   const levels=levelRange(minLevel,maxLevel);
@@ -283,12 +286,13 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   // SpinCounter and 1v1 always play on their format's default map: a map or workshop link sent in is ignored.
   const fixedMap=kind==='spin'||format==='1v1';
   const chosen=fixedMap?chooseMap(format):chooseMap(format,map,customMap);
+  leaveFinished(uid);
   if(byUser.has(uid))throw fail(409,'You are already at another table');
   let openCount=0;for(const x of tables.values())if(x.phase==='open')openCount++;
   if(openCount>=maxOpen)throw fail(429,'Too many open tables');
   const size=groupSize(kind,format);
   const t={id:random(),no:++tableSeq,kind,format,size,bracket:isBracket(kind,format),stake,map:chosen,levels,region:where,creator:uid,createdAt:now(),teams:[[],[]],phase:'open',
-   prize:null,commission:commissionRate(kind),
+   prize:null,commission:commissionRate(kind),private:challenge,invited,
    // the wheel as it was when the match opened, and the committed seed
    ...(kind==='spin'?(()=>{const seed=newSeed();return {wheel:wheel(),seed,seedHash:seedHash(seed),spin:null};})():{}),
    touchedAt:now(),fullAt:0,notice:null,
@@ -298,25 +302,58 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   if(squad)sitParty(t,squad,0,pay);else sit(t,uid,0);
   tables.set(t.id,t);changed();warmUp(t);return t;
  }
+ // Sitting down again closes the result of the last match.
+ function leaveFinished(uid){if(['complete','error'].includes(tables.get(byUser.get(uid))?.phase))dismiss(uid);}
  function join(uid,tableId,team,pay){
   const t=tables.get(tableId);
   if(!t)throw fail(404,'That table no longer exists');
   if(t.phase!=='open')throw fail(409,'The match at this table has already started');
+  if(t.invited&&uid!==t.invited&&byUser.get(uid)!==t.id)throw fail(403,'This challenge is for another player');
+  leaveFinished(uid);
   const squad=squadOf(uid,t.kind,t.format);
   if(squad)sitParty(t,squad,team,pay);else sit(t,uid,team);
+  // who declined before is not the new player's business
+  if(t.private)t.notice=null;
   changed();warmUp(t);return t;
+ }
+ // A private 1v1. invited: only that player can join; null: whoever opens the link first.
+ const DECLINE_MS=2*60e3, asked=(uid,friend)=>uid+' '+friend;
+ function challenge(uid,{stake,invited=null}){
+  if(invited){
+   const at=tables.get(byUser.get(invited)),who=name(invited)||'This player';
+   if(at&&!['complete','error'].includes(at.phase))throw fail(409,who+' is at another table');
+   if(now()-(declined.get(asked(uid,invited))??-Infinity)<DECLINE_MS)throw fail(429,who+' declined a moment ago. Wait a little before you ask again.');
+  }
+  const t=create(uid,{kind:'classic',format:'1v1',stake,challenge:true,invited});
+  if(invited)invites.set(invited,new Set([...invites.get(invited)||[]].filter(id=>tables.has(id)).concat(t.id)));
+  return t;
+ }
+ function decline(uid,tableId){
+  const t=tables.get(tableId);
+  if(!t||t.phase!=='open'||t.invited!==uid||byUser.get(uid)===t.id)throw fail(404,'That challenge is over');
+  t.invited=null;t.notice=(name(uid)||'Your friend')+' declined. You can send the link to someone else or leave.';
+  if(declined.size>10000)declined.clear();
+  declined.set(asked(t.creator,uid),now());changed();
+ }
+ // Open challenges waiting for uid.
+ function challengesFor(uid){
+  const ids=invites.get(uid);if(!ids)return [];
+  for(const id of ids){const t=tables.get(id);if(t?.phase!=='open'||t.invited!==uid)ids.delete(id);}
+  if(!ids.size)invites.delete(uid);
+  return byUser.has(uid)&&!['complete','error'].includes(tables.get(byUser.get(uid))?.phase)?[]:[...ids].map(id=>tables.get(id));
  }
  // Quick play: take a seat at the fullest matching table, or open one. Decided
  // here, so two players cannot be sent after the same last seat.
  function play(uid,{kind,format,stake,region}){
   stake=Number(stake);check(kind,format,stake);
+  leaveFinished(uid);
   if(byUser.has(uid))throw fail(409,'You are already at another table');
   const allowed=x=>{try{checkLevel(x.levels,uid);return true;}catch{return false;}};
   // a party needs one team with a seat for every member
   const need=squadOf(uid,kind,format)?.length||1,room=x=>x.teams.some(team=>x.size-team.length>=need);
   let best=null;
   for(const x of tables.values()){
-   if(x.phase!=='open'||x.kind!==kind||x.format!==format||x.stake!==stake||!room(x)||(region&&x.region!==region))continue;
+   if(x.phase!=='open'||x.private||x.kind!==kind||x.format!==format||x.stake!==stake||!room(x)||(region&&x.region!==region))continue;
    if((!best||seats(x).length>seats(best).length)&&allowed(x))best=x;
   }
   return best?join(uid,best.id):create(uid,{kind,format,stake,region});
@@ -325,7 +362,9 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const t=tables.get(byUser.get(uid));
   if(!t)throw fail(409,'You are not at a table');
   if(t.phase!=='open')throw fail(409,'The match has already started');
+  if(t.private&&uid===t.creator){close(t,null);return;}
   removeSeats(t,[uid]);
+  if(t.private)t.notice=(name(uid)||'Your friend')+' left.';
   for(const s of seats(t))if(!s.bot)s.ready=false;
   touch(t);
   // bots alone do not keep a table
@@ -336,6 +375,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  function unseat(t,ids,notice){
   if(t.phase!=='open')return;
   if(!ids.length)return;
+  // a challenge ends with the player who made it
+  if(t.private&&ids.includes(t.creator))ids=seats(t).map(s=>s.id);
   removeSeats(t,ids);
   for(const s of seats(t))if(!s.bot)s.ready=false;
   t.notice=notice||null;touch(t);
@@ -509,7 +550,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   // a seat the party leader paid for pays out to the leader
   ledger.settle(t.id,humans(winners).map(id=>[payerOf(t,id),each]));
   t.phase='complete';t.finishedAt=now();t.result={winners,each,score,split};
-  try{onResult({tableId:t.id,kind:t.kind,format:t.format,times:t.spin?.times??null,pot:pot(t),stake:t.stake,prize:t.prize,each,winners:split?[]:captainFirst(t,humans(winners)),paid:humans(winners),players:humans(seats(t).map(s=>s.id)),score,finishedAt:t.finishedAt});}
+  try{onResult({tableId:t.id,private:t.private,kind:t.kind,format:t.format,times:t.spin?.times??null,pot:pot(t),stake:t.stake,prize:t.prize,each,winners:split?[]:captainFirst(t,humans(winners)),paid:humans(winners),players:humans(seats(t).map(s=>s.id)),score,finishedAt:t.finishedAt});}
   catch(e){log.error('[result] could not save:',String(e?.message||e).slice(0,200));}
  }
  // Free the slot. Keep the server running when tables still want it, so the next match starts at once.
@@ -605,6 +646,8 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const taken=seats(t).length;
   return {id:t.id,no:t.no,kind:t.kind,format:t.format,bracket:t.bracket,label:(t.kind==='spin'?'Spin Counter ':'')+FORMATS[t.format].label,size:t.size,stake:t.stake,pot:pot(t),commission:t.commission||0,map:t.map?.name||null,levels:t.levels,region:t.region,
    top:t.wheel?wheelMath(t.wheel).top:null,phase:t.phase,taken,total:t.size*2,mine:byUser.get(viewer)===t.id,
+   ...(t.private?{private:true,from:{name:name(t.creator)||'Player',avatar:profiles.get(t.creator)?.avatar||null,level:levelOf(t.creator)},
+    invited:viewer===t.creator&&t.invited?name(t.invited)||'Player':null,reserved:Boolean(viewer&&t.invited&&viewer!==t.invited&&viewer!==t.creator)}:{}),
    teams:viewer?t.teams.map(x=>x.map(s=>seatView(s,viewer,byUser.get(viewer)===t.id))):null};
  }
  function matchView(t,m,viewer,queue){
@@ -623,7 +666,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const started=performance.now(),age=listCache?started-listCache.at:0;
   if(listCache&&age<1000&&!(listDirty&&age>=(listCache.cost<2?0:listCache.cost*20)))return listCache;
   listDirty=false;
-  const open=[...tables.values()].filter(x=>x.phase==='open').sort((a,b)=>b.createdAt-a.createdAt);
+  const open=[...tables.values()].filter(x=>x.phase==='open'&&!x.private).sort((a,b)=>b.createdAt-a.createdAt);
   const free=x=>x.size*2-seats(x).length||99;
   const shown=new Set(),perFormat=new Map(),quick={};let waiting=0;
   for(const x of [...open].sort((a,b)=>free(a)-free(b))){
@@ -666,6 +709,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   return {
    tables:list,
    lobby:cache.stats,
+   challenges:viewer?challengesFor(viewer).map(t=>summary(t,viewer)):[],
    table,
    party:viewer?partyView(viewer):null,
    regions,
@@ -697,7 +741,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const queue=[];
   for(const t of tables.values())if(ACTIVE.includes(t.phase)){if(t.run?.state==='queued')queue.push(t.run);for(const m of t.matches)if(m.state==='queued')queue.push(m);}
   queue.sort((a,b)=>a.queuedAt-b.queuedAt);
-  return {tables:[...tables.values()].sort((a,b)=>b.createdAt-a.createdAt).map(t=>({id:t.id,no:t.no,kind:t.kind,format:t.format,label:(t.kind==='spin'?'SpinCounter ':'')+FORMATS[t.format].label,stake:t.stake,pot:pot(t),commission:t.commission||0,prize:t.prize,
+  return {tables:[...tables.values()].sort((a,b)=>b.createdAt-a.createdAt).map(t=>({id:t.id,no:t.no,kind:t.kind,format:t.format,label:(t.kind==='spin'?'SpinCounter ':'')+FORMATS[t.format].label+(t.private?' challenge':''),stake:t.stake,pot:pot(t),commission:t.commission||0,prize:t.prize,
     times:t.spin?.times??null,phase:t.phase,map:t.map?.name||null,levels:t.levels,region:t.region,createdAt:t.createdAt,finishedAt:t.finishedAt,error:t.error,
     readyLeft:t.phase==='open'&&t.fullAt?Math.max(0,Math.ceil((t.fullAt+readySeconds*1000-now())/1000)):null,
     players:seats(t).map(s=>({id:s.bot?null:s.id,label:name(s.id)||'Player',level:levelOf(s.id),ready:s.ready,bot:Boolean(s.bot)})),
@@ -720,5 +764,6 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
  // One open table for a shared link: what the lobby list shows, for this viewer.
  function peek(tableId,viewer){const t=tables.get(tableId);return t&&t.phase==='open'?summary(t,viewer||null):null;}
  const partyMembers=uid=>partyOf(uid)?.members.slice()||[];
- return {partyCreate,partyJoin,partyLeave,partyKick,partyPeek,partyMembers,adminView,adminCancel,eject,unblock,peek,addBot,removeBot,create,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null};
+ return {partyCreate,partyJoin,partyLeave,partyKick,partyPeek,partyMembers,adminView,adminCancel,eject,unblock,peek,addBot,removeBot,create,challenge,decline,join,play,leave,ready,dismiss,cancel,tick,event,mockResult,view,tableOf:uid=>byUser.get(uid)??null,
+  playing:uid=>{const t=tables.get(byUser.get(uid));return Boolean(t&&!['complete','error'].includes(t.phase));}};
 }

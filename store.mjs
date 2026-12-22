@@ -34,7 +34,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   CREATE INDEX IF NOT EXISTS ledger_user ON ledger(user,id);`);
  // columns added after the first release; color is from the old prize colours and is no longer written
  const cols=new Set(db.prepare('PRAGMA table_info(results)').all().map(c=>c.name));
- for(const [c,type] of [['color','TEXT'],['multiplier','INTEGER'],['pot','INTEGER']])if(!cols.has(c))db.exec('ALTER TABLE results ADD COLUMN '+c+' '+type);
+ for(const [c,type] of [['color','TEXT'],['multiplier','INTEGER'],['pot','INTEGER'],['private','INTEGER']])if(!cols.has(c))db.exec('ALTER TABLE results ADD COLUMN '+c+' '+type);
  db.exec(`
   -- The last FACEIT / Leetify look at a player and what the smurf checks made of it.
   CREATE TABLE IF NOT EXISTS checks(user TEXT PRIMARY KEY,level INTEGER,faceit TEXT,leetify TEXT,warning TEXT,tag TEXT,reviewed INTEGER NOT NULL DEFAULT 0,checked INTEGER NOT NULL);
@@ -80,14 +80,15 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   profiles:db.prepare('SELECT user,name,avatar FROM profiles'),
   meta:db.prepare('SELECT value FROM meta WHERE key=?'),
   setMeta:db.prepare('INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)'),
-  result:db.prepare('INSERT OR IGNORE INTO results(id,kind,format,stake,prize,each_amount,winners,score,finished,multiplier,pot) VALUES(?,?,?,?,?,?,?,?,?,?,?)'),
+  result:db.prepare('INSERT OR IGNORE INTO results(id,kind,format,stake,prize,each_amount,winners,score,finished,multiplier,pot,private) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)'),
   playerResult:db.prepare('INSERT OR IGNORE INTO player_results(user,result_id,won,delta,finished) VALUES(?,?,?,?,?)'),
-  recent:db.prepare('SELECT * FROM results ORDER BY finished DESC LIMIT ?'),
+  recent:db.prepare('SELECT * FROM results WHERE private IS NOT 1 ORDER BY finished DESC LIMIT ?'),
   history:db.prepare('SELECT r.*,p.won,p.delta FROM player_results p JOIN results r ON r.id=p.result_id WHERE p.user=? ORDER BY p.finished DESC LIMIT ?'),
   stats:db.prepare('SELECT COUNT(*) AS played,COALESCE(SUM(won),0) AS wins,COALESCE(SUM(delta),0) AS net FROM player_results WHERE user=?'),
   // Players ranked by points won since a time, for one mode or all: spin, or a classic format (1v1, 5v5).
+  // Challenges are left out: two friends could pass points to each other.
   leaderboard:db.prepare(`SELECT p.user,COUNT(*) AS played,SUM(p.won) AS wins,SUM(p.delta) AS net,pr.name,pr.avatar FROM player_results p JOIN results r ON r.id=p.result_id LEFT JOIN profiles pr ON pr.user=p.user
-   WHERE p.finished>=? AND (?='all' OR (?='spin' AND r.kind='spin') OR (r.kind='classic' AND r.format=?)) GROUP BY p.user ORDER BY net DESC,wins DESC,played ASC LIMIT ?`),
+   WHERE p.finished>=? AND r.private IS NOT 1 AND (?='all' OR (?='spin' AND r.kind='spin') OR (r.kind='classic' AND r.format=?)) GROUP BY p.user ORDER BY net DESC,wins DESC,played ASC LIMIT ?`),
   heldTable:db.prepare('SELECT COALESCE(SUM(amount),0) AS total FROM holds WHERE table_id=?'),
   journal:db.prepare('INSERT INTO ledger(user,amount,kind,ref,at) VALUES(?,?,?,?,?)'),
   check:db.prepare('INSERT OR REPLACE INTO checks(user,level,faceit,leetify,warning,tag,reviewed,checked) VALUES(?,?,?,?,?,?,COALESCE((SELECT reviewed FROM checks WHERE user=?),0),?)'),
@@ -200,7 +201,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   setMeta:(key,value)=>{q.setMeta.run(key,value);},
   // A paid-out match: what each player won or lost against their entry.
   saveResult:r=>tx(()=>{
-   q.result.run(r.tableId,r.kind,r.format,r.stake,r.prize,r.each,JSON.stringify(r.winners),r.score??null,r.finishedAt,r.times??null,r.pot??null);
+   q.result.run(r.tableId,r.kind,r.format,r.stake,r.prize,r.each,JSON.stringify(r.winners),r.score??null,r.finishedAt,r.times??null,r.pot??null,r.private?1:0);
    for(const user of r.players){const paid=(r.paid||r.winners).includes(user);q.playerResult.run(user,r.tableId,r.winners.includes(user)?1:0,(paid?r.each:0)-r.stake,r.finishedAt);}
   }),
   recentResults:n=>q.recent.all(n).map(resultRow),

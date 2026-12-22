@@ -70,6 +70,7 @@
      <div class="me-head"><strong id="meName">—</strong><span class="mode" id="mode">Test SD</span><span class="me-faceit" id="faceitBox" hidden>FACEIT <b id="faceitValue">—</b></span></div>
      <a href="#/profile" data-route="profile">Profile</a>
      <a href="#/matches" data-route="matches">My matches</a>
+     <button type="button" id="friendsMenu">Friends</button>
      <a href="/wallet" id="walletLink" hidden>Wallet</a>
      <a href="/admin" id="adminLink" hidden>Back office</a>
      <button type="button" id="logout">Sign out</button>
@@ -81,6 +82,7 @@
 
  <main id="main">
   <p id="error" class="error" role="alert" hidden></p>
+  <ul id="challenges" class="challenges" aria-label="Challenges for you" aria-live="polite" hidden></ul>
   <div id="flagNote" class="flag-note" role="status" hidden><strong id="flagTitle"></strong><p id="flagText"></p></div>
 
   <div id="home">
@@ -105,6 +107,7 @@
       <button type="button" class="party-btn" id="qPlay" data-icon="plus" aria-haspopup="dialog">Create table</button>
       <button type="button" class="party-btn" id="partyBtn" data-icon="team" aria-haspopup="dialog"><span id="partyBtnText">Party</span></button>
      </div>
+     <button type="button" class="party-btn" id="friendsBtn" data-icon="duel" aria-haspopup="dialog"><span>Challenge a friend</span><b class="count" id="friendsCount" hidden></b></button>
     </div>
     <div class="maps" id="mapPick" role="group" aria-labelledby="mapField" hidden><div class="field" id="mapField">Host map</div></div>
    </section>
@@ -135,6 +138,8 @@
      <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
      <details><summary>How do I know my match is ready?</summary><p>While you sit at a table, the page plays a sound when the table is full and when the server is ready, and the browser tab shows the time left. In the match room you can also turn on browser notifications. Keep the page open: a phone may pause it when you switch to another app.</p></details>
      <details><summary>What can other players see about me?</summary><p>Your Steam name and picture, FACEIT level, matches, wins and the results of your last ten matches. Not your Steam ID or your balance. The leaderboard also shows SD won.</p></details>
+     <details><summary>How do I challenge a friend?</summary><p>Press Challenge a friend, choose the entry, then pick a friend or send the link on Discord or Steam. It is a private 1v1 with the normal rules and commission: a friend you pick is the only one who can join, and with a link it is the first player who opens it and joins. Your entry comes back if they decline and you leave, and an unanswered challenge closes by itself. Challenges count in your own matches and on your profile, but not on the leaderboard.</p></details>
+     <details><summary>How do I add friends?</summary><p>Click a player's name and press Add friend, or send them your friend link from the Friends window. Friends can see if you are online or at a table.</p></details>
      <details><summary>How do I report a player?</summary><p>Click their name in the match room, on the leaderboard or in recent results. You can report players you shared a match with, up to 5 a day. We read every report.</p></details>
      <details><summary>When do I get my entry back?</summary><p>If you leave a match before it starts, if the server fails to start, or if the match is cancelled. A match that runs past the time limit is cancelled and refunded too.</p></details>
      <details><summary>What if a player never joins the server?</summary><p>In SpinCounter and 1v1 they forfeit and the opponent wins. You have 5 minutes to join for your first match and 2 minutes for a later SpinCounter match; the match room counts down. If you leave during a SpinCounter match you have 90 seconds to come back, and 3 minutes in total per match. If nobody comes to a SpinCounter semifinal, the winner of the other one takes the prize; if there is nobody left to play, the prize is split. A 1v1 that nobody joins is refunded. In 5v5 the player who opened the match can cancel it until the first round starts, and every entry goes back.</p></details>
@@ -199,6 +204,28 @@
     </div>
     <a id="ptLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam</a>
     <p id="ptError" class="error" role="alert" hidden></p>
+   </form>
+  </dialog>
+
+  <!-- friends, and a private 1v1 against one of them -->
+  <dialog id="friendsBox" class="review-dialog party-dialog" aria-labelledby="frTitle">
+   <form method="dialog" class="rv">
+    <div class="rv-head"><h2 id="frTitle">Challenge</h2><button class="rv-close" value="close" aria-label="Close">×</button></div>
+    <p class="rv-sub">A private 1v1 that does not show in the lobby.</p>
+    <div id="frIn" hidden>
+     <div class="field"><div class="field-label">Entry <small>SD, each</small></div>
+      <div class="choice seg" id="frStake"></div>
+      <label class="stake-input"><input id="frAmount" type="number" inputmode="numeric" step="1" aria-label="Your entry in SD"><span class="coin-ic" title="SD (SpinDollar)">$</span></label>
+      <p class="lv-note" id="frNote"></p></div>
+     <button type="button" class="rv-go" id="frLink">Get a challenge link</button>
+     <p id="frError" class="error" role="alert" hidden></p>
+     <div id="frAsksBox" hidden><div class="field-label">Friend requests</div><ul class="pt-list" id="frAsks"></ul></div>
+     <div class="field-label">Friends <small id="frCount"></small></div>
+     <ul class="pt-list" id="frList"></ul>
+     <button type="button" class="pt-leave" id="frCopy">Copy your friend link</button>
+     <p class="lv-note" id="frCopied" role="status"></p>
+    </div>
+    <a id="frLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam</a>
    </form>
   </dialog>
 
@@ -325,6 +352,7 @@
      <div class="card panel" id="waitPanel" hidden>
       <h2 id="waitTitle" class="x">Waiting for players</h2>
       <p class="muted" id="readyCount"></p>
+      <div class="invite-link" id="inviteLink" hidden><code id="inviteUrl"></code><button type="button" class="btn" id="inviteCopy">Copy link</button><button type="button" class="btn" id="inviteShare" hidden>Share</button><p class="muted small" id="inviteNote" role="status"></p></div>
       <p class="ready-timer" id="readyTimer" hidden></p>
       <div class="actions">
        <button id="ready" class="btn primary big" hidden>Ready</button>
@@ -398,6 +426,10 @@
    <dl class="rv-facts"><div><dt>Matches</dt><dd id="plPlayed"></dd></div><div><dt>Wins</dt><dd id="plWins"></dd></div><div><dt>Win rate</dt><dd id="plRate"></dd></div></dl>
    <div class="field-label">Recent matches</div>
    <ul class="pl-list" id="plList"></ul>
+   <div class="pl-friend">
+    <button type="button" class="btn" id="plAdd" hidden></button><button type="button" class="btn" id="plChallenge" hidden>Challenge</button><button type="button" class="link" id="plRemove" hidden>Remove friend</button>
+    <a class="btn" id="plLogin" href="/auth/steam" hidden>Sign in with Steam to add friends</a>
+   </div>
    <button type="button" class="link" id="plReport" hidden>Report this player</button>
    <div class="pl-report" id="plForm" hidden>
     <label>Reason<select id="plReason"></select></label>

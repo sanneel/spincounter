@@ -45,6 +45,8 @@
     return n;
   }
   // Bonus SD also pays for SpinCounter entries.
+  // A finished match on screen does not stop the viewer from sitting down again.
+  const seated = () => Boolean(state.table&&!["complete","error"].includes(state.table.phase));
   const funds = kind => state.me.balance+(kind==="spin"?Math.floor(state.me.bonus||0):0);
   const modeName = (kind,format) => kind==="spin"?"SpinCounter"+(format==="1v1"?"":" "+state.formats[format].label):state.formats[format]?.label||format;
 
@@ -266,12 +268,13 @@
   const newMap = () => isFive()?pick.map:pick.kind==="classic"?(state.maps?.[pick.format]?.[0]?.name||null):null;
   function renderReview(){
     if(!review||!state)return;
-    const me=state.me,listed=review.table&&(state.tables||[]).find(x=>x.id===review.table.id),t=review.table&&(listed||review.table);
+    const me=state.me,listed=review.table&&[...state.tables||[],...state.challenges||[]].find(x=>x.id===review.table.id),t=review.table&&(listed||review.table);
     const kind=t?t.kind:pick.kind,format=t?t.format:pick.format,stake=t?t.stake:pick.stake;
     const map=t?t.map:newMap();
-    set("rvTitle",t?cardTitle(t)+(t.no?" #"+t.no:""):"Create table");
+    set("rvTitle",t?.private?"Challenge":t?cardTitle(t)+(t.no?" #"+t.no:""):"Create table");
     const seats=seatCount(kind,format);
-    if(t)set("rvSub",t.taken+" of "+t.total+" seats taken. The match starts when every seat is taken and everyone is ready.");
+    if(t?.private)set("rvSub",t.from.name+" challenges you to a 1v1. It starts when you are both ready.");
+    else if(t)set("rvSub",t.taken+" of "+t.total+" seats taken. The match starts when every seat is taken and everyone is ready.");
     else set("rvSub",modeName(kind,format)+": it starts when all "+seats+" players are in and ready.");
     set("rvEntry",money(stake));set("rvLoss",money(stake));
     const prize=prizeOf(kind,format,stake,t?t.commission:state.commission);
@@ -323,8 +326,8 @@
     const noRoom=Boolean(squad&&t&&t.teams&&!t.teams.some(x=>t.size-x.length>=need));
     review.next=Boolean(review.quick&&(!listed||full));
     if(review.next){by("rvGo").disabled=busy;set("rvGo","This table is taken. Find another");return;}
-    by("rvGo").disabled=busy||Boolean(state.table)||poor||outside||full||banned||badStake||notLeader||noRoom;
-    set("rvGo",banned?"Your account is banned":state.table?"Finish your current match first":notLeader?"Your party leader picks the table":badStake?"Entry: "+state.stake.min+" to "+state.stake.max.toLocaleString("en-US")+" SD":poor?(leaderPays?"Not enough balance for "+n+" entries":"Not enough balance"):full?"This match is full":noRoom?"No team has "+need+" free seats":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):squad?(leaderPays?(t?"Join":"Create table")+" · you pay "+money(cost):t?"Join with your party · "+money(stake):"Create table with your party"):(t?"Join · "+money(stake):"Create table"));
+    by("rvGo").disabled=busy||seated()||Boolean(t?.reserved)||poor||outside||full||banned||badStake||notLeader||noRoom;
+    set("rvGo",banned?"Your account is banned":seated()?"Finish your current match first":t?.reserved?"This challenge is for another player":notLeader?"Your party leader picks the table":badStake?"Entry: "+state.stake.min+" to "+state.stake.max.toLocaleString("en-US")+" SD":poor?(leaderPays?"Not enough balance for "+n+" entries":"Not enough balance"):full?"This match is full":noRoom?"No team has "+need+" free seats":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):squad?(leaderPays?(t?"Join":"Create table")+" · you pay "+money(cost):t?"Join with your party · "+money(stake):"Create table with your party"):(t?(t.private?"Accept · ":"Join · ")+money(stake):"Create table"));
   }
   // Entry: a preset, or (pencil) any whole amount from state.stake.min to .max.
   const ownStake={on:false,bad:false};
@@ -404,7 +407,7 @@
       const range=pickedLevels();
       await act("tables",{kind:pick.kind,format:pick.format,stake:pick.stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined,pay});
     }
-    if(state?.table){if(reviewBox.open)reviewBox.close();}
+    if(state&&seated()){if(reviewBox.open)reviewBox.close();if(routeName()!=="play")location.hash="#/";}
     else if(actionError&&quick&&review){const why=actionError.replace(/\.?$/,".");actionError="";render();openQuick(skip.add(t.id),why);}
     else if(actionError){set("rvError",actionError);show("rvError",true);}
   });
@@ -503,6 +506,98 @@
     try{const x=JSON.parse(localStorage.getItem("partyInvite")||"null");if(x&&Date.now()-x.at<3600e3)pendingParty=String(x.code);else localStorage.removeItem("partyInvite");}catch{}
   }
 
+  /* ---------- friends and challenges ---------- */
+  const friendsBox=by("friendsBox");
+  let friends=null,friendsKey="",stakeOf=10;
+  const badStake=()=>{const lim=state.stake;return !Number.isInteger(stakeOf)||stakeOf<lim.min||stakeOf>lim.max;};
+  async function loadFriends(){
+    if(!state?.me)return;
+    try{const r=await fetch("/api/friends",{credentials:"same-origin",cache:"no-store"});if(r.ok)friends=await r.json();}catch{}
+    renderFriends();
+  }
+  function openFriends(){
+    if(!state)return;
+    friendsKey="";set("frError","");show("frError",false);set("frCopied","");
+    by("frAmount").value=stakeOf;
+    if(!friendsBox.open)friendsBox.showModal();
+    renderFriends();loadFriends();
+  }
+  const rowButton=(text,label,run)=>{const b=el("button",text,"fr-go");b.type="button";b.disabled=busy;b.setAttribute("aria-label",label);b.addEventListener("click",run);return b;};
+  function renderFriends(){
+    if(!friendsBox.open||!state)return;
+    const me=state.me,lim=state.stake;
+    show("frIn",Boolean(me));show("frLogin",!me);if(!me)return;
+    choices("frStake",STAKES.filter(v=>v>=lim.min&&v<=lim.max).map(v=>[v,money(v)]),stakeOf,v=>{stakeOf=v;by("frAmount").value=v;renderFriends();});
+    const bad=badStake(),poor=!bad&&me.balance<stakeOf,no=bad||poor||seated()||Boolean(me.banned);
+    set("frNote",me.banned?"Your account is banned from matches.":seated()?"Finish your current match first.":bad?"Enter a whole amount from "+lim.min+" to "+lim.max.toLocaleString("en-US")+" SD.":poor?"Not enough balance for this entry.":"Entry "+money(stakeOf)+" · winner takes "+money(splitPot(stakeOf,1,state.commission).prize));
+    by("frNote").classList.toggle("bad",no);
+    by("frLink").disabled=busy||no;
+    const key=JSON.stringify([friends,busy,no,stakeOf]);
+    if(key===friendsKey)return;friendsKey=key;
+    const list=friends?.friends||[],asks=friends?.asks||[];
+    const row=(p,...more)=>{const li=el("li",undefined,"pt-row");li.append(avatarNode(p.name,p.avatar),nameNode("strong",p.name,p.key),...more);return li;};
+    show("frAsksBox",asks.length>0);
+    by("frAsks").replaceChildren(...asks.map(p=>row(p,rowButton("Accept","Accept "+p.name,()=>friendAct(p.key,"add")),Object.assign(rowButton("Decline","Decline "+p.name,()=>friendAct(p.key,"decline")),{className:"pt-kick"}))));
+    set("frCount",list.length||"");
+    by("frList").replaceChildren(...(list.length?list.map(p=>{
+      const go=rowButton("Challenge","Challenge "+p.name,()=>sendChallenge(p.key));go.disabled=go.disabled||no||p.status==="playing";
+      return row(p,el("small",{online:"Online",playing:"At a table",offline:"Offline"}[p.status],"fr-status "+p.status),go);
+    }):[el("li",friends?"No friends yet. Send your friend link, or click a player's name and add them.":"Loading…","lv-note")]));
+  }
+  // Runs an action without leaving its error at the top of the page.
+  async function quietAct(route,payload){await act(route,payload);const err=actionError;if(err){actionError="";render();}return err;}
+  async function friendAct(player,action){
+    const err=await quietAct("friend",{player,action});
+    set("frError",err);show("frError",Boolean(err));
+    await loadFriends();return err;
+  }
+  async function sendChallenge(player){
+    const err=await quietAct("challenge",{stake:stakeOf,player});
+    if(!err&&state&&seated()){friendsBox.close();if(playerBox.open)playerBox.close();if(routeName()!=="play")location.hash="#/";return;}
+    set("frError",err);show("frError",Boolean(err));friendsKey="";loadFriends();
+  }
+  by("friendsBtn").addEventListener("click",openFriends);
+  by("friendsMenu").addEventListener("click",()=>{closeMenu();openFriends();});
+  by("frLink").addEventListener("click",()=>sendChallenge());
+  by("frAmount").addEventListener("input",e=>{stakeOf=e.target.value===""?NaN:Number(e.target.value);renderFriends();});
+  by("frAmount").addEventListener("keydown",e=>{if(e.key==="Enter")e.preventDefault();});
+  by("frCopy").addEventListener("click",async()=>{
+    const link=location.origin+"/#/player/"+state.me.key;
+    try{await navigator.clipboard.writeText(link);set("frCopied","Link copied. Friends who open it can add you.");}catch{set("frCopied",link);}
+  });
+  friendsBox.addEventListener("click",e=>{if(e.target===friendsBox)friendsBox.close();});
+  // Challenges waiting for an answer, on every page.
+  function renderChallenges(){
+    const list=state.challenges||[],box=by("challenges");
+    show("challenges",list.length>0);
+    fill(box,[list,busy],()=>list.map(t=>{
+      const li=el("li"),text=el("p"),see=el("button","See challenge","btn primary"),no=el("button","Decline","btn");
+      text.append(el("b",t.from.name)," challenges you to a 1v1 for "+money(t.stake));
+      see.type=no.type="button";see.disabled=no.disabled=busy;
+      see.addEventListener("click",()=>openReview({table:t}));
+      no.addEventListener("click",()=>act("challenge/decline",{tableId:t.id}));
+      li.append(avatarNode(t.from.name,t.from.avatar),text,see,no);return li;
+    }));
+  }
+  // Steam sends a visitor back to the front page: remember the link they came with for an hour.
+  document.addEventListener("click",e=>{
+    if(!e.target.closest('a[href="/auth/steam"]'))return;
+    const to=playerBox.open&&player?"#/player/"+player.key:hashTable()?"#/table/"+hashTable():"";
+    try{if(to)localStorage.setItem("returnTo",JSON.stringify({to,at:Date.now()}));else localStorage.removeItem("returnTo");}catch{}
+  });
+  function takeReturn(){
+    try{
+      const x=JSON.parse(localStorage.getItem("returnTo")||"null");if(!x||!state?.me)return;
+      localStorage.removeItem("returnTo");
+      if(Date.now()-x.at<3600e3&&!location.hash.slice(2)&&/^#\/(player|table)\/[\w-]+$/.test(x.to)){history.replaceState(null,"",x.to);takePlayerHash();render();}
+    }catch{}
+  }
+  // A friend link, #/player/KEY, opens that player's profile.
+  function takePlayerHash(){
+    const m=location.hash.match(/^#\/player\/([\w-]{22})$/);if(!m)return false;
+    history.replaceState(null,"","#/");openPlayer(m[1]);return true;
+  }
+
   /* ---------- recent results ---------- */
   function ago(at){
     const s=Math.max(0,(Date.now()-at)/1000);
@@ -562,9 +657,14 @@
   async function loadInvite(id){
     if(invite.loading||(invite.id===id&&Date.now()-invite.at<4000))return;
     invite={id,at:Date.now(),data:invite.id===id?invite.data:undefined,loading:true};
+    const fresh=invite.data===undefined;
     try{const r=await fetch("/api/table/"+encodeURIComponent(id),{credentials:"same-origin",cache:"no-store"});invite.data=r.ok?(await r.json()).table:null;}
     catch{invite.data=invite.data??null;}
-    finally{invite.loading=false;render();}
+    finally{
+      invite.loading=false;render();
+      // a challenge link goes straight to the offer
+      if(fresh&&invite.data?.private&&!seated()&&hashTable()===id&&!document.querySelector("dialog[open]"))openReview({table:invite.data});
+    }
   }
   function renderInvite(t){
     const id=!t&&hashTable();
@@ -699,6 +799,9 @@
     set("plName",p?p.name:"Player");set("plSub",sub);show("plBody",Boolean(p));show("plForm",false);set("plNoteText","");
     by("plAvatar").replaceWith(Object.assign(avatarNode(p?.name,p?.avatar),{id:"plAvatar"}));
     if(!p)return;
+    const f=p.friend;
+    show("plAdd",Boolean(f)&&f!=="friends");set("plAdd",{none:"Add friend",asked:"Accept friend request",sent:"Request sent"}[f]||"");by("plAdd").disabled=f==="sent";
+    show("plChallenge",f==="friends"&&!seated());show("plRemove",f==="friends");show("plLogin",!state.me);
     by("plTags").replaceChildren(...[p.level&&lvlTag(p.level),p.level&&el("span","FACEIT level "+p.level),p.tag&&el("span",TAG_TEXT[p.tag]||p.tag,"ptag")].filter(Boolean));
     set("plPlayed",p.played);set("plWins",p.wins);set("plRate",p.played?Math.round(100*p.wins/p.played)+"%":"—");
     by("plList").replaceChildren(...(p.matches.length?p.matches.map(m=>{
@@ -710,6 +813,16 @@
     show("plReport",Boolean(r?.allowed&&!r.done&&!r.full));
     if(r)set("plNoteText",r.done?"You reported this player today.":!r.allowed?"You can report players you shared a match with.":r.full?"You have sent all your reports for today.":"");
   }
+  async function plFriend(action,next){
+    if(!player?.data||busy)return;
+    const now=player,err=await friendAct(now.key,action);
+    if(player!==now)return;
+    if(!err)now.data.friend=next;
+    renderPlayer("");if(err)set("plNoteText",err);
+  }
+  by("plAdd").addEventListener("click",()=>{const asked=player?.data?.friend==="asked";plFriend("add",asked?"friends":"sent");});
+  by("plRemove").addEventListener("click",()=>{if(confirm("Remove "+player.data.name+" from your friends?"))plFriend("remove","none");});
+  by("plChallenge").addEventListener("click",()=>{playerBox.close();openFriends();});
   by("plReport").addEventListener("click",()=>{
     by("plReason").replaceChildren(...player.data.report.reasons.map(x=>new Option(x,x)));
     by("plNote").value="";show("plReport",false);show("plForm",true);by("plReason").focus();
@@ -738,6 +851,7 @@
       if(poor)b.textContent="Low balance";
       else if(outside)b.textContent="Level "+(t.levels.min===t.levels.max?t.levels.min:t.levels.min+"–"+t.levels.max);
     }
+    if(t.reserved){b.disabled=true;b.textContent="For another player";}
     b.setAttribute("aria-label",b.textContent+": "+cardTitle(t)+", "+money(t.stake));
     // signed out too: the review then offers Steam sign-in
     b.addEventListener("click",()=>openReview({table:t}));
@@ -766,6 +880,7 @@
     const li=el("li",undefined,"mcard"+(t.mine?" mine":""));
     const body=el("div",undefined,"cardbody"),line=el("div",undefined,"line");
     line.append(el("h3",cardTitle(t)),el("span",money(t.stake),"price"));
+    if(t.private&&!t.mine)body.append(el("p",t.from.name+" challenges you","card-from"));
     if(t.levels){const lv=el("div",undefined,"card-lv");lv.append(el("span",levelText(t.levels),"lv-range"+(state.me&&!levelOk(t)?" out":"")));body.append(lv);}
     const progress=el("div",undefined,"progress"),bar=el("div"),fill=el("i");
     fill.style.width=Math.round(100*t.taken/t.total)+"%";bar.append(fill);
@@ -924,8 +1039,8 @@
     const spin=Boolean(t.wheel);
     by("tableView").classList.toggle("spin",spin);show("stage",spin);
     if(spin)renderStage(t);
-    set("tvLabel",modeName(t.kind,t.format));
-    show("shareTable",t.phase==="open");if(t.phase!=="open")set("shareFeedback","");
+    set("tvLabel",modeName(t.kind,t.format)+(t.private?" challenge":""));
+    show("shareTable",t.phase==="open"&&!t.private);if(t.phase!=="open")set("shareFeedback","");
     by("tvMeta").replaceChildren(...[money(t.stake)+" entry",t.taken+" of "+t.total+" players",t.map&&"Map: "+t.map,t.levels&&levelText(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map(x=>el("li",x)));
     const cur=t.current;
     let status=PHASE_TEXT[t.phase]||"";
@@ -963,8 +1078,12 @@
     show("waitPanel",t.phase==="open");
     if(t.phase==="open"){
       const missing=t.total-t.taken;
-      set("waitTitle",missing?"Waiting for players":"Waiting for everyone to be ready");
-      set("readyCount",(missing?t.taken+" of "+t.total+" seats taken. "+missing+(missing===1?" more player":" more players")+" needed. ":"")+readyN+" of "+t.total+" ready.");
+      const calling=Boolean(t.private&&missing);
+      set("waitTitle",calling?(t.invited?"Waiting for "+t.invited:"Send this link to your friend"):missing?"Waiting for players":"Waiting for everyone to be ready");
+      show("inviteLink",calling);
+      if(calling){set("inviteUrl",location.origin+"/#/table/"+t.id);show("inviteShare",Boolean(navigator.share));}else set("inviteNote","");
+      if(calling)set("readyCount",t.invited?"They see your challenge on the site. You can also send them this link, which only works for them.":"The first player who opens it and accepts plays against you.");
+      else set("readyCount",(missing?t.taken+" of "+t.total+" seats taken. "+missing+(missing===1?" more player":" more players")+" needed. ":"")+readyN+" of "+t.total+" ready.");
       // once every seat is taken, the ready check counts down
       show("readyTimer",t.readyLeft!==null&&t.readyLeft!==undefined);
       if(t.readyLeft!==null&&t.readyLeft!==undefined)set("readyTimer",(seat&&!seat.ready?"Press Ready within ":"Players not ready in ")+t.readyLeft+" s"+(seat&&!seat.ready?" or you lose your seat.":" lose their seat."));
@@ -1062,6 +1181,9 @@
     set("partyBtnText",me&&state.party?"Party · "+state.party.members.length+"/"+state.party.max:"Party");
     if(pendingParty){const code=pendingParty;pendingParty=null;if(me)try{localStorage.removeItem("partyInvite");}catch{}openParty(code);}
     if(partyBox.open)renderParty();
+    renderChallenges();renderFriends();
+    show("friendsCount",Boolean(me?.friendAsks));set("friendsCount",me?.friendAsks||"");set("friendsMenu","Friends"+(me?.friendAsks?" ("+me.friendAsks+")":""));
+    if(reviewBox.open)renderReview();
     const t=state.table,route=routeName();
     syncTableHash(t,route);
     for(const link of document.querySelectorAll("[data-route]")){
@@ -1074,7 +1196,6 @@
     if(play){
       renderOdds();
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderQuick();renderLists();renderFeed();renderBannerWheel();}
-      if(reviewBox.open)renderReview();
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
     }else if(me){renderAccount(route);loadProfile();}
@@ -1097,6 +1218,7 @@
       const lost=window.spinAlerts?.update(state,Date.now()<ownUntil);if(lost)actionError=lost;
       etag=r.headers.get("ETag")||"";
       window.spinClips?.set(state.clips);
+      if(friendsBox.open)loadFriends();
     }catch{failures++;pollError=state?"Connection interrupted. Retrying…":"Cannot reach the server. Retrying…";}
     finally{refreshing=false;render();}
   }
@@ -1137,6 +1259,8 @@
     catch{set(out,link);}
   }
   by("shareTable").addEventListener("click",()=>copyTableLink("shareFeedback","Link copied. Anyone with it can join this match."));
+  by("inviteCopy").addEventListener("click",()=>copyTableLink("inviteNote","Link copied."));
+  by("inviteShare").addEventListener("click",()=>{const t=state?.table;if(t)navigator.share({title:"SpinCounter",text:"1v1 me for "+t.stake+" SD on SpinCounter",url:location.origin+"/#/table/"+t.id}).catch(()=>{});});
   by("stCopy").addEventListener("click",()=>copyTableLink("stCopied","Copied"));
   by("stReady").addEventListener("click",()=>act("ready"));
   by("stLeave").addEventListener("click",()=>act("leave"));
@@ -1152,6 +1276,7 @@
   by("pfLogout").addEventListener("click",async()=>{await act("logout");profile=null;location.hash="#/";});
   window.addEventListener("hashchange",e=>{
     if(takePartyHash()){render();return;}
+    if(takePlayerHash())return;
     // Back (or Play) from a table returns to the tables. A seat is only given up after a yes.
     const t=state?.table,from=new URL(e.oldURL).hash;
     if(t&&routeName()==="play"&&hashTable()!==t.id&&from==="#/table/"+t.id){
@@ -1270,16 +1395,17 @@
   by("search").addEventListener("input",()=>{if(routeName()==="play"&&!state?.table)renderLists();});
   by("search").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();toLobby(()=>{render();by("matches").scrollIntoView({behavior:"smooth"});});}});
 
-  // A hidden tab is only refreshed for alerts: while the viewer sits at a table that is not over. A seated player is
+  // A hidden tab is only refreshed for alerts: while the viewer sits at a table that is not over, and every 15s for a
+  // challenge when the viewer has friends. A seated player is
   // refreshed every 2s, the list every 4s, with jitter so browsers do not arrive together, and backing off on errors.
   let nextRead=0;
   function poll(){
     if(Date.now()<nextRead)return;
-    const wait=Math.min(30000,(state?.table?2000:4000)*2**Math.min(failures,4));
+    const sits=Boolean(state)&&seated();
+    const wait=Math.min(30000,(state?.table?2000:document.hidden?15000:4000)*2**Math.min(failures,4));
     nextRead=Date.now()+wait*(0.85+Math.random()*0.3);
-    const seated=state?.table&&!["complete","error"].includes(state.table.phase);
-    if(!document.hidden||(seated&&window.spinAlerts?.wanted()))read();
+    if(!document.hidden||((sits||state?.me?.friends)&&window.spinAlerts?.wanted()))read();
   }
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden)read();});
-  read().then(()=>{nextRead=Date.now()+2000;if(window.spinAlerts)window.spinAlerts.ticker(poll);else setInterval(poll,500);});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden){nextRead=0;poll();}});
+  read().then(()=>{if(state){takeReturn();takePlayerHash();}nextRead=Date.now()+2000;if(window.spinAlerts)window.spinAlerts.ticker(poll);else setInterval(poll,500);});
 })();

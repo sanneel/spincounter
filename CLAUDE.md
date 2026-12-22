@@ -20,6 +20,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `tables.mjs` | Tables, seats, ready check, server queue, brackets, settlement, parties |
 | `store.mjs` | SQLite: balances, holds, ledger, bonus, sessions, results, bans, player reports, admin log |
 | `playerkey.mjs` | The key players see instead of someone's SteamID |
+| `friends.mjs` | Friend requests and friends lists |
 | `wheel.mjs` | Wheel odds and the provably fair spin |
 | `promotions.mjs` | Bonus offers, wagering, daily pack, referrals, linked accounts |
 | `matchzy-provider.mjs`, `servers.mjs` | DatHost control, MatchZy and SpinBracket configs and webhooks |
@@ -41,6 +42,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `CRYPTO.md` (payments), 
 - Balances are whole S$. Bonus S$ is separate, can hold cents and only pays for wheel entries.
 - Once the wheel has spun, only the operator can cancel. A refund a player can trigger after seeing the result breaks the odds.
 - No-shows forfeit; see `no-show.test.mjs`. When nobody is left in a SpinCounter match the prize is split, never refunded.
+- Challenges (private 1v1 tables, `t.private`) settle like any 1v1 but stay out of the lobby, Quick Play, recent results and the leaderboard, so friends cannot pass points to each other to climb it.
 - The odds a player saw when joining do not change for that table (wheel and commission).
 
 ## Rules for security

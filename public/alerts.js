@@ -9,7 +9,7 @@
   const saved = key => {try{return localStorage.getItem(key);}catch{return null;}};
   const save = (key,value) => {try{localStorage.setItem(key,value);}catch{}};
   let sound = saved("alertSound")!=="off", notes = saved("alertNotes")!=="off", asked = saved("alertAsk")==="no";
-  let audio = null, last = null, done = new Set(), remindAt = 0, joinAt = 0;
+  let audio = null, last = null, done = new Set(), called = new Set(), remindAt = 0, joinAt = 0;
 
   /* ---------- sound ---------- */
   // Browsers allow sound only after the first click or key press.
@@ -62,7 +62,8 @@
   function update(state,own){
     const now=look(state),was=last,first=!was;
     last={now,me:state?.me?.id??null};
-    title(now);renderSettings();renderAsk(now,state);
+    title(now,state);renderSettings();renderAsk(now,state);
+    for(const c of state?.challenges||[])if(!called.has(c.id)){called.add(c.id);tell("join","1v1 challenge",c.from.name+" challenges you for "+c.stake+" SD.");}
     if(!now||now.t.id!==was?.now?.t.id){done=new Set();remindAt=joinAt=0;}
     if(!now){
       const old=was?.now?.t;
@@ -71,6 +72,7 @@
       tell("end","You left the table",text);return text;
     }
     const {t,cur}=now,at=Date.now();
+    if(t.private&&t.phase==="open"&&t.notice&&t.notice!==was?.now?.t.notice&&!first)tell("end","Your challenge",t.notice);
     if(now.ready){
       if(!remindAt&&own&&!was?.now&&!document.hidden)remindAt=at;
       if(at-remindAt>=REMIND_MS){remindAt=at;tell("ready","Press Ready","Your table is full. "+t.readyLeft+" s left to press Ready.");}
@@ -88,8 +90,9 @@
     }
     return null;
   }
-  function title(now){
-    let text="";
+  function title(now,state){
+    const call=state?.challenges?.[0];
+    let text=call?call.from.name+" challenges you":"";
     if(now){
       const {t,cur}=now,live=cur?.live||t.matches?.find(m=>m.live&&m.state==="live")?.live;
       if(now.ready)text="Press Ready, "+t.readyLeft+" s";

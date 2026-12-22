@@ -21,6 +21,7 @@ import {openStore} from './store.mjs';
 import {makePromotions,parsePromo} from './promotions.mjs';
 import {makeDemo} from './demo.mjs';
 import {makePlayerKeys} from './playerkey.mjs';
+import {makeFriends} from './friends.mjs';
 import {makeClips} from './clips.mjs';
 import {parseSecret,verify as verifyCode} from './totp.mjs';
 
@@ -34,6 +35,8 @@ const hashed=token=>createHash('sha256').update(String(token)).digest('base64url
 // Ceilings that keep memory bounded. Past one, the oldest entry is dropped.
 const MAX_SESSIONS=200000, MAX_NONCES=100000, LOGIN_MS=8*60e3, BOARD_MS=15e3;
 const REPORT_REASONS=['Cheating','Smurfing','Lost on purpose','Toxic behaviour','Offensive name','Other'], REPORTS_PER_DAY=5;
+// A hidden page asks for news every 15 seconds, so this covers two missed ones.
+const ONLINE_MS=50e3;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length===y.length&&timingSafeEqual(x,y)};
 const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/coin.js':['coin.js','text/javascript; charset=utf-8'],'/coin.css':['coin.css','text/css; charset=utf-8'],'/lobby-promos.js':['lobby-promos.js','text/javascript; charset=utf-8'],'/lobby-promos.css':['lobby-promos.css','text/css; charset=utf-8'],'/daily-bonus.js':['daily-bonus.js','text/javascript; charset=utf-8'],'/daily-bonus.css':['daily-bonus.css','text/css; charset=utf-8'],'/promo-terms.js':['promo-terms.js','text/javascript; charset=utf-8'],...Object.fromEntries([['promo-hero.jpg','image/jpeg'],['invite.jpg','image/jpeg'],['cup.jpg','image/jpeg'],['chip-bonus.png','image/png'],['chip-invite.png','image/png']].map(([f,t])=>['/assets/promo/'+f,['assets/promo/'+f,t]])),'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/alerts.js':['alerts.js','text/javascript; charset=utf-8'],'/ticker.js':['ticker.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/assets/banners/operator-ember.webp':['assets/banners/operator-ember.webp','image/webp'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],'/clips.js':['clips.js','text/javascript; charset=utf-8'],'/admin':['admin.html','text/html; charset=utf-8'],'/admin.js':['admin.js','text/javascript; charset=utf-8'],'/admin.css':['admin.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>['/assets/agents/'+f+'.png',['assets/agents/'+f+'.png','image/png']])),...Object.fromEntries(['duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.webp',['assets/banners/'+f+'.webp','image/webp']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
@@ -135,8 +138,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   const rows=store.leaderboard({since:period==='week'?Date.now()-7*24*3600e3:0,mode,limit:50});
   boards.set(key,{at:Date.now(),rows});return rows;
  }
- const saveResult=r=>{store.saveResult(r);boards.clear();recent=[r,...recent].slice(0,8);};
- const {keyOf,idOf}=makePlayerKeys(store);
+ const saveResult=r=>{store.saveResult(r);boards.clear();if(!r.private)recent=[r,...recent].slice(0,8);};
+ const {keyOf,idOf}=makePlayerKeys(store),friends=makeFriends({store}),seen=new Map();
  const person=id=>({name:profiles.get(id)?.name||'Player',avatar:profiles.get(id)?.avatar||null});
  const mapPool=parseMapPool(JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8')));
  const allowCustomMap=env.MAPS_ALLOW_CUSTOM!=='no';
@@ -240,6 +243,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  const maps=Object.fromEntries(Object.keys(FORMATS).map(f=>[f,mapPool.filter(m=>m.formats.includes(f)).map(m=>({name:m.name,workshop:/^\d+$/.test(m.map)}))]));
  // The page asks for this every few seconds: answer "nothing changed" when it can, compress when it cannot.
  function sendState(req,res,id){
+  if(id){if(seen.size>=MAX_SESSIONS)seen.clear();seen.set(id,Date.now());}
   const text=JSON.stringify(snapshot(id)),tag='"'+createHash('sha1').update(text).digest('base64url')+'"';
   res.setHeader('ETag',tag);res.setHeader('Vary','Accept-Encoding, Cookie');
   if(req.headers['if-none-match']===tag){res.writeHead(304);return res.end()}
@@ -251,7 +255,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  function snapshot(id){
   const f=id?faceit?.peek(id):null;
   const flag=id?flagOf(id):null;
-  return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,wallet:crypto?{testnet:cryptoConfig.testnet}:null,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo,nickname:f.nickname||null,url:f.url||null,stats:f.stats||null}:null,faceitStatus:f?.status??null,id,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),bonus:ledger.bonus(id),host:id===admin,
+  return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,wallet:crypto?{testnet:cryptoConfig.testnet}:null,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo,nickname:f.nickname||null,url:f.url||null,stats:f.stats||null}:null,faceitStatus:f?.status??null,id,key:keyOf(id),friends:friends.of(id).friends.length,friendAsks:friends.of(id).asks.length,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),bonus:ledger.bonus(id),host:id===admin,
     warning:flag?.warning||null,tag:flag?.tag||null,banned:bans.get(id)?.reason||null}:null,
    canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,wheel:wheelPublic(),stake:{min:STAKE_MIN,max:STAKE_MAX},commission,
    maps,allowCustomMap,clips:clips.list,...lobby.view(id),
@@ -262,6 +266,13 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   const table=lobby.tableOf(id),where=isSteamID(who)?(table&&table===lobby.tableOf(who)?table:store.sharedMatch(id,who)):null;
   const today=where?store.reportedSince(id,Date.now()-24*3600e3):[];
   return {allowed:Boolean(where),done:today.includes(who),full:today.length>=REPORTS_PER_DAY,reasons:REPORT_REASONS,where};
+ }
+ // The player behind a key, for friends and challenges: real accounts only.
+ function playerFrom(key){const who=idOf(String(key||''));if(!who||!isSteamID(who)||!profiles.has(who))throw fail(404,'No such player');return who;}
+ function friendsView(id){
+  const card=who=>({key:keyOf(who),...person(who),level:faceit?.peek(who)?.level??null}),{friends:list,asks}=friends.of(id);
+  const status=who=>lobby.playing(who)?'playing':Date.now()-(seen.get(who)||0)<ONLINE_MS?'online':'offline',order=['online','playing','offline'];
+  return {friends:list.map(who=>({...card(who),status:status(who)})).sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)||a.name.localeCompare(b.name)),asks:asks.slice(0,50).map(card)};
  }
  function report(id,b){
   const who=idOf(String(b.player||''));if(!who||!profiles.has(who))throw fail(404,'No such player');
@@ -330,8 +341,9 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     const who=idOf(playerPage[1]);if(!who||!profiles.has(who))throw fail(404,'No such player');
     const f=faceit?.peek(who),{played,wins}=store.stats(who);
     return reply(res,200,{...person(who),me:who===id,level:f?.status==='ok'?f.level:store.check(who)?.level??null,tag:flagOf(who)?.tag||null,played,wins,
-     matches:store.history(who,10).map(r=>({kind:r.kind,format:r.format,won:r.won,score:r.score,at:r.finishedAt})),report:id&&id!==who?reportState(id,who):null});
+     matches:store.history(who,10).map(r=>({kind:r.kind,format:r.format,won:r.won,score:r.score,at:r.finishedAt})),friend:id&&id!==who&&isSteamID(who)?friends.state(id,who):null,report:id&&id!==who?reportState(id,who):null});
    }
+   if(method==='GET'&&p==='/api/friends'){if(!id)throw fail(401,'Sign in with Steam first');return reply(res,200,friendsView(id));}
    if(method==='GET'&&p==='/api/profile'){
     if(!id)throw fail(401,'Sign in with Steam first');
     return reply(res,200,{stats:store.stats(id),matches:store.history(id,30).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,score:r.score,at:r.finishedAt}))});
@@ -479,16 +491,30 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      return reply(res,200,crypto.wallet.admin());
     }
     if(p==='/api/report'){report(id,await body(req));return reply(res,200,{ok:true});}
+    if(p==='/api/friend'){
+     const b=await body(req),who=playerFrom(b.player);
+     if(b.action==='add'){if(bans.has(id))throw fail(403,'Your account is banned');friends.add(id,who);}
+     else if(b.action==='decline')friends.decline(id,who);
+     else if(b.action==='remove')friends.remove(id,who);
+     else throw fail(400,'Unknown action');
+     return reply(res,200,friendsView(id));
+    }
     // Parties (5v5 squads): the leader creates or joins a 5v5 table and the whole party sits on one team.
     if(p==='/api/party/create'){lobby.partyCreate(id);return reply(res,200,snapshot(id));}
     if(p==='/api/party/join'){const b=await body(req);lobby.partyJoin(id,String(b.code||'').slice(0,8));return reply(res,200,snapshot(id));}
     if(p==='/api/party/leave'){lobby.partyLeave(id);return reply(res,200,snapshot(id));}
     if(p==='/api/party/kick'){const b=await body(req);lobby.partyKick(id,String(b.member||'').slice(0,16));return reply(res,200,snapshot(id));}
-    const b=['/api/tables','/api/join','/api/play','/api/mock-result','/api/remove-bot'].includes(p)?await body(req):{};
+    const b=['/api/tables','/api/join','/api/play','/api/mock-result','/api/remove-bot','/api/challenge','/api/challenge/decline'].includes(p)?await body(req):{};
     // A level limit is checked against a fresh (cached 10 min) FACEIT answer, and the smurf rules run on it.
     // A party leader's members are checked too, since they may sit down with the leader.
-    if(p==='/api/tables'||p==='/api/join'||p==='/api/play'){if(faceit)await Promise.all(lobby.partyMembers(id).filter(m=>m!==id).map(m=>faceit.get(m).catch(()=>null)).concat(faceit.get(id)));await checkPlayer(id).catch(()=>{});}
+    if(p==='/api/tables'||p==='/api/join'||p==='/api/play'||p==='/api/challenge'){if(faceit)await Promise.all(lobby.partyMembers(id).filter(m=>m!==id).map(m=>faceit.get(m).catch(()=>null)).concat(faceit.get(id)));await checkPlayer(id).catch(()=>{});}
     if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined,pay:b.pay==='leader'?'leader':'each'});
+    else if(p==='/api/challenge'){
+     const invited=b.player?playerFrom(b.player):null;
+     if(invited&&!friends.are(id,invited))throw fail(403,'You can only challenge your friends. Send anyone else a challenge link.');
+     lobby.challenge(id,{stake:b.stake,invited});
+    }
+    else if(p==='/api/challenge/decline')lobby.decline(id,String(b.tableId||''));
     else if(p==='/api/play')lobby.play(id,{kind:b.kind,format:b.format,stake:b.stake});
     else if(p==='/api/join')lobby.join(id,String(b.tableId||''),b.team===0||b.team===1?b.team:undefined,b.pay==='leader'?'leader':'each');
     else if(p==='/api/leave')lobby.leave(id);

@@ -29,6 +29,7 @@ No real payments. Requires explicit operator control of one or two dedicated Dat
 
 ## Tables (multi-table lobby)
 - Players create tables from the site: Spin Counter or a plain table (winner side takes the pot), format 1v1, 2v2, 5v5 or 1v1 AWP, any stake from 1 to 1000 test points.
+- Challenge a friend opens a private 1v1: for one friend only, or for whoever opens the link first. It uses a server like any other table and closes after OPEN_MATCH_MINUTES if nobody accepts.
 - While a match runs, the match room shows the round score from the server's round events. It never decides a match: only the match result does.
 - The Spin Counter wheel (wheel.mjs) spins when all four seats are ready and sets the prize as a multiple of one entry. Default: six slices, 3x 80%, 4x 10.5%, 5x 7.6%, 10x 1.5%, 50x 0.3%, 100x 0.1%, so 3.6 of the 4 entries are paid back on average (90%) and the house keeps 10%. The operator changes it in the back office (/admin, Wheel); matches already open keep the wheel they opened with. Every spin is HMAC-SHA256(seed, match id) with the seed's hash shown before the spin and the seed after it, so players can check it.
 - Ready check: once a match is full, players have READY_SECONDS (default 90) to press Ready; anyone who has not is removed with their entry refunded. An open match with no change for OPEN_MATCH_MINUTES (default 45) closes and refunds.
