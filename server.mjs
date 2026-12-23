@@ -406,7 +406,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
       ban:bans.get(user)||null,table:lobby.tableOf(user),history:store.history(user,20).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,times:r.times,at:r.finishedAt})),
       ledger:store.ledgerFor(user,30),bonusLedger:store.bonusFor(user,20),promo:promotions.playerAdmin(user),log:store.logs(30,user),reports:store.reports(user,20)});
     }
-    if(p==='/api/admin/skins')return reply(res,200,{on:Boolean(packs),delivery,codeRequired:!codeFree,skins:packs?packs.requests():[]});
+    if(p==='/api/admin/skins')return reply(res,200,{on:Boolean(packs),delivery,codeRequired:!codeFree,skins:packs?packs.requests():[],funds:packs&&env.CSBOARD_API_KEY?await packs.funds():null});
     if(p==='/api/admin/log')return reply(res,200,{log:store.logs(200)});
     if(p==='/api/admin/promo')return reply(res,200,{...promotions.adminView(),edge:wheelMath(wheel).edge,codeRequired:!codeFree});
     throw fail(404,'not found');

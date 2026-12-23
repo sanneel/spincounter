@@ -4,7 +4,7 @@ A player pays SD, opens a pack and gets one real CS2 skin. They can sell it for 
 
 ## Where the skins come from
 - `packs.json` lists six packs with seven skins each: the exact market name, picture and rarity.
-- Prices come from CSBoard (https://csboard.com/v1/public/prices). This needs no key. They are read every 10 minutes. If they are older than 6 hours, packs go off sale until prices are back.
+- Prices come from CSBoard (https://csboard.com/v1/public/prices). This needs no key, but it also counts slow offers and runs a few percent low. With `CSBOARD_API_KEY` set, the price is the cheapest offer that can be bought and sent right now, and a skin with no such offer leaves the pack until there is one. Prices are read every 10 minutes. If they are older than 6 hours, packs go off sale until prices are back.
 - The pictures in `public/assets/skins` are Valve's.
 
 ## Chances
@@ -19,17 +19,17 @@ A player pays SD, opens a pack and gets one real CS2 skin. They can sell it for 
 | Setting | Meaning |
 | --- | --- |
 | `SKIN_PACKS` | On by default with test points, `no` turns packs off. With crypto payments on, packs stay off until this is `yes`. |
-| `CSBOARD_API_KEY` | CSBoard key with trading turned on. Only needed to buy skins. Keep it in the Render dashboard. |
+| `CSBOARD_API_KEY` | CSBoard key with trading turned on. Gives the real buying prices, the CSBoard balance in the back office, and buys skins when sending is on. Keep it in the Render dashboard. |
 | `SKIN_DELIVERY` | `yes` lets players ask for the real skin. The server refuses to start with it unless packs and real payments are on and the key is set. |
 | `PACK_PRICES` | Local test login only: `live` reads CSBoard instead of the saved prices in `packs.json`. |
 
 ## Sending a skin
 1. The player pastes their Steam trade link. It must belong to the account they signed in with.
 2. The skin appears in the back office under Skins. The host checks it and enters a fresh authenticator code. The player needs an approved KYC.
-3. The site buys that exact skin on CSBoard for no more than its value, and the seller sends it straight to the player.
+3. The site buys that exact skin on CSBoard for its value plus at most 5%, since prices move after the skin is won, and the seller sends it straight to the player.
 4. If CSBoard says no, the skin goes back to the player. If the answer is unclear, the order is checked every minute and is never sent twice. After an hour the host can give the skin back, but only if CSBoard has no such order.
 
 ## Before real money
-- Apply for a CSBoard partner account, turn on trading for the key, lock the key to the server's address and keep a settled balance there.
+- Lock the key to the server's address and keep a settled balance there.
 - Paid random packs are gambling in most countries. Get a licence and legal advice first.
 - The host needs a disk for the database. Without one, players lose their skins on every restart.

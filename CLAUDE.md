@@ -86,7 +86,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - No limit on what the house can lose: a stake of 1000 with a 100x slice pays 100,000.
 - Render's free plan has no disk, so balances and sign-ins are lost on every restart there.
 - The live score comes from `spin_round_end` (SpinBracket) and `round_end` (MatchZy) and is only for show. The MatchZy field names are assumed to match `map_result`; if they differ, no score appears.
-- Buying from CSBoard was written from its public docs and tested against fakes only. It needs a partner account with trading on.
+- Reading CSBoard prices, listings and balance was checked against the live site. Buying was tested against fakes only, no real skin has been bought yet.
 - CSBoard money is bought by hand. If its balance runs out, sending is refused and the player keeps the skin.
 - Alerts need the page to stay open. Phones may pause it in the background.
 - Nothing has been checked against live DatHost, MatchZy or the plugin on a real server.

@@ -134,6 +134,7 @@
   async function loadSkins(){
     let d;try{d=await get("/api/admin/skins");}catch(e){failNote(e);return;}
     set("skSub",!d.on?"Packs are off.":!d.delivery?"Sending to Steam is off. Players can keep and sell their skins.":"A yes buys the skin on CSBoard and sends it to the player's own Steam account.");
+    if(d.funds!==null)by("skSub").append(" CSBoard balance: "+d.funds.toFixed(2)+" USD.");
     if(!d.skins.length){const tr=el("tr");tr.append(Object.assign(el("td","Nobody is waiting.","muted empty"),{colSpan:6}));by("skRows").replaceChildren(tr);return;}
     const code=()=>d.codeRequired?prompt("6-digit code from your authenticator app"):"";
     by("skRows").replaceChildren(...d.skins.map(s=>{

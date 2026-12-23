@@ -12,9 +12,23 @@ export function makeCsboard({key=null,fetcher=fetch}={}){
    headers:{authorization:'Bearer '+key,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
   return {status:r.status,data:await r.json().catch(()=>null)};
  }
+ async function instant(names){
+  const out=new Map(),left=[...names];
+  await Promise.all(Array.from({length:5},async()=>{
+   for(let name;(name=left.shift())!==undefined;){
+    const {status,data}=await call('/listings?'+new URLSearchParams({name,sort:'price_asc',delivery:'instant',limit:'10'}));
+    if(status!==200||!Array.isArray(data?.items)){left.length=0;throw new Error('HTTP '+status);}
+    const item=data.items.find(i=>i.market_hash_name===name&&i.tradable&&i.price_usd>0);
+    if(item)out.set(name,cents(item.price_usd));
+   }
+  }));
+  return out;
+ }
  return {
-  // Cheapest price of each name in US cents. The feed allows one request a minute.
+  // Cheapest price of each name in US cents. With a key: what can be bought and sent right now, a name with
+  // no such offer is left out. The free feed also counts slow offers, so it runs a few percent lower.
   async prices(names){
+   if(key)try{return await instant(names);}catch(e){console.error('[csboard] listings:',String(e?.message||e).slice(0,120));}
    if(!feed||Date.now()-feedAt>PRICE_GAP_MS){
     const r=await fetcher(BASE+'/public/prices',{redirect:'error',signal:AbortSignal.timeout(30e3)});
     const data=r.ok?await r.json():null;

@@ -4,7 +4,7 @@
 import {createHmac,createHash,randomUUID} from 'node:crypto';
 import {newSeed,seedHash} from './wheel.mjs';
 
-export const CHANCE_TOTAL=100000, PACK_RETURN=0.9;
+export const CHANCE_TOTAL=100000, PACK_RETURN=0.9, PRICE_DRIFT=1.05;
 const PRICES_MS=10*60e3, STALE_MS=6*3600e3;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 
@@ -141,13 +141,14 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
   },
   cancelSend(user,id){const r=own(user,id);if(r.status!=='asked')throw fail(409,'Too late to stop it');move(r,'owned');},
   owner:id=>q.one.get(String(id||''))?.user??null,
+  funds:async()=>supplier.balance?supplier.balance().then(b=>b.settled_balance_usd,()=>null):null,
   requests:()=>['asked','sending'].flatMap(s=>q.by.all(s)).map(r=>({...card(r),user:r.user,player:r.player,updated:r.updated})),
   // The operator says yes with a fresh code. The skin is marked before the supplier is called, and the
   // supplier gets our id, so asking again cannot buy it twice. An unclear answer stays "sending".
   async approve(id){
    const r=q.one.get(String(id||''));if(!r||r.status!=='asked')throw fail(409,'Nobody is waiting for that skin');
    move(r,'sending');
-   try{const o=await supplier.buy({ref:r.id,name:r.name,maxCents:r.value*100+99,tradeUrl:r.trade_url});q.order.run(o.id,o.cents??null,r.id);}
+   try{const o=await supplier.buy({ref:r.id,name:r.name,maxCents:Math.floor((r.value*100+99)*PRICE_DRIFT),tradeUrl:r.trade_url});q.order.run(o.id,o.cents??null,r.id);}
    catch(e){
     if(!e?.refused)throw fail(502,'The supplier did not answer clearly. The order is being checked.');
     q.move.run('owned','Not available from the supplier right now. Sell it or try again later.',Date.now(),r.id,'sending');

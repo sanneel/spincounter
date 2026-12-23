@@ -70,6 +70,7 @@ test('sending to Steam: own trade link only, an operator yes, bought once, no se
  assert.throws(()=>packs.sell(ME,skin.id),/on its way/);
  await packs.approve(skin.id);await assert.rejects(packs.approve(skin.id),{code:409});
  assert.equal(calls.length,1);assert.equal(calls[0].ref,skin.id);assert.equal(calls[0].tradeUrl,URL_ME);
+ assert.equal(calls[0].maxCents,Math.floor((skin.value*100+99)*1.05));
  assert.throws(()=>packs.cancelSend(ME,skin.id),/Too late/);
  await packs.tick();assert.equal(packs.view(ME).skins.length,0);
  assert.throws(()=>packs.sell(ME,skin.id),{code:409});
@@ -104,19 +105,33 @@ test('packs.json: real names, a picture for each, and chances that work at the s
  }
 });
 
-function board(routes){
+function board(routes,key='csb_pub_test'){
  const calls=[],fetcher=async(url,o={})=>{
   const u=new URL(url),route=(o.method||'GET')+' '+u.pathname.replace('/v1','');calls.push({route,url:u,...o,body:o.body?JSON.parse(o.body):null});
   const [status,data]=await routes[route]();return new Response(JSON.stringify(data),{status});
  };
- return {calls,csb:makeCsboard({key:'csb_pub_test',fetcher})};
+ return {calls,csb:makeCsboard({key,fetcher})};
 }
 const LISTING={id:'itm_1',market_hash_name:'Rifle',price_usd:14.1,tradable:true},ORDER={ref:'skin-1',name:'Rifle',maxCents:1499,tradeUrl:URL_ME};
 
 test('CSBoard prices come without a key and are asked for once a minute at most',async()=>{
- const {csb,calls}=board({'GET /public/prices':()=>[200,{appId:730,currency:'USD',items:{Rifle:14.2,Broken:'x'}}]});
+ const {csb,calls}=board({'GET /public/prices':()=>[200,{appId:730,currency:'USD',items:{Rifle:14.2,Broken:'x'}}]},null);
  assert.deepEqual([...await csb.prices(['Rifle','Broken','Missing','constructor'])],[['Rifle',1420]]);await csb.prices(['Rifle']);
  assert.equal(calls.length,1);assert.equal(calls[0].headers?.authorization,undefined);
+});
+
+test('with a key, prices are what can be bought right now, and the free feed is the fallback',async()=>{
+ let status=200;
+ const fetcher=async url=>{
+  const u=new URL(url);
+  if(u.pathname.endsWith('/public/prices'))return new Response(JSON.stringify({appId:730,currency:'USD',items:{Rifle:13}}));
+  assert.equal(u.searchParams.get('delivery'),'instant');
+  const items=u.searchParams.get('name')==='Rifle'?[{...LISTING,tradable:false,price_usd:12},{...LISTING,market_hash_name:'Rifle 2',price_usd:13},LISTING]:[];
+  return new Response(JSON.stringify({items}),{status});
+ };
+ const csb=makeCsboard({key:'csb_pub_test',fetcher});
+ assert.deepEqual([...await csb.prices(['Rifle','Sold out'])],[['Rifle',1410]]);
+ status=401;assert.deepEqual([...await csb.prices(['Rifle','Sold out'])],[['Rifle',1300]]);
 });
 
 test('CSBoard buying: the exact skin, a price limit, our id, and the player\'s trade link',async()=>{
