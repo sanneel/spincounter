@@ -1,6 +1,6 @@
 "use strict";
 // The promotions banner at the top of the lobby (Casino Chips handoff).
-// Keep just the offers you want to show; the first slide opens by default.
+// The lobby shows `matches`. The deposit bonus slides in `offers` are kept but not shown: pass them to mountSlider to bring them back.
 // For a new picture use a wide 2:1 file, set half to "full" and give a local path.
 (()=>{
  const offers=[
@@ -11,6 +11,14 @@
   {name:'Champion', art:'/assets/banners/duo2.webp', half:'bottom', color:'#ffbf48'},
   {name:'Inferno',  art:'/assets/banners/duo3.webp', half:'top',    color:'#ff5636'},
   {name:'Arctic',   art:'/assets/banners/duo3.webp', half:'bottom', color:'#ff9c4a'}
+ ];
+ const matches=[
+  {name:'Teams', art:'/assets/promo/cup.jpg', half:'full', color:'#ffbf48', mode:2,
+   tag:'5v5', lead:'Bring your squad and play', emphasis:'5v5', headline:'team matches', action:'Play 5v5', terms:'How it works',
+   details:'Two teams of five on a CS2 server. The player who opens the match picks the map and the entry. The winning team shares the prize equally. The entry, the prize and the commission are shown before you join.'},
+  {name:'Duel', duel:true, color:'#ff681d', mode:1,
+   tag:'1v1', lead:'One opponent, one winner', emphasis:'1v1', headline:'duels', action:'Play 1v1', terms:'How it works',
+   details:'Two players on a CS2 server, and the winner takes the prize. The entry, the prize and the commission are shown before you join. You can also challenge a friend to a private 1v1.'}
  ];
  const defaults={
   tag:'Welcome offer',
@@ -36,7 +44,7 @@
    <img class="op-portrait" alt="" fetchpriority="high" src="/assets/banners/operator-ember.webp">
   </div>`;
  }
-
+ const duelArt=()=>`<div class="op-scene" aria-hidden="true"><div class="op-panel"></div><img class="duel-t" alt="" src="/hero-t.webp"><img class="duel-ct" alt="" src="/hero-ct.webp"></div>`;
 
  function mountSlider(root,records,{start=0,auto=true}={}){
   const slides=records.map(record=>({...defaults,...record}));
@@ -49,7 +57,7 @@
   const stage=document.createElement('div');stage.className='sc-stage';root.append(stage);
   const panes=slides.map((item,i)=>{
    const pane=document.createElement('div');
-   pane.className=item.operator?'sc-slide sc-operator':'sc-slide';
+   pane.className=item.operator||item.duel?'sc-slide sc-operator':'sc-slide';
    pane.setAttribute('role','group');
    pane.setAttribute('aria-roledescription','slide');
    pane.setAttribute('aria-label',(i+1)+' of '+slides.length+' · '+item.name);
@@ -59,6 +67,7 @@
    pane.innerHTML='<div class="sc-image"></div><div class="sc-copy"><div class="sc-tag"></div><div class="sc-lead"></div><div class="sc-title"><strong></strong><span></span></div><div class="sc-bottom"><button type="button" class="sc-cta"></button><button type="button" class="sc-terms"></button></div></div>';
    const get=sel=>pane.querySelector(sel);
    if(item.operator)get('.sc-image').outerHTML=operatorArt();
+   if(item.duel)get('.sc-image').outerHTML=duelArt();
    get('.sc-tag').textContent=item.tag;
    get('.sc-lead').textContent=item.lead;
    get('strong').textContent=item.emphasis;
@@ -67,9 +76,9 @@
    get('.sc-cta').append(item.action+' ');get('.sc-cta').insertAdjacentHTML('beforeend',svg('M9 6l6 6-6 6',2.2));
    get('.sc-terms').textContent=item.terms;
    get('.sc-terms').onclick=()=>showDetails(item);
-   get('.sc-cta').onclick=()=>item.href?location.assign(item.href):showDetails(item);
+   get('.sc-cta').onclick=()=>item.mode!==undefined?document.querySelector('#menu [data-side-mode="'+item.mode+'"]').click():item.href?location.assign(item.href):showDetails(item);
    // The visible banner loops automatically: banner-<offer name> (CLIPS.md)
-   if(!item.operator)window.spinClips?.attach(get('.sc-image'),'banner-'+item.name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),pane);
+   if(!item.operator&&!item.duel)window.spinClips?.attach(get('.sc-image'),'banner-'+item.name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),pane);
    stage.append(pane);
    return pane;
   });
@@ -121,7 +130,7 @@
     pane.inert=j!==current;
     pane.setAttribute('aria-hidden',String(j!==current));
     dots[j].setAttribute('aria-current',String(j===current));
-    if(j!==current&&!slides[j].operator)window.spinClips?.stop(pane.querySelector('.sc-image'));
+    if(j!==current&&!slides[j].operator&&!slides[j].duel)window.spinClips?.stop(pane.querySelector('.sc-image'));
    });
    window.spinClips?.recheck(panes[current]);
    schedule();
@@ -152,5 +161,5 @@
 
  const root=document.getElementById('banner');
  // The sidebar's Promotions entry opens the offer on screen (app.js calls this).
- if(root)window.spinPromo=mountSlider(root,offers,{auto:false});
+ if(root)window.spinPromo=mountSlider(root,matches,{auto:false});
 })();

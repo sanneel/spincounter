@@ -89,6 +89,9 @@
 .op-dial{transform-origin:0 0}
 #banner:has(.sc-operator.active) .sc-ui{right:60%}
 .op-portrait{width:49%;left:38%;top:2%;mask-image:linear-gradient(90deg,transparent,#000 13%,#000 94%,transparent);filter:drop-shadow(-1cqw .2cqw 1cqw #140a0580)}
+.duel-t,.duel-ct{position:absolute;display:block;height:auto;filter:drop-shadow(0 .8cqw 1.2cqw #1a0800a0)}
+.duel-t{width:46%;right:3%;top:5%}
+.duel-ct{width:43%;left:12%;top:7%}
 @media(prefers-reduced-motion:no-preference){
  .active .op-dial{animation:op-turn 7s infinite}
  .active .op-portrait{animation:op-breathe 7s ease-in-out infinite}

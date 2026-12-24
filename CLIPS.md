@@ -46,7 +46,7 @@ The video sits in the right half of the banner, behind a soft fade on its left e
 | `banner-inferno.mp4` | top half of `duo3.png` | Heat haze, flames flickering in the background. |
 | `banner-arctic.mp4` | bottom half of `duo3.png` | Snow drifting, light wind on the gear. |
 
-The offers in `public/promo.js` decide the names: a new offer called "Night Ops" would use `banner-night-ops.mp4`.
+These clips belong to the deposit bonus slides, which are kept in `public/promo.js` but not shown now. The lobby shows the 1v1 and 5v5 slides (`matches`). The slide names in `public/promo.js` decide the clip names: a new offer called "Night Ops" would use `banner-night-ops.mp4`.
 
 ### Game-mode cards: 640 × 360 (16:9), up to about 600 KB
 

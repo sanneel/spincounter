@@ -27,7 +27,7 @@
     for(const x of [...p.depositWheel.prizes].sort((a,b)=>a.amount-b.amount)){const tr=el("tr");tr.append(el("td",money(x.amount)+" bonus"),el("td",pct(x.chance)));t.append(tr);}
     return t;}},
   {id:"welcome",cat:"bonus",title:"Welcome bonus",art:null,chip:"/assets/promo/chip-bonus.png",go:"Claim bonus",
-   on:p=>p.firstDeposit.on,
+   on:p=>p.firstDeposit.on&&p.realMoney,
    big:p=>p.firstDeposit.percent+"% of your first deposit, up to "+money(p.firstDeposit.cap),
    tag:p=>!p.signedIn?null:p.bonus.offer&&p.bonus.offer.kinds.includes("first-deposit")?"Running":p.firstDeposit.optedIn&&p.firstDeposit.available?"Opted in":p.firstDeposit.available?null:"Used",
    lead:p=>{const f=p.firstDeposit;return "Opt in before your first deposit and get "+f.percent+"% of it as a bonus, up to "+money(f.cap)+". The bonus pays for SpinCounter wheel entries; play them "+f.wager+"× and they become cash.";},
