@@ -36,7 +36,7 @@ function fakeChain(chainId=11155111){
  };
  return c;
 }
-const ENV={APP_ORIGIN:'http://127.0.0.1:3000',LOCAL_TEST_LOGIN:'yes',CRYPTO_PAYMENTS:'on',CRYPTO_CHAINS:'sepolia',DEPOSIT_XPUB:XPUB,
+const ENV={APP_ORIGIN:'http://127.0.0.1:3000',LOCAL_TEST_LOGIN:'yes',CRYPTO_PAYMENTS:'on',CRYPTO_WITHDRAWALS_ENABLED:'true',CRYPTO_CHAINS:'sepolia',DEPOSIT_XPUB:XPUB,
  HOT_WALLET_ADDRESS:HOT.address,SIGNER_TOKEN:TOKEN,ADMIN_STEAMID:HOST,WITHDRAW_MIN:'10',WITHDRAW_MAX:'500',WITHDRAW_DAILY_MAX:'1000',KYC_THRESHOLD:'0'};
 
 async function setup(t,env={}){
@@ -169,6 +169,23 @@ test('testnet flow: deposit is credited once after confirmations, KYC gates with
  // the ledger explains the balance to the unit
  assert.equal(ledgerSum(app,PLAYER),22);
  assert.equal(app.store.ledger.balance(OTHER),0,'no free points in crypto mode');
+});
+
+test('withdrawals stay off unless CRYPTO_WITHDRAWALS_ENABLED=true: nothing is asked for, approved or signed, and the host can still give money back',async t=>{
+ const TO='0x'+'ab'.repeat(20),{app,call,signerApi}=await setup(t,{CRYPTO_WITHDRAWALS_ENABLED:'',KYC_THRESHOLD:'2000',AUTO_APPROVE_MAX:'25'});
+ const {tx,credit,db}=app.store.money;tx(()=>credit(PLAYER,100,'deposit','test'));
+ const r=await call(PLAYER,'/api/withdraw',{chain:'sepolia',token:'USDC',to:TO,units:20});
+ assert.equal(r.status,403);assert.match(r.body.error,/off/);
+ const me=(await call(PLAYER,'/api/wallet')).body;assert.equal(me.balance,100);assert.equal(me.canWithdraw,false);
+ // asked for and approved before the flag was turned off
+ const add=db.prepare("INSERT INTO withdrawals(id,user,chain,token,to_address,units,raw,status,created) VALUES(?,?,'sepolia','USDC',?,20,'20000000',?,?)");
+ add.run('w1',PLAYER,TO,'requested',Date.now());add.run('w2',PLAYER,TO,'approved',Date.now());
+ assert.equal((await call(HOST,'/api/admin/approve',{id:'w1'})).status,403);
+ assert.deepEqual((await signerApi.get('/api/signer/withdrawals')).withdrawals,[]);
+ await assert.rejects(signerApi.post('/api/signer/signed',{id:'w2',signedTx:'0x00'}),/off/);
+ assert.equal((await call(HOST,'/api/admin/reject',{id:'w1'})).status,200);
+ assert.equal(app.store.ledger.balance(PLAYER),120);
+ assert.throws(()=>parseCryptoConfig({...ENV,CRYPTO_WITHDRAWALS_ENABLED:'yes'}),/true or false/);
 });
 
 test('KYC threshold: small withdrawals need no KYC, the total above it does, and a flag asks for it at once',async t=>{

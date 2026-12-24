@@ -29,6 +29,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `faceit.mjs`, `leetify.mjs`, `risk.mjs` | Player levels and smurf checks |
 | `totp.mjs`, `admin-totp.mjs` | Authenticator codes for the back office |
 | `crypto/wallet.mjs`, `crypto/monitor.mjs` | Deposits, withdrawals and KYC on the web server |
+| `nowpayments.mjs` | Deposits through NOWPayments: create, webhook, credit, reviews |
 | `crypto/signer.mjs`, `crypto/sweeper.mjs`, `crypto/journal.mjs` | Run on the separate signer machine that holds the keys |
 | `plugin/SpinBracket` | C# plugin for CounterStrikeSharp; the built dll is in `plugin/dist` |
 | `public/app.js`, `public/admin.js`, `public/wallet.js` | Lobby, back office and wallet pages |
@@ -38,7 +39,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 
 `provider.mjs` and `DATHOST.md` are an old experiment. `server.mjs` does not load them.
 
-More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs and CSBoard), `CRYPTO.md` (payments), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt` and `CRYPTO.md` are in Georgian; keep them in Georgian.
+More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs and CSBoard), `CRYPTO.md` (payments), `NOWPAYMENTS.md` (NOWPayments deposits, setup on Render), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt` and `CRYPTO.md` are in Georgian; keep them in Georgian.
 
 ## Rules for money
 - Every balance change goes through `store.mjs` inside `tx()` and writes a ledger row. Never update a balance on its own. `tx()` cannot be nested.
@@ -53,6 +54,8 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 
 ## Rules for security
 - The web server never holds a private key. The signer does not trust the website: it checks every payout against its own limits and its own journal.
+- Withdrawals are off unless `CRYPTO_WITHDRAWALS_ENABLED=true`.
+- A NOWPayments deposit is credited only after the signature check and `GET /v1/payment/{id}`, once, with the `credited` flag set in the same `tx()`.
 - Withdrawals need a person and a fresh authenticator code.
 - A real skin leaves only with real payments, an approved KYC, the host's fresh code and the player's own trade link. Never for test points.
 - For anyone but the host, `/admin` and `/api/admin/*` answer with the same 404 as a page that does not exist.
@@ -76,6 +79,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 ## Ask first
 - Starting a real DatHost server or using `PROVIDER_MODE=matchzy` with real credentials (it costs money).
 - Turning on `CRYPTO_PAYMENTS` or `CRYPTO_MAINNET` anywhere, or sending any transaction.
+- Setting any `NOWPAYMENTS_` key anywhere, or `CRYPTO_WITHDRAWALS_ENABLED=true`.
 - Setting `SKIN_DELIVERY=yes` or `CSBOARD_API_KEY` anywhere, or buying a skin.
 - Deploying, or changing `render.yaml`.
 - Deleting or migrating data in an existing database.
@@ -90,4 +94,5 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - Reading CSBoard prices, listings and balance was checked against the live site. Buying was tested against fakes only, no real skin has been bought yet.
 - CSBoard money is bought by hand. If its balance runs out, sending is refused and the player keeps the skin.
 - Alerts need the page to stay open. Phones may pause it in the background.
+- NOWPayments was tested against fakes only, not yet against its sandbox. A deposit whose webhook never arrives stays uncredited until NOWPayments sends it again.
 - Nothing has been checked against live DatHost, MatchZy or the plugin on a real server.

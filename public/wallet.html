@@ -29,16 +29,29 @@
 <main class="wrap wallet">
  <p id="error" class="error" role="alert" hidden></p>
  <p id="signin" hidden>Sign in first: <a href="/auth/steam">Sign in with Steam</a>.</p>
- <p id="testnet" class="w-note" hidden>Test networks only. Send test tokens, never real ones: real funds sent here are lost.</p>
+ <p id="testnet" class="w-note" hidden>Test mode. Send test coins only, never real ones: real funds sent here are lost.</p>
 
  <section id="deposit" class="w-card" hidden>
   <h2>Deposit</h2>
   <p class="w-note" id="fdOffer" hidden><label class="w-check"><input type="checkbox" id="fdOptin"> <span id="fdText"></span></label> <button type="button" class="link" data-terms="bonus">Bonus terms</button></p>
-  <p>Your deposit addresses. Send only the coins listed, on the network listed next to each address: anything else is lost.</p>
-  <ul id="networks" class="w-list"></ul>
-  <p class="muted" id="unitNote"></p>
-  <h3>Recent deposits</h3>
-  <ul id="deposits" class="w-list"></ul>
+  <div id="npBox" hidden>
+   <form id="npForm" class="w-form">
+    <label>Amount in USD <input id="npAmount" type="number" step="1" inputmode="numeric" required></label>
+    <label>Coin and network <select id="npCoin"></select></label>
+    <button class="btn primary" type="submit">Get a deposit address</button>
+   </form>
+   <p class="muted" id="npNote"></p>
+   <div id="npPay" class="w-pay" aria-live="polite" hidden></div>
+   <h3>Your deposits</h3>
+   <ul id="npList" class="w-list"></ul>
+  </div>
+  <div id="chainBox" hidden>
+   <p>Your deposit addresses. Send only the coins listed, on the network listed next to each address: anything else is lost.</p>
+   <ul id="networks" class="w-list"></ul>
+   <p class="muted" id="unitNote"></p>
+   <h3>Recent deposits</h3>
+   <ul id="deposits" class="w-list"></ul>
+  </div>
  </section>
 
  <section id="bonus" class="w-card" hidden>
@@ -60,6 +73,7 @@
 
  <section id="withdraw" class="w-card" hidden>
   <h2>Withdraw</h2>
+  <p id="wOff" class="w-note" hidden>Withdrawals are off right now.</p>
   <p id="kycNote" class="w-note"></p>
   <form id="wForm" class="w-form">
    <label>Network and token <select id="wToken"></select></label>

@@ -1,0 +1,145 @@
+import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
+
+const HOSTS={'https://api-sandbox.nowpayments.io':true,'https://api.nowpayments.io':false};
+export const COINS={
+ btc:{symbol:'BTC',network:'Bitcoin'},
+ ltc:{symbol:'LTC',network:'Litecoin'},
+ usdttrc20:{symbol:'USDT',network:'Tron TRC20'},
+};
+export const MIN_USD=10,MAX_USD=5000,PER_DAY=10;
+const DAY=24*3600e3;
+// A late or repeated webhook never moves a deposit back.
+const STAGE={waiting:1,confirming:2,confirmed:3,sending:4,partially_paid:5,failed:5,expired:5,finished:6,refunded:7};
+const fail=(code,message)=>Object.assign(new Error(message),{code});
+
+// null = off. Some but not all of the settings stops the server.
+export function parseNowpayments(env,cryptoConfig=null){
+ const names=['NOWPAYMENTS_API_KEY','NOWPAYMENTS_IPN_SECRET','NOWPAYMENTS_BASE_URL'];
+ const [apiKey,ipnSecret,url]=names.map(k=>String(env[k]||'').trim());
+ if(!apiKey&&!ipnSecret&&!url)return null;
+ const missing=names.filter(k=>!String(env[k]||'').trim());
+ if(missing.length)throw new Error('NOWPayments also needs '+missing.join(', '));
+ const base=url.replace(/\/+$/,'').replace(/\/v1$/,'');
+ if(!Object.hasOwn(HOSTS,base))throw new Error('NOWPAYMENTS_BASE_URL must be '+Object.keys(HOSTS).join(' or '));
+ const sandbox=HOSTS[base];
+ if(!sandbox){
+  if(env.CRYPTO_MAINNET!=='yes')throw new Error('Live NOWPayments needs CRYPTO_MAINNET=yes, set on purpose');
+  if((env.PROVIDER_MODE||'mock')==='mock')throw new Error('Real money cannot run with PROVIDER_MODE=mock: the host could pick the winners');
+  if(env.LOCAL_TEST_LOGIN==='yes')throw new Error('Real money cannot run with LOCAL_TEST_LOGIN');
+ }
+ if(cryptoConfig&&cryptoConfig.testnet!==sandbox)throw new Error('NOWPayments and CRYPTO_CHAINS must both be test or both be real');
+ if(cryptoConfig&&cryptoConfig.unitCents!==100)throw new Error('NOWPayments needs CRYPTO_UNIT_CENTS=100');
+ return {apiKey,ipnSecret,base,sandbox};
+}
+
+const sorted=v=>Array.isArray(v)?v.map(sorted):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sorted(v[k])])):v;
+export const sign=(body,secret)=>createHmac('sha512',secret).update(JSON.stringify(sorted(body))).digest('hex');
+export function signed(body,signature,secret){
+ if(typeof signature!=='string'||!/^[0-9a-f]{128}$/i.test(signature))return false;
+ return timingSafeEqual(Buffer.from(sign(body,secret),'hex'),Buffer.from(signature,'hex'));
+}
+const coins=n=>n===null?null:Number(n).toFixed(8).replace(/\.?0+$/,'');
+
+export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=async()=>{},onDeposit=()=>{},log=console,now=()=>Date.now()}){
+ const {db,tx,credit}=store.money,mode=config.sandbox?'sandbox':'live',was=store.meta('nowpayments_mode');
+ if(was&&was!==mode)throw new Error(`This database was used with NOWPayments ${was}. Start ${mode} from an empty DATABASE_PATH`);
+ store.setMeta('nowpayments_mode',mode);
+ // "deposits" is already the self-custody table in crypto/wallet.mjs
+ db.exec(`CREATE TABLE IF NOT EXISTS nowpayments_deposits(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,nowpayments_payment_id TEXT UNIQUE,pay_currency TEXT NOT NULL,pay_amount REAL,pay_address TEXT,
+   price_amount INTEGER NOT NULL,status TEXT NOT NULL,actually_paid REAL NOT NULL DEFAULT 0,credited INTEGER NOT NULL DEFAULT 0,review TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS nowpayments_deposits_user ON nowpayments_deposits(user_id,created_at DESC);`);
+ const q={
+  add:db.prepare("INSERT INTO nowpayments_deposits(id,user_id,pay_currency,price_amount,status,created_at,updated_at) VALUES(?,?,?,?,'creating',?,?)"),
+  count:db.prepare('SELECT COUNT(*) AS n FROM nowpayments_deposits WHERE user_id=? AND created_at>?'),
+  get:db.prepare('SELECT * FROM nowpayments_deposits WHERE id=?'),
+  byPayment:db.prepare('SELECT * FROM nowpayments_deposits WHERE nowpayments_payment_id=?'),
+  created:db.prepare("UPDATE nowpayments_deposits SET nowpayments_payment_id=?,pay_amount=?,pay_address=?,status=CASE status WHEN 'creating' THEN 'waiting' ELSE status END,updated_at=? WHERE id=?"),
+  notCreated:db.prepare("UPDATE nowpayments_deposits SET status='failed',updated_at=? WHERE id=? AND status='creating'"),
+  move:db.prepare('UPDATE nowpayments_deposits SET status=?,actually_paid=?,nowpayments_payment_id=?,updated_at=? WHERE id=?'),
+  credit:db.prepare("UPDATE nowpayments_deposits SET credited=1,status='finished',actually_paid=?,nowpayments_payment_id=?,updated_at=? WHERE id=? AND credited=0"),
+  review:db.prepare('UPDATE nowpayments_deposits SET review=?,updated_at=? WHERE id=?'),
+  mine:db.prepare('SELECT * FROM nowpayments_deposits WHERE user_id=? AND pay_address IS NOT NULL ORDER BY created_at DESC LIMIT 20'),
+  all:db.prepare('SELECT * FROM nowpayments_deposits WHERE pay_address IS NOT NULL OR review IS NOT NULL ORDER BY review IS NOT NULL DESC,created_at DESC LIMIT 200'),
+ };
+
+ async function api(path,body){
+  const r=await fetcher(config.base+path,{method:body?'POST':'GET',headers:{'x-api-key':config.apiKey,...(body?{'content-type':'application/json'}:{})},body:body&&JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(10000)});
+  const data=await r.json().catch(()=>null);
+  if(!r.ok||!data)throw Object.assign(new Error('HTTP '+r.status+' '+String(data?.code||'').replace(/\W/g,'').slice(0,60)),{tooSmall:data?.code==='AMOUNT_MINIMAL_ERROR'||/too small|less than minimal/i.test(data?.message||'')});
+  return data;
+ }
+
+ const view=d=>({id:d.id,currency:d.pay_currency,symbol:COINS[d.pay_currency].symbol,network:COINS[d.pay_currency].network,address:d.pay_address,amount:coins(d.pay_amount),usd:d.price_amount,
+  status:d.status,paid:coins(d.actually_paid),credited:Boolean(d.credited),at:d.created_at});
+
+ async function create(user,{amount,currency}){
+  if(typeof currency!=='string'||!Object.hasOwn(COINS,currency))throw fail(400,'Choose BTC, LTC or USDT (TRC20)');
+  if(!Number.isInteger(amount)||amount<MIN_USD||amount>MAX_USD)throw fail(400,`Deposit a whole amount from ${MIN_USD} to ${MAX_USD} USD`);
+  const id=randomBytes(16).toString('hex'),at=now();
+  tx(()=>{
+   if(q.count.get(user,at-DAY).n>=PER_DAY)throw fail(429,'Too many deposits today. Use one you already started or try again tomorrow');
+   q.add.run(id,user,currency,amount,at,at);
+  });
+  try{
+   const p=await api('/v1/payment',{price_amount:amount,price_currency:'usd',pay_currency:currency,order_id:id,ipn_callback_url:callbackUrl});
+   if(!p.payment_id||typeof p.pay_address!=='string'||!p.pay_address||!(Number(p.pay_amount)>0)||String(p.pay_currency).toLowerCase()!==currency)throw new Error('unexpected answer');
+   q.created.run(String(p.payment_id),Number(p.pay_amount),p.pay_address,now(),id);
+  }catch(e){
+   q.notCreated.run(now(),id);
+   if(e.tooSmall)throw fail(400,`${amount} USD is below the current minimum for ${COINS[currency].symbol}. Try a larger amount`);
+   log.error('[deposits] create',id,String(e.message).slice(0,120));
+   throw fail(502,'The payment service is not answering. Try again in a minute');
+  }
+  return view(q.get.get(id));
+ }
+
+ function flag(id,reason){
+  const d=q.get.get(id);if(d.review?.includes(reason))return;
+  q.review.run(d.review?d.review+'; '+reason:reason,now(),id);
+  Promise.resolve(notify(`Deposit ${id} by ${d.user_id} (${d.price_amount} USD in ${COINS[d.pay_currency].symbol}) needs a manual review: ${reason}`)).catch(()=>{});
+ }
+
+ async function settle(d,paymentId){
+  let p;
+  try{p=await api('/v1/payment/'+encodeURIComponent(paymentId));}
+  catch(e){log.error('[deposits] check',d.id,String(e.message).slice(0,120));throw fail(503,'Could not check the payment');}
+  if(p.payment_status!=='finished')throw fail(409,'The payment is not finished');
+  const wrong=[['payment_id',paymentId],['order_id',d.id],['price_currency','usd'],['pay_currency',d.pay_currency]].filter(([k,v])=>String(p[k]).toLowerCase()!==v).map(([k])=>k);
+  if(Number(p.price_amount)!==d.price_amount)wrong.push('price_amount');
+  if(wrong.length)return flag(d.id,'finished, but not what was asked for: '+wrong.join(', '));
+  const paid=Number(p.actually_paid)||0;
+  const added=tx(()=>{
+   if(!q.credit.run(paid,paymentId,now(),d.id).changes)return false;
+   credit(d.user_id,d.price_amount,'deposit','nowpayments:'+paymentId);
+   return true;
+  });
+  if(!added)return;
+  log.log('[deposits] credited',d.id,d.price_amount,'S$');
+  if(paid>Number(p.pay_amount)*1.01)flag(d.id,'paid more than asked');
+  try{onDeposit(d.user_id,d.price_amount);}catch(e){log.error('[deposits] onDeposit',String(e?.message||e).slice(0,200));}
+ }
+
+ async function webhook(body,signature){
+  if(!signed(body,signature,config.ipnSecret)){log.error('[deposits] webhook refused: bad signature');throw fail(401,'invalid signature');}
+  const status=String(body?.payment_status),paymentId=String(body?.payment_id??''),paid=Number(body?.actually_paid)||0;
+  const d=q.get.get(String(body?.order_id??''))||q.byPayment.get(String(body?.parent_payment_id??''));
+  if(!d||!paymentId||!Object.hasOwn(STAGE,status)){log.error('[deposits] unknown payment or status in a webhook',paymentId.slice(0,40),status.slice(0,40));return;}
+  // NOWPayments opens a new payment when someone sends to an old address again
+  if(d.nowpayments_payment_id&&d.nowpayments_payment_id!==paymentId)return flag(d.id,'another transfer to the same address, payment '+paymentId.slice(0,40));
+  if(d.credited){
+   if(status==='refunded'&&d.status!=='refunded'){q.move.run(status,d.actually_paid,paymentId,now(),d.id);flag(d.id,'refunded after it was credited');}
+   return;
+  }
+  if(status==='finished')return settle(d,paymentId);
+  if(STAGE[status]<(STAGE[d.status]||0))return;
+  q.move.run(status,paid,paymentId,now(),d.id);
+  if(status==='partially_paid')flag(d.id,'partially paid');
+  else if((status==='failed'||status==='expired')&&paid>0)flag(d.id,status+' after coins arrived');
+ }
+
+ return {create,webhook,
+  mine:user=>q.mine.all(user).map(view),
+  admin:()=>q.all.all().map(d=>({...view(d),user:d.user_id,paymentId:d.nowpayments_payment_id,review:d.review})),
+  reviewed:id=>{const d=q.get.get(String(id));if(!d?.review)throw fail(404,'Nothing to review there');q.review.run(null,now(),d.id);return d;},
+ };
+}
