@@ -32,6 +32,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `crypto/signer.mjs`, `crypto/sweeper.mjs`, `crypto/journal.mjs` | Run on the separate signer machine that holds the keys |
 | `plugin/SpinBracket` | C# plugin for CounterStrikeSharp; the built dll is in `plugin/dist` |
 | `public/app.js`, `public/admin.js`, `public/wallet.js` | Lobby, back office and wallet pages |
+| `public/terms.html` | Terms and Conditions at `/terms`. The owner's text for the planned skins and Points model; do not reword it. The draft notice stays until the site works that way (no wheel, no packs) and the brackets are filled in |
 | `public/packs.js`, `public/packs.css` | Pack shelf, pack page with the tear, My skins |
 | `public/alerts.js`, `public/ticker.js` | Sound, browser notifications, tab title and the timer that keeps running in a hidden tab |
 
