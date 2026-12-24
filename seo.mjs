@@ -1,19 +1,20 @@
 import en from './seo/en.mjs';
 import ka from './seo/ka.mjs';
 import ru from './seo/ru.mjs';
+import {CHECK} from './seo/parts.mjs';
 
 export const SITE='https://spincounter.pro';
 const LANGS={en,ka,ru}, LOCALE={en:'en_US',ka:'ka_GE',ru:'ru_RU'};
-const PATHS={home:'',duel:'/cs2-1v1',team:'/cs2-5v5',bracket:'/cs2-bracket',how:'/how-to-play',fair:'/provably-fair',packs:'/skin-packs',friend:'/guides/how-to-1v1-in-cs2',faceit:'/guides/faceit-levels-cs2'};
-const MENU=['duel','team','bracket','packs','how'];
-const ART={
- home:['agents/darryl_royale',397,700],duel:['agents/ava',395,700],team:['agents/ksk',395,700],bracket:['agents/darryl_royale',397,700],
- how:['agents/blueberries',397,700],fair:['agents/chemhaz',397,700],packs:['packs/dragon-s',312,528],friend:['agents/gendarm_b',485,700],faceit:['agents/sas_g',485,700],
-};
+const PATHS={home:'',duel:'/cs2-1v1',packs:'/skin-packs',faceit:'/guides/faceit-levels-cs2'};
+// Places inside the home page. In English that is the lobby, where they are questions in the FAQ.
+const SPOTS={bracket:'about-bracket',team:'about-5v5',fair:'check'};
+const ART={home:['agents/darryl_royale',397,700],duel:['agents/ava',395,700],packs:['packs/dragon-s',312,528],faceit:['agents/sas_g',485,700]};
+const MODES={bracket:ART.home,duel:ART.duel,team:['agents/ksk',395,700]};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const ld=data=>'<script type="application/ld+json">'+JSON.stringify(data).replace(/</g,'\\u003c')+'</script>';
 const tone=r=>'r-'+r.toLowerCase().replace(/\W+/g,'-');
-const pathOf=(lang,key,pack)=>(lang==='en'?'':'/'+lang)+PATHS[key]+(pack?'/'+pack:'')||'/';
+const pathOf=(lang,key)=>(lang==='en'?'':'/'+lang)+PATHS[key]||'/';
+const hrefOf=(lang,key)=>SPOTS[key]?pathOf(lang,'home')+'#'+SPOTS[key]:pathOf(lang,key);
 export const pct=c=>(c/1000).toFixed(c<1000?2:1)+'%';
 export function skinName(name){
  const m=name.match(/^(★ )?(.*?) \| (.*) \((.*?)\)$/);
@@ -21,19 +22,16 @@ export function skinName(name){
 }
 
 export function makeSeo({packs=[],data}){
- const routes=new Map();
- for(const lang of Object.keys(LANGS)){
-  for(const key of Object.keys(PATHS))if(key!=='packs'||packs.length)routes.set(pathOf(lang,key),{lang,key});
-  for(const p of packs)routes.set(pathOf(lang,'packs',p.id),{lang,key:'packs',pack:p.id});
- }
- const alternates=({key,pack})=>[...Object.keys(LANGS).map(l=>[l,SITE+pathOf(l,key,pack)]),['x-default',SITE+pathOf('en',key,pack)]];
+ const keys=Object.keys(PATHS).filter(k=>k!=='packs'||packs.length),routes=new Map();
+ for(const lang of Object.keys(LANGS))for(const key of keys)routes.set(pathOf(lang,key),{lang,key});
+ const alternates=key=>[...Object.keys(LANGS).map(l=>[l,SITE+pathOf(l,key)]),['x-default',SITE+pathOf('en',key)]];
 
  function head(route,{title,desc},graph){
-  const {lang,key,pack}=route,url=SITE+pathOf(lang,key,pack);
+  const {lang,key}=route,url=SITE+pathOf(lang,key);
   return `<title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${url}">
-${alternates(route).map(([l,href])=>`<link rel="alternate" hreflang="${l}" href="${href}">`).join('\n')}
+${alternates(key).map(([l,href])=>`<link rel="alternate" hreflang="${l}" href="${href}">`).join('\n')}
 <meta property="og:site_name" content="SpinCounter">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="${LOCALE[lang]}">
@@ -54,15 +52,9 @@ ${ld({'@context':'https://schema.org','@graph':graph})}`;
   {'@type':'WebPage',url:SITE+pathOf(lang,'home'),name:LANGS[lang].pages.home.title,inLanguage:lang,isPartOf:{'@id':SITE+'/#site'}},
  ];
 
- function links(route,note=data().test){
-  const {lang,key,pack}=route,t=LANGS[lang],item=(k,p,label)=>`<li><a href="${pathOf(lang,k,p)}">${esc(label)}</a></li>`;
-  const list=(title,rows)=>`<nav aria-label="${esc(title)}"><b>${esc(title)}</b><ul>${rows.join('')}</ul></nav>`;
-  return `<div class="pg-links">${[
-   list(t.ui.play,['duel','team','bracket','how'].map(k=>item(k,null,t.pages[k].nav))),
-   packs.length?list(t.ui.packs,[item('packs',null,t.pages.packs.nav),...packs.map(p=>item('packs',p.id,t.packNav(p.name)))]):'',
-   list(t.ui.learn,['friend','faceit','fair'].map(k=>item(k,null,t.pages[k].nav))),
-   `<nav aria-label="${esc(t.ui.language)}"><b>${esc(t.ui.language)}</b><ul>${Object.entries(LANGS).map(([l,x])=>`<li><a href="${pathOf(l,key,pack)}" hreflang="${l}" lang="${l}"${l===lang?' aria-current="true"':''}>${x.name}</a></li>`).join('')}</ul></nav>`,
-  ].join('')}</div>
+ function links({lang,key},note=data().test){
+  const t=LANGS[lang],list=(title,rows)=>`<nav aria-label="${esc(title)}"><b>${esc(title)}</b><ul>${rows.join('')}</ul></nav>`;
+  return `<div class="pg-links">${list(t.ui.menu,keys.filter(k=>k!==key).map(k=>`<li><a href="${pathOf(lang,k)}">${esc(t.pages[k].nav)}</a></li>`))}${list(t.ui.language,Object.entries(LANGS).map(([l,x])=>`<li><a href="${pathOf(l,key)}" hreflang="${l}" lang="${l}"${l===lang?' aria-current="true"':''}>${x.name}</a></li>`))}</div>
 <p class="pg-legal">${note?esc(t.ui.testing)+' ':''}${esc(t.ui.legal)}</p>`;
  }
 
@@ -70,70 +62,63 @@ ${ld({'@context':'https://schema.org','@graph':graph})}`;
  const amount=c=>String(c).replace(/(\d) SD\b/g,'$1&nbsp;SD');
  const table=(cols,rows)=>`<div class="pg-table"><table><thead><tr>${cols.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>i?`<td>${amount(c)}</td>`:`<th scope="row">${amount(c)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
- function kit(route,d){
-  const {lang}=route,t=LANGS[lang],a=(key,text)=>key==='packs'&&!packs.length?text:`<a href="${pathOf(lang,key)}">${text}</a>`;
-  return {a,faq,table,d,
-   wheel:table(t.ui.wheelCols,d.wheel.map(s=>[s.times+'x',s.chance+'%',s.times*10+' SD'])),
-   modes:`<ul class="pg-modes">${['bracket','duel','team'].map(k=>`<li><a href="${pathOf(lang,k)}"><img src="/assets/${ART[k][0]}.webp" width="${ART[k][1]}" height="${ART[k][2]}" alt="" loading="lazy"><b>${esc(t.pages[k].nav)}</b><span>${esc(t.pages[k].card)}</span></a></li>`).join('')}</ul>`,
-   packs:packGrid(lang),
+ function kit(lang,d){
+  const t=LANGS[lang];
+  return {faq,table,d,
+   a:(key,text)=>`<a href="${hrefOf(lang,key)}">${text}</a>`,
+   wheel:()=>table(t.ui.wheelCols,d.wheel.map(s=>[s.times+'x',s.chance+'%',s.times*10+' SD'])),
+   modes:()=>`<ul class="pg-modes">${Object.entries(MODES).map(([k,[img,w,h]])=>`<li><a href="${hrefOf(lang,k)}"><img src="/assets/${img}.webp" width="${w}" height="${h}" alt="" loading="lazy"><b>${esc(t.pages.home.modes[k][0])}</b><span>${esc(t.pages.home.modes[k][1])}</span></a></li>`).join('')}</ul>`,
+   packs:()=>packs.length?`<ul class="pg-packs">${packs.map(p=>`<li><a class="pk-${p.id}" href="${pathOf(lang,'packs')}#${p.id}">${cover(t,p)}<b>${esc(p.name)}</b><span>${p.price} SD</span></a></li>`).join('')}</ul>`:'',
+   packList:()=>packs.map(p=>packBox(t,p,d)).join('\n'),
   };
  }
- function packGrid(lang,skip){
-  const t=LANGS[lang];
-  return `<ul class="pg-packs">${packs.filter(p=>p.id!==skip).map(p=>`<li><a class="pk-${p.id}" href="${pathOf(lang,'packs',p.id)}"><img src="/assets/packs/${p.id}-s.webp" width="312" height="528" alt="${esc(t.packAlt(p.name))}" loading="lazy"><b>${esc(p.name)}</b><span>${p.price} SD</span></a></li>`).join('')}</ul>`;
- }
- function packPage(route,d){
-  const {lang,pack}=route,t=LANGS[lang],raw=packs.find(p=>p.id===pack),live=d.packs.find(p=>p.id===pack);
-  const skins=(live?.skins||raw.skins).map(s=>({...s,...skinName(s.name)}));
-  const facts={name:raw.name,price:raw.price,count:skins.length,first:skins[0],best:live?skins[0].value:null,back:d.packBack,
-   above:live?pct(skins.filter(s=>s.value>=raw.price).reduce((n,s)=>n+s.chance,0)):null};
-  const x=t.pack(facts,t.packAbout[pack],kit(route,d));
+ const cover=(t,p)=>`<img src="/assets/packs/${p.id}-s.webp" width="312" height="528" alt="${esc(t.packAlt(p.name))}" loading="lazy">`;
+ function packBox(t,p,d){
+  const live=d.packs.find(x=>x.id===p.id),skins=(live?.skins||p.skins).map(s=>({...s,...skinName(s.name)}));
+  const x=t.pack({count:skins.length,best:live?skins[0].value:null,above:live?pct(skins.filter(s=>s.value>=p.price).reduce((n,s)=>n+s.chance,0)):null});
   const rows=skins.map(s=>`<li class="${tone(s.rarity)}"><img src="${s.image}" width="512" height="384" alt="${esc(s.gun+' '+s.skin)}" loading="lazy"><b>${esc(s.gun)} | ${esc(s.skin)}</b><span>${esc(t.wear[s.wear]||s.wear)}</span><span>${esc(t.rarity[s.rarity]||s.rarity)}</span>${live?`<strong>${s.value} SD</strong><em>${t.ui.chance} ${pct(s.chance)}</em>`:''}</li>`).join('');
-  return {...x,art:[`packs/${pack}`,520,880],alt:t.packAlt(raw.name),
-   html:`<h2>${x.inside}</h2><ul class="pg-skins">${rows}</ul>${x.html}<h2>${t.ui.otherPacks}</h2>${packGrid(lang,pack)}`};
+  return `<section class="pg-pack pk-${p.id}" id="${p.id}"><div class="pg-cover">${cover(t,p)}</div><div><h3>${esc(t.packNav(p.name))} <span>${p.price}&nbsp;SD</span></h3><p>${t.packAbout[p.id]}</p><p>${x.note}</p><a class="pg-go" href="/#/packs/${p.id}">${esc(x.cta)}</a></div><details class="pg-more"><summary>${esc(x.list)}</summary><div><ul class="pg-skins">${rows}</ul></div></details></section>`;
  }
 
- function render(route){
-  const {lang,key,pack}=route,t=LANGS[lang],d=data(),k=kit(route,d);
-  const text=pack?packPage(route,d):{...t.pages[key],html:t.pages[key].html(k)};
-  const trail=[['home',null,t.ui.home],...(key==='home'?[]:[[key,null,t.pages[key].nav]]),...(pack?[[key,pack,t.packNav(packs.find(p=>p.id===pack).name)]]:[])];
-  const url=SITE+pathOf(lang,key,pack),graph=key==='home'?siteGraph(lang):[
+ function render({lang,key}){
+  const t=LANGS[lang],text=t.pages[key],url=SITE+pathOf(lang,key);
+  const graph=key==='home'?siteGraph(lang):[
    {'@type':text.article?'Article':'WebPage',...(text.article?{headline:text.h1,image:SITE+'/og.jpg',datePublished:text.article,dateModified:text.article,author:{'@type':'Organization',name:'SpinCounter',url:SITE+'/'},mainEntityOfPage:url}:{name:text.title}),url,description:text.desc,inLanguage:lang},
-   {'@type':'BreadcrumbList',itemListElement:trail.map(([k2,p2,name],i)=>({'@type':'ListItem',position:i+1,name,item:SITE+pathOf(lang,k2,p2)}))},
+   {'@type':'BreadcrumbList',itemListElement:[['home',t.ui.home],[key,text.nav]].map(([k,name],i)=>({'@type':'ListItem',position:i+1,name,item:SITE+pathOf(lang,k)}))},
   ];
-  const [img,w,h]=text.art||ART[key],go=pack?'/#/packs/'+pack:'/';
+  const [img,w,h]=ART[key];
   return `<!doctype html>
 <html lang="${lang}" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050505">
-${head(route,text,graph)}
+${head({lang,key},text,graph)}
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/pages.css">
 </head>
 <body class="pg">
 <header class="pg-top">
  <a class="pg-brand" href="${pathOf(lang,'home')}"><img src="/assets/mark.svg" width="30" height="30" alt=""><span>SpinCounter</span></a>
- <nav class="pg-menu" aria-label="${esc(t.ui.menu)}">${MENU.filter(m=>m!=='packs'||packs.length).map(m=>`<a href="${pathOf(lang,m)}"${m===key&&!pack?' aria-current="page"':''}>${esc(t.pages[m].nav)}</a>`).join('')}</nav>
- <nav class="pg-langs" aria-label="${esc(t.ui.language)}">${Object.keys(LANGS).map(l=>`<a href="${pathOf(l,key,pack)}" hreflang="${l}" lang="${l}" title="${LANGS[l].name}"${l===lang?' aria-current="true"':''}>${l.toUpperCase()}</a>`).join('')}</nav>
+ <nav class="pg-menu" aria-label="${esc(t.ui.menu)}">${keys.filter(k=>k!=='home').map(k=>`<a href="${pathOf(lang,k)}"${k===key?' aria-current="page"':''}>${esc(t.pages[k].nav)}</a>`).join('')}</nav>
+ <nav class="pg-langs" aria-label="${esc(t.ui.language)}">${Object.keys(LANGS).map(l=>`<a href="${pathOf(l,key)}" hreflang="${l}" lang="${l}" title="${LANGS[l].name}"${l===lang?' aria-current="true"':''}>${l.toUpperCase()}</a>`).join('')}</nav>
  <a class="pg-go" href="/">${esc(t.ui.open)}</a>
 </header>
 <main>
- <section class="pg-hero${key==='packs'?' pk-'+(pack||'dragon'):''}">
+ <section class="pg-hero${key==='packs'?' pk-dragon':''}">
   <div>
-   ${key==='home'?'':`<nav class="pg-trail" aria-label="${esc(t.ui.trail)}">${trail.slice(0,-1).map(([k2,p2,name])=>`<a href="${pathOf(lang,k2,p2)}">${esc(name)}</a>`).join(' / ')}</nav>`}
+   ${key==='home'?'':`<nav class="pg-trail" aria-label="${esc(t.ui.trail)}"><a href="${pathOf(lang,'home')}">${esc(t.ui.home)}</a></nav>`}
    <h1>${text.h1}</h1>
    <p>${text.lead}</p>
-   <div class="pg-act"><a class="pg-go" href="${go}">${esc(text.cta||t.ui.open)}</a></div>
+   <div class="pg-act"><a class="pg-go" href="/">${esc(t.ui.open)}</a></div>
   </div>
   <img src="/assets/${img}.webp" width="${w}" height="${h}" alt="${esc(text.alt)}" fetchpriority="high">
  </section>
  <article class="pg-text">
-${text.html}
+${text.html(kit(lang,data()))}
  </article>
 </main>
-<footer class="pg-foot">${links(route)}</footer>
+<footer class="pg-foot">${links({lang,key})}</footer>
 </body>
 </html>
 `;
@@ -143,6 +128,7 @@ ${text.html}
   const route={lang:'en',key:'home'},d=data(),t=en.pages.home;
   const put=(from,to)=>{if(!html.includes(from))throw new Error('index.html: missing '+from);html=html.replace(from,()=>to);};
   put('<!--head-->',head(route,t,siteGraph('en')));
+  put('<!--check-->',esc(CHECK));
   put('<!--pages-->',`<h2>${t.about[0]}</h2>${t.about.slice(1).map(p=>`<p>${p}</p>`).join('')}${links(route,false)}`);
   if(!d.packs.length)return html;
   const coin=n=>`<span class="amt">${n.toLocaleString('en-US')}<i class="coin-ic" title="SD (SpinDollar)">$</i></span>`;
@@ -158,7 +144,7 @@ ${text.html}
 
  const sitemap=()=>`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${[...routes].map(([path,r])=>`<url><loc>${SITE}${path}</loc>${alternates(r).map(([l,href])=>`<xhtml:link rel="alternate" hreflang="${l}" href="${href}"/>`).join('')}</url>`).join('\n')}
+${[...routes].map(([path,r])=>`<url><loc>${SITE}${path}</loc>${alternates(r.key).map(([l,href])=>`<xhtml:link rel="alternate" hreflang="${l}" href="${href}"/>`).join('')}</url>`).join('\n')}
 </urlset>
 `;
  const robots=()=>`User-agent: *\nDisallow: /auth/\n\nSitemap: ${SITE}/sitemap.xml\n`;

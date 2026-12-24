@@ -1164,7 +1164,7 @@
   }
 
   /* ---------- render ---------- */
-  let firstRender=true,lastPhase=null;
+  let firstRender=true,lastPhase=null,question=/^#[\w-]+$/.test(location.hash)?by(location.hash.slice(1)):null;
   // the viewer's last click that changes their seat, so its result is not announced as news
   let ownUntil=0;
   function render(){
@@ -1206,6 +1206,8 @@
     if(t?.phase==="complete"&&lastPhase!=="complete")profileAt=0;
     lastPhase=t?.phase;
     firstRender=false;
+    // /#check and the like open that question once the lists above it have their size.
+    if(state&&question){const q=question;question=null;if(q.matches("#faq details")){q.open=true;requestAnimationFrame(()=>q.scrollIntoView({block:"center"}));}}
     const err=actionError||pollError;show("error",Boolean(err));if(err)set("error",err);
   }
   // The server answers "304 Not Modified" while nothing has changed.
