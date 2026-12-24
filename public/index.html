@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050505">
-<meta name="description" content="SpinCounter: CS2 matches for SD (SpinDollar). SpinCounter, 1v1 and 5v5.">
-<title>SpinCounter</title>
-<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<!--head-->
 <link rel="preload" href="/fonts/archivo-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
@@ -89,24 +87,25 @@
   <div id="flagNote" class="flag-note" role="status" hidden><strong id="flagTitle"></strong><p id="flagText"></p></div>
 
   <div id="home">
-   <div id="banner"></div>
+   <h1 class="sr-only">CS2 matches for a prize: 1v1, 5v5 and four player brackets</h1>
+   <div id="banner" class="sc-slider"><div class="sc-stage"></div></div>
 
    <!-- someone who opened a shared match link sees that match first -->
    <section id="invite" class="invite" aria-labelledby="inviteTitle" hidden>
-    <div class="line"><h1 id="inviteTitle">Shared match</h1></div>
+    <div class="line"><h2 id="inviteTitle">Shared match</h2></div>
     <ul class="grid" id="inviteRows"></ul>
    </section>
 
    <section id="packsHome" aria-labelledby="packsTitle" hidden>
-    <div class="line"><h1 id="packsTitle">Skin packs</h1></div>
+    <div class="line"><h2 id="packsTitle">Skin packs</h2></div>
     <div class="pk-grid" id="packGrid"></div>
    </section>
 
    <section id="config" aria-label="Set up a match">
     <div class="modes" role="group" aria-labelledby="modeField">
      <div class="field" id="modeField">Game mode</div>
-     <button type="button" data-mode="0"><span class="squad" aria-hidden="true"><img src="/assets/agents/darryl_royale.png" alt=""></span><strong>SpinCounter</strong><span>4 players · Bracket</span></button>
-     <button type="button" data-mode="1"><span class="squad" aria-hidden="true"><img src="/assets/agents/ava.png" alt=""></span><strong>1v1</strong><span>2 players · Duel</span></button>
+     <button type="button" data-mode="0"><span class="squad" aria-hidden="true"><img src="/assets/agents/darryl_royale.webp" alt=""></span><strong>SpinCounter</strong><span>4 players · Bracket</span></button>
+     <button type="button" data-mode="1"><span class="squad" aria-hidden="true"><img src="/assets/agents/ava.webp" alt=""></span><strong>1v1</strong><span>2 players · Duel</span></button>
      <button type="button" data-mode="2"><span class="squad" aria-hidden="true"></span><strong>5v5</strong><span>10 players · Teams</span></button>
     </div>
     <div class="deck">
@@ -122,19 +121,19 @@
 
    <section id="matches" aria-labelledby="lobbyTitle">
     <div class="line">
-     <h1 id="lobbyTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>Open matches</h1>
+     <h2 id="lobbyTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>Open matches</h2>
      <div class="filters" id="kindFilter" role="group" aria-label="Filter open matches"></div>
     </div>
     <ul class="grid" id="rows"></ul>
    </section>
 
    <section id="recentSec" class="block" aria-labelledby="recentTitle" hidden>
-    <div class="line"><div><h1 id="recentTitle">Recent results</h1><p class="sub">Finished matches, newest first</p></div></div>
+    <div class="line"><div><h2 id="recentTitle">Recent results</h2><p class="sub">Finished matches, newest first</p></div></div>
     <div class="reel-frame"><ul class="feed reel" id="feed"></ul></div>
    </section>
 
    <section id="faq" class="block" aria-labelledby="faqTitle">
-    <div class="line"><div><h1 id="faqTitle">How to play</h1><p class="sub">SD, matches and the game server</p></div></div>
+    <div class="line"><div><h2 id="faqTitle">How to play</h2><p class="sub">SD, matches and the game server</p></div></div>
     <div class="card faq">
      <details><summary>How does a SpinCounter match work?</summary><p>Four players meet in two semifinals and a final on SpinCounter's own map. The winner of the final takes the prize.</p></details>
      <details><summary>How is the SpinCounter prize decided?</summary><p>By the wheel. It spins once all four players are ready, and the winner of the final takes what it lands on, a multiple of the entry. These are the real chances:</p><ul class="legend" id="wheelLegend" aria-label="What the wheel pays"></ul><p>Every spin can be checked. When a match opens we show a hash of a secret seed; after the spin the seed is shown. The result is HMAC-SHA256(seed, match id), so it was fixed before anyone sat down.</p></details>
@@ -155,6 +154,7 @@
      <details><summary>What if a player never joins the server?</summary><p>In SpinCounter and 1v1 they forfeit and the opponent wins. You have 5 minutes to join for your first match and 2 minutes for a later SpinCounter match; the match room counts down. If you leave during a SpinCounter match you have 90 seconds to come back, and 3 minutes in total per match. If nobody comes to a SpinCounter semifinal, the winner of the other one takes the prize; if there is nobody left to play, the prize is split. A 1v1 that nobody joins is refunded. In 5v5 the player who opened the match can cancel it until the first round starts, and every entry goes back.</p></details>
     </div>
    </section>
+   <footer id="pages"><!--pages--></footer>
   </div>
 
   <dialog id="review" class="review-dialog" aria-labelledby="rvTitle">

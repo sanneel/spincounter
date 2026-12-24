@@ -30,4 +30,6 @@ Node 22.13+; `npm ci`, `npm test`. ადგილობრივად: `LOCAL_
 ## ფონტები
 Barlow Condensed და Inter (OFL, ლათინური), ქართულისთვის ALK Tall Mtavruli (ALK) და BPG Glaho (Besarion Gugushvili), თვითჰოსტინგით `public/fonts`-ში. წყარო: npm `georgian-fonts`; ლიცენზია ეკუთვნის ავტორებს (GPL / OFL / freeware). საჯარო გაშვებამდე გადაამოწმე თითოეული ფონტის პირობები.
 
+საჯარო გვერდებზე (`seo.mjs`): Inter-ის კირილიცა და Noto Sans Georgian (ორივე OFL, npm `@fontsource-variable`). დომენის ჩართვის ნაბიჯები `SEO.md`-შია.
+
 ახალი დიზაინი: Archivo (OFL, Google Fonts, `public/fonts/archivo-latin-var.woff2`) და BPG Glaho ქართული სახელებისთვის. ბრენდის SVG ასეტები (`public/assets/*.svg`) ჩვენი დახატულია. რუკების ფოტოები `public/assets/maps/` © Valve Corporation (counter-strike.net-ისა და Steam-ის CS2 გვერდიდან); საჯარო გაშვებამდე გადაამოწმე Valve-ის პირობები.

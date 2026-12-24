@@ -929,7 +929,7 @@
   function stageFace(s){
     const f=el("span",undefined,"face"),img=document.createElement("img");img.alt="";
     if(typeof s.avatar==="string"&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(s.avatar)){img.src=s.avatar;img.referrerPolicy="no-referrer";}
-    else{img.src="/assets/agents/"+AGENTS[[...String(s.label)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%AGENTS.length]+".png";f.classList.add("agent");}
+    else{img.src="/assets/agents/"+AGENTS[[...String(s.label)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%AGENTS.length]+".webp";f.classList.add("agent");}
     f.append(img);return f;
   }
   const check=()=>{const n=svgEl("svg",{viewBox:"0 0 24 24",class:"ic","aria-hidden":"true"});n.append(svgEl("path",{d:"M5 12l5 5 10-11"}));return n;};

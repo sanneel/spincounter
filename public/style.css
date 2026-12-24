@@ -9,6 +9,7 @@
 @font-face{font-family:"Club";src:url(/fonts/archivo-latin-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-web.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-bold.woff2) format("woff2");font-weight:600 900;font-display:swap}
+@font-face{font-family:"Inter Cyrillic";src:url(/fonts/inter-cyrillic-var.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 
 :root{
  color-scheme:dark;
@@ -20,8 +21,8 @@
  --ok:#4fc985;--ok-tint:#12261b;--warn:#e7b416;--loss:#ff7d8f;--err-tint:#2e1218;
  --gold:#f2c94c;
  --r:12px;--r-sm:8px;--r-lg:16px;
- --disp:"Barlow Condensed","Glaho",system-ui,sans-serif;
- --text:"Club","Inter","Glaho",system-ui,sans-serif;
+ --disp:"Barlow Condensed","Inter Cyrillic","Glaho",system-ui,sans-serif;
+ --text:"Club","Inter","Inter Cyrillic","Glaho",system-ui,sans-serif;
  --grain:0;
  font:15px/1.5 var(--text);
  font-synthesis-weight:none;
@@ -407,3 +408,13 @@ footer{margin-top:96px;border-top:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.win-card.newest{animation:none}.row,.row:hover{transform:none}}
 
 main.wallet{align-content:start}
+
+.pk-tiger{--pk:#ff6a1f}.pk-breach{--pk:#0f9a63}.pk-blaze{--pk:#d5161d}.pk-dragon{--pk:#1f56e6}.pk-phantom{--pk:#7a34e4}.pk-eagle{--pk:#d8960f}
+.r-industrial{--r:#5e98d9}.r-mil-spec{--r:#4b69ff}.r-restricted{--r:#8847ff}.r-classified{--r:#d32ce6}.r-covert{--r:#eb4b4b}.r-rare-special{--r:#ffb81c}
+
+/* links to the public pages: the foot of the lobby and of every page (seo.mjs) */
+.pg-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:28px 20px}
+.pg-links b{display:block;margin-bottom:10px;color:var(--ink);font-weight:800}
+.pg-links a{display:inline-block;padding:7px 0;color:var(--ink-2);text-decoration:none}
+.pg-links a:hover,.pg-links a[aria-current]{color:var(--accent-text)}
+.pg-legal{margin-top:26px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}

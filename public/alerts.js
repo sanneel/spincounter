@@ -101,7 +101,7 @@
       else if(live)text=live.join(" : ");
       else if(t.phase==="complete")text=t.result?.won?"You won":"Match finished";
     }
-    const full=(text?text+" · ":"")+BASE;
+    const full=text?text+" · SpinCounter":BASE;
     if(document.title!==full)document.title=full;
   }
 

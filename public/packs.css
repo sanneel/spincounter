@@ -1,7 +1,5 @@
-.pk-tiger{--pk:#ff6a1f}.pk-breach{--pk:#0f9a63}.pk-blaze{--pk:#d5161d}.pk-dragon{--pk:#1f56e6}.pk-phantom{--pk:#7a34e4}.pk-eagle{--pk:#d8960f}
-.r-industrial{--r:#5e98d9}.r-mil-spec{--r:#4b69ff}.r-restricted{--r:#8847ff}.r-classified{--r:#d32ce6}.r-covert{--r:#eb4b4b}.r-rare-special{--r:#ffb81c}
 #packsHome{margin-top:25px}
-#packsHome h1{margin:0 0 16px}
+#packsHome h2{margin:0 0 16px}
 .pk-scene{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(90% 90% at 50% 45%,color-mix(in srgb,var(--pk) 34%,#0d0d0d),#0d0d0d 78%)}
 .pk-scene:before,.pk-scene:after{content:"";position:absolute;z-index:-1;top:-5%;bottom:-5%;transform:skewX(-14deg)}
 .pk-scene:before{left:32%;right:32%;background:radial-gradient(#0000002e 1.4px,transparent 1.8px) 0 0/10px 10px,linear-gradient(200deg,color-mix(in srgb,var(--pk) 82%,#fff),var(--pk) 38%,color-mix(in srgb,var(--pk) 62%,#000))}

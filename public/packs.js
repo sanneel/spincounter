@@ -32,10 +32,10 @@
  function card(p){
   const a=link(undefined,"pk-card pk-scene pk-"+p.id,"#/packs/"+p.id),best=p.skins[0],t=el("span",undefined,"pk-tag");
   t.append(el("b",p.name,"pk-name"),el("small","Best "+money(best.value)),el("span",money(p.price),"pk-price"));
-  a.append(pic("/assets/packs/"+p.id+".webp","pk-img"),pic(best.image,"pk-best"),t);
+  a.append(pic("/assets/packs/"+p.id+"-s.webp","pk-img"),pic(best.image,"pk-best"),t);
   a.setAttribute("aria-label",p.name+" pack, "+p.price+" SD, best skin "+best.value+" SD");return a;
  }
- let homeKey="";
+ let homeKey=by("packGrid").dataset.key||"";
  function home(){
   const key=JSON.stringify(data?.packs.map(p=>[p.id,p.price])??[]);
   by("packsHome").hidden=!data?.packs.length;

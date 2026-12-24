@@ -28,6 +28,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `matchzy-provider.mjs`, `servers.mjs` | DatHost control, MatchZy and SpinBracket configs and webhooks |
 | `faceit.mjs`, `leetify.mjs`, `risk.mjs` | Player levels and smurf checks |
 | `totp.mjs`, `admin-totp.mjs` | Authenticator codes for the back office |
+| `seo.mjs`, `seo/*.mjs` | Public pages in English, Georgian and Russian, robots, sitemap, head tags of the lobby |
 | `crypto/wallet.mjs`, `crypto/monitor.mjs` | Deposits, withdrawals and KYC on the web server |
 | `crypto/signer.mjs`, `crypto/sweeper.mjs`, `crypto/journal.mjs` | Run on the separate signer machine that holds the keys |
 | `plugin/SpinBracket` | C# plugin for CounterStrikeSharp; the built dll is in `plugin/dist` |
@@ -37,7 +38,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 
 `provider.mjs` and `DATHOST.md` are an old experiment. `server.mjs` does not load them.
 
-More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs and CSBoard), `CRYPTO.md` (payments), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt` and `CRYPTO.md` are in Georgian; keep them in Georgian.
+More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs and CSBoard), `SEO.md` (search engines and the domain), `CRYPTO.md` (payments), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt` and `CRYPTO.md` are in Georgian; keep them in Georgian.
 
 ## Rules for money
 - Every balance change goes through `store.mjs` inside `tx()` and writes a ledger row. Never update a balance on its own. `tx()` cannot be nested.
@@ -68,7 +69,8 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - Comment only when the reason is not clear from the code. Plain words, no double hyphens.
 - A bug fix comes with a test that fails without it. Security tests go in `security.test.mjs`.
 - Check visual changes in a browser at desktop and phone width.
-- If a rule players can see changes, update the FAQ in `public/index.html` and the matching .md file.
+- If a rule players can see changes, update the FAQ in `public/index.html`, the pages in `seo/` in all three languages and the matching .md file.
+- `seo.mjs` fills marked places in `public/index.html` (head, packs, footer) and stops with an error if one is missing.
 - Changes in `crypto/signer.mjs`, `sweeper.mjs`, `journal.mjs` or `utxo.mjs` reach the signer machine only after `deploy/signer/bundle.ps1` and `spincounter-signer update`.
 - The plugin needs the .NET 10 SDK (`apt-get install dotnet-sdk-10.0` on Ubuntu 24.04). If you change the C# code and cannot build it, say so: the dll in `plugin/dist` is then out of date.
 

@@ -89,7 +89,7 @@ body{background:#050505;color:#fafafa}
 .squad img{position:absolute;left:75%;top:-5%;height:217%;transform:translateX(-50%);filter:drop-shadow(1px 0 4px #12121244)}
 /* where she stands in the hover clip (mode-1v1.mp4), so the picture and the clip line up */
 [data-mode="1"] .squad img{left:61%;top:-12%;height:210%}
-#config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.png) center/cover no-repeat;z-index:-3}
+#config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.webp) center/cover no-repeat;z-index:-3}
 
 /* Quick Play: joins the fullest table after a look at the entry; the note says which one */
 #config>.deck{align-self:end;min-width:0}
@@ -115,10 +115,10 @@ body{background:#050505;color:#fafafa}
 
 /* open matches */
 #matches>.line,.block>.line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:32px 0 18px}
-.canvas .line h1{display:flex;align-items:center;gap:10px;margin:0;font:820 clamp(22px,2.04cqw,34px) Club,sans-serif;letter-spacing:-.015em;text-transform:none;font-style:normal;line-height:1.16}
-.canvas .line h1 svg{width:19px;color:#999;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.canvas .line h2{display:flex;align-items:center;gap:10px;margin:0;font:820 clamp(22px,2.04cqw,34px) Club,sans-serif;letter-spacing:-.015em;text-transform:none;font-style:normal;line-height:1.16}
+.canvas .line h2 svg{width:19px;color:#999;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .line .sub{margin-top:6px;color:var(--mute);font:600 14px Club,sans-serif}
-.filters{display:flex;gap:3px;padding:4px;border-radius:30px;background:#161616}
+.filters{display:flex;gap:3px;min-height:40px;padding:4px;border-radius:30px;background:#161616}
 .filters button{height:32px;padding:0 17px;border-radius:22px;color:#bcbcbc;font:700 13px Club,sans-serif;white-space:nowrap}
 .filters button:hover{color:#fff}
 .filters button[aria-pressed=true]{background:#303030;color:#fff}
@@ -153,6 +153,11 @@ body{background:#050505;color:#fafafa}
 .block{margin-top:24px}
 .canvas .feed .win-card,.canvas .faq{border:0;border-radius:18px;background:#161616}
 .canvas .chip{border-radius:999px;background:#303030;color:#fafafa}
+
+#pages{margin-top:44px;padding-top:32px;border-top:1px solid #1f1f1f}
+#pages h2{margin-bottom:12px;font:820 clamp(19px,2.04cqw,30px)/1.16 Club,sans-serif;letter-spacing:-.015em}
+#pages>p:not(.pg-legal){max-width:70ch;margin-bottom:10px;color:#bcbcbc}
+#pages .pg-links{margin-top:30px}
 
 /* dialogs */
 .info-dialog,.review-dialog{width:min(420px,92vw);max-height:calc(100dvh - 32px);padding:26px;border:0;border-radius:22px;background:#161616;color:#fff;line-height:1.65;overflow:auto}
@@ -561,9 +566,9 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #config .maps{order:2;gap:4px;grid-template-columns:repeat(3,minmax(0,1fr))}
  #config .maps button{height:50px;border-radius:9px;font-size:12px}
  #matches>.line,.block>.line{flex-wrap:wrap;margin:23px 0 13px;gap:10px}
- .canvas .line h1{font-size:19px;gap:7px}
- .canvas .line h1 svg{width:16px}
- .filters{gap:1px;padding:3px}
+ .canvas .line h2{font-size:19px;gap:7px}
+ .canvas .line h2 svg{width:16px}
+ .filters{gap:1px;min-height:32px;padding:3px}
  .filters button{height:26px;padding:0 7px;font-size:11px}
  .grid{gap:10px}
  .mcard{border-radius:14px}
@@ -579,7 +584,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .progress>div,.progress i{height:4px}
  .canvas .feed{grid-template-columns:1fr}
 }
-@media(max-width:410px){.canvas .line h1 svg{display:none}.canvas .line h1{font-size:17px}}
+@media(max-width:410px){.canvas .line h2 svg{display:none}.canvas .line h2{font-size:17px}}
 @media(max-width:375px){
  .accountbar .brand{font-size:15px}
  #topWallet{gap:5px}

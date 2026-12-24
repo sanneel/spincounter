@@ -23,9 +23,10 @@ import {makeDemo} from './demo.mjs';
 import {makePlayerKeys} from './playerkey.mjs';
 import {makeFriends} from './friends.mjs';
 import {makeClips} from './clips.mjs';
-import {makePacks,parsePacks} from './packs.mjs';
+import {makePacks,parsePacks,PACK_RETURN} from './packs.mjs';
 import {makeCsboard,fixtureSupplier} from './csboard.mjs';
 import {parseSecret,verify as verifyCode} from './totp.mjs';
+import {makeSeo,SITE} from './seo.mjs';
 
 const STEAM='https://steamcommunity.com/openid/login';
 const NS='http://specs.openid.net/auth/2.0';
@@ -41,11 +42,11 @@ const REPORT_REASONS=['Cheating','Smurfing','Lost on purpose','Toxic behaviour',
 const ONLINE_MS=50e3;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length===y.length&&timingSafeEqual(x,y)};
-const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/coin.js':['coin.js','text/javascript; charset=utf-8'],'/coin.css':['coin.css','text/css; charset=utf-8'],'/lobby-promos.js':['lobby-promos.js','text/javascript; charset=utf-8'],'/lobby-promos.css':['lobby-promos.css','text/css; charset=utf-8'],'/daily-bonus.js':['daily-bonus.js','text/javascript; charset=utf-8'],'/daily-bonus.css':['daily-bonus.css','text/css; charset=utf-8'],'/promo-terms.js':['promo-terms.js','text/javascript; charset=utf-8'],...Object.fromEntries([['promo-hero.jpg','image/jpeg'],['invite.jpg','image/jpeg'],['cup.jpg','image/jpeg'],['chip-bonus.png','image/png'],['chip-invite.png','image/png']].map(([f,t])=>['/assets/promo/'+f,['assets/promo/'+f,t]])),'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/alerts.js':['alerts.js','text/javascript; charset=utf-8'],'/ticker.js':['ticker.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/assets/banners/operator-ember.webp':['assets/banners/operator-ember.webp','image/webp'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],'/clips.js':['clips.js','text/javascript; charset=utf-8'],'/admin':['admin.html','text/html; charset=utf-8'],'/admin.js':['admin.js','text/javascript; charset=utf-8'],'/admin.css':['admin.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>['/assets/agents/'+f+'.png',['assets/agents/'+f+'.png','image/png']])),...Object.fromEntries(['duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.webp',['assets/banners/'+f+'.webp','image/webp']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
+const assets={'/':['index.html','text/html; charset=utf-8'],'/wallet':['wallet.html','text/html; charset=utf-8'],'/coin.js':['coin.js','text/javascript; charset=utf-8'],'/coin.css':['coin.css','text/css; charset=utf-8'],'/lobby-promos.js':['lobby-promos.js','text/javascript; charset=utf-8'],'/lobby-promos.css':['lobby-promos.css','text/css; charset=utf-8'],'/daily-bonus.js':['daily-bonus.js','text/javascript; charset=utf-8'],'/daily-bonus.css':['daily-bonus.css','text/css; charset=utf-8'],'/promo-terms.js':['promo-terms.js','text/javascript; charset=utf-8'],...Object.fromEntries([['promo-hero.jpg','image/jpeg'],['invite.jpg','image/jpeg'],['cup.jpg','image/jpeg'],['chip-bonus.png','image/png'],['chip-invite.png','image/png']].map(([f,t])=>['/assets/promo/'+f,['assets/promo/'+f,t]])),'/wallet.js':['wallet.js','text/javascript; charset=utf-8'],'/wallet.css':['wallet.css','text/css; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/alerts.js':['alerts.js','text/javascript; charset=utf-8'],'/ticker.js':['ticker.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/icon.svg':['icon.svg','image/svg+xml'],'/icon.png':['icon.png','image/png'],'/og.jpg':['og.jpg','image/jpeg'],'/pages.css':['pages.css','text/css; charset=utf-8'],'/cups':['cups.html','text/html; charset=utf-8'],'/cups.css':['cups.css','text/css; charset=utf-8'],'/cups.js':['cups.js','text/javascript; charset=utf-8'],'/hero-ct.webp':['hero-ct.webp','image/webp'],'/hero-t.webp':['hero-t.webp','image/webp'],'/theme.js':['theme.js','text/javascript; charset=utf-8'],'/promo.js':['promo.js','text/javascript; charset=utf-8'],'/promo.css':['promo.css','text/css; charset=utf-8'],'/assets/banners/operator-ember.webp':['assets/banners/operator-ember.webp','image/webp'],'/lobby.css':['lobby.css','text/css; charset=utf-8'],'/clips.js':['clips.js','text/javascript; charset=utf-8'],'/admin':['admin.html','text/html; charset=utf-8'],'/admin.js':['admin.js','text/javascript; charset=utf-8'],'/admin.css':['admin.css','text/css; charset=utf-8'],...Object.fromEntries(['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>['/assets/agents/'+f+'.webp',['assets/agents/'+f+'.webp','image/webp']])),...Object.fromEntries(['duo1','duo2','duo3'].map(f=>['/assets/banners/'+f+'.webp',['assets/banners/'+f+'.webp','image/webp']])),'/fonts/archivo-latin-var.woff2':['fonts/archivo-latin-var.woff2','font/woff2'],...Object.fromEntries(['mark','reticle','op-ct','op-t','grain'].map(f=>['/assets/'+f+'.svg',['assets/'+f+'.svg','image/svg+xml']])),...Object.fromEntries(['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>['/assets/maps/'+f+'.jpg',['assets/maps/'+f+'.jpg','image/jpeg']])),...Object.fromEntries(['alk-tall-mtavruli','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal','inter-cyrillic-var','noto-georgian-var'].map(f=>['/fonts/'+f+'.woff2',['fonts/'+f+'.woff2','font/woff2']]))};
 
 const PACKS_RAW=JSON.parse(readFileSync(new URL('./packs.json',import.meta.url),'utf8'));
 for(const p of PACKS_RAW){
- assets['/assets/packs/'+p.id+'.webp']=['assets/packs/'+p.id+'.webp','image/webp'];
+ for(const f of [p.id,p.id+'-s'])assets['/assets/packs/'+f+'.webp']=['assets/packs/'+f+'.webp','image/webp'];
  for(const s of p.skins)assets[s.image]=[s.image.slice(1),'image/webp'];
 }
 Object.assign(assets,{'/packs.js':['packs.js','text/javascript; charset=utf-8'],'/packs.css':['packs.css','text/css; charset=utf-8']});
@@ -236,7 +237,16 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   res.setHeader('Set-Cookie',[setCookie('sc_session',token,8*3600),setCookie('sc_openid','',0),...(ref?[setCookie('sc_ref','',0)]:[])]);
  }
  function reply(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body))}
- function redirect(res,to){res.writeHead(303,{Location:to});res.end()}
+ function redirect(res,to,code=303){res.writeHead(code,{Location:to});res.end()}
+ const live=origin===SITE,rendered=new Map();
+ function sendPage(req,res,key,type,text){
+  let hit=rendered.get(key);
+  if(hit?.text!==text){hit={text,gzip:gzipSync(text),tag:'"'+createHash('sha1').update(text).digest('base64url')+'"'};rendered.set(key,hit);}
+  res.setHeader('Cache-Control','no-cache');res.setHeader('ETag',hit.tag);res.setHeader('Vary','Accept-Encoding');
+  if(req.headers['if-none-match']===hit.tag){res.writeHead(304);return res.end();}
+  const zip=/\bgzip\b/.test(req.headers['accept-encoding']||'');
+  res.writeHead(200,{'Content-Type':type,...(zip?{'Content-Encoding':'gzip'}:{})});res.end(zip?hit.gzip:text);
+ }
  function enforce(req){if(req.headers.origin!==origin||req.headers['x-spin-action']!=='1')throw fail(403,'Request rejected')}
  const AVATAR=/^https:\/\/avatars\.(?:akamai\.|fastly\.|cloudflare\.)?steamstatic\.com\/[\w./-]+$/;
  async function loadProfile(id){
@@ -310,6 +320,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  if(delivery&&(!packsOn||!cryptoConfig||cryptoConfig.testnet||!env.CSBOARD_API_KEY))throw new Error('SKIN_DELIVERY=yes needs SKIN_PACKS=yes, real payments and CSBOARD_API_KEY');
  const packs=packsOn?makePacks({store,packs:parsePacks(PACKS_RAW),delivery,supplier:skinSupplier||(local&&env.PACK_PRICES!=='live'?fixtureSupplier(PACKS_RAW):makeCsboard({key:env.CSBOARD_API_KEY||null,fetcher})),
   canOpen:u=>bans.has(u)?'Your account is banned: '+bans.get(u).reason:null}):null;
+ const seo=makeSeo({packs:packs?PACKS_RAW:[],data:()=>{const w=wheelMath(wheel);return {test:!cryptoConfig||cryptoConfig.testnet,send:delivery,cut:commission,first:Number(env.SPIN_FIRST_TO||13),min:STAKE_MIN,max:STAKE_MAX,start:START_BALANCE,wheel:wheelPublic().segments,back:Math.round(w.rtp*100),packBack:Math.round(PACK_RETURN*100),packs:packs?packs.view(null).packs:[]};}});
  const packTick=()=>packs?.tick().catch(e=>console.error('[packs]',String(e?.message||e).slice(0,200)));
  void packTick();
  const packTimer=packs?setInterval(packTick,60e3).unref():null;
@@ -320,6 +331,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
   res.setHeader('Cross-Origin-Opener-Policy','same-origin');if(secure)res.setHeader('Strict-Transport-Security','max-age=31536000');
   try{
    const u=new URL(req.url,origin),p=u.pathname,method=req.method,params=u.searchParams,id=session(req);
+   if(!live||p==='/wallet'||p==='/cups')res.setHeader('X-Robots-Tag','noindex');
    // The back office: anyone but the signed-in host gets the same answer as a page that does not exist,
    // so a scan cannot tell it is there. The host then needs an authenticator code (unlock) for the data.
    if(p==='/admin'||p==='/admin.js'||p==='/admin.css'||p.startsWith('/api/admin/')){
@@ -327,7 +339,16 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     res.setHeader('X-Robots-Tag','noindex, nofollow');
     if(p.startsWith('/api/admin/')&&p!=='/api/admin/unlock'&&p!=='/api/admin/lock'&&!unlocked(req))throw fail(401,'Enter your authenticator code to unlock the back office');
    }
-   if(method==='GET'&&assets[p]){const [file,type]=assets[p];const found=await asset(file,type);
+   const read=method==='GET'||method==='HEAD',ref=/^\/r\/[A-Za-z0-9]{4,12}$/.test(p);
+   if(read){
+    const host=String(req.headers.host||'').toLowerCase(),short=p.length>1&&p.endsWith('/')?p.slice(0,-1):p;
+    if(live&&(seo.has(short)||ref)&&(host==='www.'+new URL(SITE).host||host.endsWith('.onrender.com')))return redirect(res,SITE+short+u.search,301);
+    if(short!==p&&seo.has(short))return redirect(res,short+u.search,301);
+    if(p==='/robots.txt')return sendPage(req,res,p,'text/plain; charset=utf-8',seo.robots());
+    if(p==='/sitemap.xml')return sendPage(req,res,p,'application/xml; charset=utf-8',seo.sitemap());
+    if(seo.has(p))return sendPage(req,res,p,'text/html; charset=utf-8',p==='/'?seo.lobby((await asset(...assets['/'])).data.toString('utf8')):seo.page(p));
+   }
+   if(read&&assets[p]){const [file,type]=assets[p];const found=await asset(file,type);
     // a picture that has not been added yet must not be cached as missing
     if(!found)return reply(res,404,{error:'not found'});
     if(!p.startsWith('/admin')){
@@ -338,7 +359,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     if(found.gzip)res.setHeader('Vary','Accept-Encoding');
     res.writeHead(200,{'Content-Type':type,...(zip?{'Content-Encoding':'gzip'}:{})});return res.end(zip?found.gzip:found.data)}
    if((method==='GET'||method==='HEAD')&&p.startsWith('/assets/clips/')){if(clips.serve(req,res,p))return;return reply(res,404,{error:'not found'});}
-   if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
+   if(read&&p==='/healthz')return reply(res,200,{ok:true});
    // A referral link: remember the code for 30 days, then the lobby.
    const refLink=p.match(/^\/r\/([A-Za-z0-9]{4,12})$/);
    if(method==='GET'&&refLink){res.setHeader('Set-Cookie',setCookie('sc_ref',refLink[1].toUpperCase(),30*86400));return redirect(res,'/');}
