@@ -30,13 +30,15 @@
 .dp-pay{display:flex;flex-direction:column;gap:12px;padding:20px 24px 24px;border-left:1px solid var(--line)}
 .dp-bar{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:0 6px 0 16px;border-radius:12px;background:#232323;color:#bbb}
 .dp-bar b{padding:7px 14px;border-radius:9px;background:var(--orange);color:#15100e;font-size:14px;font-weight:700;line-height:1.3}
-.dp-coins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.dp-coins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .dp-coin{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:116px;padding:14px 8px 12px;border-radius:12px;background:#1f1f1f;text-align:center;cursor:pointer;transition:background .15s}
 .dp-coin:hover{background:#272727}
 .dp-coin input{position:absolute;opacity:0;pointer-events:none}
 .dp-coin:has(:checked){background:linear-gradient(#26211e,#5a2c15);box-shadow:inset 0 0 0 1.5px var(--orange)}
 .dp-coin:has(:checked) small{color:#ddc9be}
 .dp-coin span{display:flex;align-items:center;gap:9px}
+.dp-coin em{color:var(--hot);font-size:13px;font-style:normal;font-weight:600;line-height:1.2}
+.dp-coin small+em{margin-top:-6px}
 .dp-coin b,.dp-coinline b{font-size:21px;font-weight:700;line-height:1.2}
 .dp-open h3{margin-bottom:10px}
 .dp-open button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;margin-top:8px;padding:6px 16px 6px 10px;border:0;border-radius:12px;background:#1f1f1f;text-align:left}
@@ -89,6 +91,8 @@
 .dp-order{display:grid;gap:16px;padding:20px 24px 28px}
 .dp-coinline{display:flex;align-items:center;gap:14px}
 .dp-coinline span{display:grid;line-height:1.25}
+/* the warning already names the coin and the network */
+.dp-order:has(.dp-warn) .dp-coinline{display:none}
 .dp-warn{padding:13px 16px;border-radius:14px;background:var(--orange);color:#15100e;font-weight:700;line-height:1.4}
 .dp-copy{display:grid;gap:7px}
 .dp-copy>div{display:flex;align-items:stretch;border-radius:14px;background:#0d0d0d;overflow:hidden}
@@ -96,13 +100,23 @@
 .dp-copy button{flex:none;width:104px;border:0;background:#2a2a2a;font-weight:700}
 .dp-copy button:hover{background:#383838}
 .dp-copy button.done{background:#fff;color:#111}
+.dp-scan{display:flex;gap:18px;padding:14px;border-radius:14px;background:#0d0d0d}
+.dp-scan svg{flex:none;width:176px;height:176px;border-radius:10px}
+.dp-scan div{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.dp-scan b{font-size:18px;line-height:1.2}
+.dp-scan code{flex:none;padding:0;border:0;border-radius:0;background:none;font:500 14px/1.4 "Exo 2",Inter,Arial,sans-serif;overflow-wrap:anywhere}
+.dp-scan button{min-width:104px;margin-top:auto;padding:10px 16px;border:0;border-radius:10px;background:#2a2a2a;font-weight:700}
+.dp-scan button:hover{background:#383838}
+.dp-scan button.done{background:#fff;color:#111}
 .dp-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 0;padding:0;list-style:none;font-size:13px;line-height:1.3;color:#8a8a8a}
 .dp-steps li{padding-top:10px;border-top:4px solid #333}
 .dp-steps .done{border-color:var(--orange);color:#ddd}
 .dp-steps .now{border-color:#333;color:#fff;border-image:linear-gradient(90deg,var(--orange) 50%,#333 50%) 1}
 .dp-status{font-size:17px;font-weight:700}
+.dp-left{float:right;color:var(--hot);font-variant-numeric:tabular-nums}
 .dp-status.good{color:var(--hot)}
 .dp-status.bad{color:#ff8a8d}
+.dp-extra{color:var(--hot);font-size:18px;font-weight:700}
 .dp-won{font:700 48px/1 "Exo 2",Inter,Arial,sans-serif}
 
 @media (max-width:760px){
@@ -119,6 +133,8 @@
  .dp-coin span{gap:6px}
  .dp-coin b{font-size:15px}
  .dp-coin small{font-size:12px}
+ .dp-coin em{font-size:11px}
+ .dp-coin small+em{margin-top:0}
  .dp-coin .dp-mark{width:22px;height:22px}
  /* the newest unpaid one; the wallet page lists them all */
  .dp-open :is(h3,button~button){display:none}
@@ -142,11 +158,15 @@
  .dp-get strong{font-size:20px}
  .dp-dialog .dp-go{min-height:46px;border-radius:12px;font-size:16px}
  .dp-order{gap:10px;padding:12px 16px max(16px,env(safe-area-inset-bottom))}
- .dp-order:has(.dp-warn) .dp-coinline{display:none}
  .dp-warn{padding:10px 12px;font-size:13px}
  .dp-copy{gap:4px}
  .dp-copy code{padding:10px 12px;font-size:14px}
  .dp-copy button{width:76px}
+ .dp-scan{gap:12px;padding:10px}
+ .dp-scan svg{width:140px;height:140px}
+ .dp-scan b{font-size:15px}
+ .dp-scan code{font-size:13px}
+ .dp-scan button{padding:7px 12px}
  .dp-order .dp-steps{font-size:12px}
  .dp-status{font-size:15px}
  .dp-dialog :is(.dp-test,.dp-error){margin:8px 16px;padding:7px 12px;font-size:12px}

@@ -50,9 +50,10 @@ body{background:#050505;color:#fafafa}
 .search input::-webkit-search-cancel-button{filter:invert(1) brightness(.7)}
 .search:focus-within{box-shadow:0 0 0 2px var(--orange)}
 #topWallet{display:flex;align-items:center;gap:12px;margin-left:auto}
-#topWallet .balance{display:flex;align-items:center;gap:9px;height:44px;padding:0 20px;border-radius:28px;background:#161616;color:#f8f8fb;font:var(--bold);white-space:nowrap}
-#topWallet .balance span{font:650 13px Club,sans-serif;color:var(--mute)}
-#topWallet .balance b{font:inherit}
+#topWallet .balance{display:flex;align-items:center;gap:9px;height:44px;padding:0 20px;border-radius:28px;background:#242424;color:#fff;font:var(--bold);white-space:nowrap}
+#topWallet .balance>span{font:650 13px Club,sans-serif;color:#d0d0d0}
+#topWallet .balance b{color:#fff;font:800 19px/1 Club,Arial,sans-serif}
+#topWallet .balance em{color:#ff994e;font:750 14px Club,sans-serif}
 #topWallet .deposit{display:flex;align-items:center;justify-content:center;gap:7px;height:44px;padding:0 24px;border-radius:28px;background:var(--orange);color:#15100e;font:var(--bold);white-space:nowrap}
 #topWallet .deposit:hover{filter:brightness(1.12)}
 #topWallet .deposit svg{width:16px;height:16px}
@@ -582,7 +583,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .accountbar .brand{font-size:22px}
  .accountbar .mark{width:24px}
  .search{display:none}
- #topWallet .balance span{display:none}
+ #topWallet .balance>span{display:none}
  #topWallet .profile{padding:0}
  #topWallet .profile svg{display:none}
  #topWallet .balance,#topWallet .deposit{height:38px;padding:0 15px}
@@ -595,7 +596,9 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .accountbar .brand{font-size:17px;gap:5px}
  .accountbar .brand .mark{width:18px}
  #topWallet{gap:8px}
- #topWallet .balance{padding:0;background:none;font-size:12px}
+ #topWallet .balance{flex-direction:column;align-items:flex-end;justify-content:center;gap:3px;padding:0;background:none;font-size:12px}
+ #topWallet .balance b{font-size:16px}
+ #topWallet .balance em{font-size:11px}
  #topWallet .deposit{height:32px;padding:0 12px;font-size:12px}
  #topWallet .deposit svg{display:none}
  #topWallet .avatar{width:30px;height:30px;font-size:11px}
@@ -653,3 +656,5 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .reel-frame{overflow-x:auto;-webkit-mask-image:none;mask-image:none}
  .canvas .feed.reel{animation:none}.canvas .feed.reel [aria-hidden=true]{display:none}
 }
+/* narrow phones: the level badge keeps its number, so a big balance with a bonus still fits */
+@media(max-width:440px){#topWallet .lvl-top small{display:none}}

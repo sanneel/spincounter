@@ -76,7 +76,7 @@
   by("deposit").hidden=by("npBox").hidden=false;
   by("npList").replaceChildren(...(np.deposits.length?np.deposits.map(d=>{
    const li=el("li");li.append(el("span",usd(d.usd)+" in "+d.symbol+" on "+d.network),el("span",window.spinDeposit.STATUS[d.status],"w-status"),el("small",when(d.at)));
-   if(d.status==="waiting"){const b=el("button","Show address","btn");b.type="button";b.onclick=()=>window.spinDeposit.open(d.id);li.append(b);}
+   if(d.status==="waiting"&&d.left>0){const b=el("button","Show address","btn");b.type="button";b.onclick=()=>window.spinDeposit.open(d.id);li.append(b);}
    return li;
   }):[el("li","No top-ups yet")]));
  }

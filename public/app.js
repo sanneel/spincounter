@@ -1198,7 +1198,7 @@
     if(me?.faceit){lvTop.className="lvl-top "+lvlStep(me.faceit.level);set("lvTopN",me.faceit.level);lvTop.title="FACEIT level "+me.faceit.level+(me.faceit.elo?", "+me.faceit.elo+" ELO":"");}
     renderFlag(me);
     show("balanceBox",Boolean(me));show("loginTop",!me);if(!me)closeMenu();
-    if(me){set("balance",money(me.balance));set("meName",me.name||"Player");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
+    if(me){set("balance",money(me.balance));show("balanceBonus",me.bonus>0);set("balanceBonus","+"+money(me.bonus||0).slice(1)+" bonus");set("meName",me.name||"Player");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
     set("partyBtnText",me&&state.party?"Party · "+state.party.members.length+"/"+state.party.max:"Party");
     if(pendingParty){const code=pendingParty;pendingParty=null;if(me)try{localStorage.removeItem("partyInvite");}catch{}openParty(code);}
     if(partyBox.open)renderParty();
