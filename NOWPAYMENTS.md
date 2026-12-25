@@ -1,8 +1,12 @@
 # NOWPayments deposits
 
-Players deposit BTC, LTC or USDT on Tron (TRC20) through NOWPayments. Deposits only: nothing here sends money out. The code is `nowpayments.mjs`.
+Players deposit BTC, LTC or USDT on Tron (TRC20) or BNB Smart Chain (BEP20) through NOWPayments. Deposits only: nothing here sends money out. The code is `nowpayments.mjs`.
 
 1 USD = 1 S$. A deposit is a whole amount from 10 to 5000 USD, up to 10 a day per player. Once NOWPayments says `finished`, the player gets the USD amount they asked for.
+
+The player pays NOWPayments' fees on top of that amount (`is_fee_paid_by_user`). NOWPayments then always holds the price for 10 minutes and marks the payment `expired` if nothing arrived. The popup counts the time down and hides the address when it is up. Coins seen after that still move the deposit on.
+
+The popup shows a fee for every coin: the 1.5% service fee plus `net` in `nowpayments.mjs`, the part that does not grow with the amount. Each new payment is compared with `/v1/estimate`, which leaves the fees out, and corrects that number.
 
 ## Set it up on Render (sandbox first)
 
@@ -41,6 +45,8 @@ Turning this on puts the site in real-money mode, sandbox included: new accounts
 | `refunded` | Nothing credited. If it was already credited, flagged: the balance is not taken back |
 
 Also flagged: a finished payment whose order, amount or coin is not what was asked for, an overpayment, and a second transfer to an old address. Closing a review only clears the flag. It does not change a balance.
+
+While a player has an unfinished payment open, the site also asks NOWPayments for its status, at most every 10 seconds, so a late or lost webhook does not hold it up. The rules in the table are the same.
 
 A webhook with a wrong signature gets 401. If the check with NOWPayments fails, the webhook gets 503 and nothing is credited until it is sent again.
 

@@ -24,6 +24,7 @@
 <script defer src="/daily-bonus.js"></script>
 <script defer src="/lobby-promos.js"></script>
 <script defer src="/packs.js"></script>
+<script defer src="/qr.js"></script>
 <script defer src="/deposit.js"></script>
 <script defer src="/alerts.js"></script>
 <script defer src="/app.js"></script>
@@ -65,7 +66,7 @@
   <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="search" type="search" aria-label="Search matches" placeholder="Search matches" autocomplete="off"></label>
   <div id="topWallet">
    <a class="lvl-top" id="lvTop" href="#/profile" hidden><small>FACEIT</small><b id="lvTopN"></b></a>
-   <div class="balance" id="balanceBox" hidden><span>Balance</span><b id="balance">—</b></div>
+   <div class="balance" id="balanceBox" hidden><span>Balance</span><b id="balance">—</b><em id="balanceBonus" title="Bonus: pays for SpinCounter entries" hidden></em></div>
    <a class="deposit" id="deposit" href="/wallet" data-icon="plus" hidden>Top Up</a>
    <div class="me" id="account" hidden>
     <button type="button" class="profile" id="meBtn" aria-haspopup="true" aria-expanded="false" aria-controls="meMenu" aria-label="Account menu"><span class="avatar" id="meAvatar"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>

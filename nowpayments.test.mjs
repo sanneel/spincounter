@@ -1,20 +1,21 @@
 // NOWPayments deposits without a network: a fake API stands in for api-sandbox.nowpayments.io.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac} from 'node:crypto';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {createHash,createHmac} from 'node:crypto';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import vm from 'node:vm';
 import {build} from './server.mjs';
 import {parseNowpayments,sign,PER_DAY} from './nowpayments.mjs';
 
 const HOST='76561198000000101',PLAYER='76561198000000102',OTHER='76561198000000103';
 const KEY='test-api-key-value',SECRET='test-ipn-secret-value',SANDBOX='https://api-sandbox.nowpayments.io';
 const ENV={LOCAL_TEST_LOGIN:'yes',ADMIN_STEAMID:HOST,NOWPAYMENTS_API_KEY:KEY,NOWPAYMENTS_IPN_SECRET:SECRET,NOWPAYMENTS_BASE_URL:SANDBOX};
-const RATE={btc:50000,ltc:100,usdttrc20:1},NETWORK={btc:'btc',ltc:'ltc',usdttrc20:'trx'};
+const RATE={btc:50000,ltc:100,usdttrc20:1,usdtbsc:1},NETWORK={btc:'btc',ltc:'ltc',usdttrc20:'trx',usdtbsc:'bsc'};
 
 function fakeNp(){
- const np={payments:new Map(),calls:[],down:false,hold:0,waiting:[],next:5000000001,
+ const np={payments:new Map(),calls:[],down:false,hold:0,waiting:[],next:5000000001,fee:0,
   async fetch(url,o={}){
    if(!String(url).startsWith(SANDBOX))return {ok:false,status:404,text:async()=>'',json:async()=>({})};
    const path=String(url).slice(SANDBOX.length),body=o.body?JSON.parse(o.body):null,json=(status,x)=>({ok:status<400,status,json:async()=>structuredClone(x)});
@@ -25,6 +26,8 @@ function fakeNp(){
     const id=np.next++,p={payment_id:String(id),payment_status:'waiting',pay_address:'addr-'+id,price_amount:body.price_amount,price_currency:'usd',pay_amount:body.price_amount/RATE[body.pay_currency],actually_paid:0,pay_currency:body.pay_currency,order_id:body.order_id,network:NETWORK[body.pay_currency]};
     np.payments.set(String(id),p);return json(201,p);
    }
+   const est=path.match(/^\/v1\/estimate\?amount=(\d+)&currency_from=usd&currency_to=(\w+)$/);
+   if(est)return np.noEstimate?json(500,{}):json(200,{estimated_amount:est[1]/RATE[est[2]]/(1+np.fee)});
    if(np.hold)await new Promise(r=>{if(np.waiting.push(r)===np.hold)for(const go of np.waiting.splice(0))go();});
    const p=np.payments.get(path.match(/^\/v1\/payment\/(\d+)$/)?.[1]);
    return p&&o.method==='GET'?json(200,{...p,payment_id:Number(p.payment_id)}):json(404,{code:'NOT_FOUND'});
@@ -57,14 +60,15 @@ async function setup(t,env={}){
 test('create: asks NOWPayments for the payment and returns the address, amount and exact network',async t=>{
  const {np,call,deposit,row,balance}=await setup(t),d=await deposit(50);
  assert.equal(balance(),0,'real money mode starts at 0');
- const [c]=np.calls;
+ const c=np.calls.find(c=>c.method==='POST');
  assert.equal(c.path,'/v1/payment');assert.equal(c.headers['x-api-key'],KEY);
- assert.deepEqual(c.body,{price_amount:50,price_currency:'usd',pay_currency:'usdttrc20',order_id:d.id,ipn_callback_url:'http://127.0.0.1:3000/api/webhooks/nowpayments'});
+ assert.deepEqual(c.body,{price_amount:50,price_currency:'usd',pay_currency:'usdttrc20',order_id:d.id,ipn_callback_url:'http://127.0.0.1:3000/api/webhooks/nowpayments',is_fixed_rate:true,is_fee_paid_by_user:true},'the player pays the fees');
  assert.equal(d.address,'addr-5000000001');assert.equal(d.amount,'50');assert.equal(d.symbol,'USDT');assert.equal(d.network,'Tron TRC20');assert.equal(d.status,'waiting');
  const r=row(d.id);
  assert.deepEqual([r.user_id,r.nowpayments_payment_id,r.pay_currency,r.pay_amount,r.price_amount,r.status,r.actually_paid,r.credited],[PLAYER,'5000000001','usdttrc20',50,50,'waiting',0,0]);
  assert.equal((await deposit(25,'btc')).amount,'0.0005');assert.equal((await deposit(25,'ltc')).network,'Litecoin');
- assert.equal((await call(PLAYER,'/api/deposits')).body.deposits.length,3);
+ assert.equal((await deposit(25,'usdtbsc')).network,'BSC BEP20');assert.equal(np.calls.filter(c=>c.method==='POST').at(-1).body.pay_currency,'usdtbsc');
+ assert.equal((await call(PLAYER,'/api/deposits')).body.deposits.length,4);
  assert.equal((await call(OTHER,'/api/deposits')).body.deposits.length,0,'nobody sees another player\'s deposits');
 });
 
@@ -101,6 +105,50 @@ test('webhook finished: credited once, also when it is repeated or arrives twice
  assert.equal(balance(),50);assert.deepEqual(credits(),[{user:PLAYER,amount:50,ref:'nowpayments:5000000001'}]);
  const r=row(d.id);assert.equal(r.status,'finished');assert.equal(r.credited,1);assert.equal(r.actually_paid,50);
  assert.equal(await event(d,'confirming'),200);assert.equal(row(d.id).status,'finished','a late webhook does not move it back');
+});
+
+test('the first top-up shows the bonus it brought; the next one brings none',async t=>{
+ const {call,event,deposit,app}=await setup(t),shown=async d=>(await call(PLAYER,'/api/deposits')).body.deposits.find(x=>x.id===d.id).bonus;
+ assert.equal((await call(PLAYER,'/api/promo/optin',{offer:'first-deposit',on:true})).status,200);
+ const d=await deposit(11);assert.equal(await shown(d),0);
+ await event(d,'finished',{paid:11});await event(d,'finished',{paid:11});
+ assert.equal(await shown(d),2,'20% of 11, whole SD');assert.equal(app.store.ledger.bonus(PLAYER),2);
+ const next=await deposit(50);await event(next,'finished',{paid:50});assert.equal(await shown(next),0);
+});
+
+test('watching a payment asks NOWPayments itself: without any webhook it moves on and is credited once',async t=>{
+ const {np,call,deposit,row,balance,credits,event}=await setup(t),d=await deposit(),p=np.payments.get('5000000001');
+ let time=Date.now();t.mock.method(Date,'now',()=>time);
+ const checks=()=>np.calls.filter(c=>c.path.startsWith('/v1/payment/')).length,watch=async(id=PLAYER,later=11e3)=>{time+=later;assert.equal((await call(id,'/api/deposits?watch='+d.id)).status,200);await new Promise(r=>setTimeout(r,30));};
+ Object.assign(p,{payment_status:'confirming',actually_paid:50});
+ await watch(OTHER);assert.equal(checks(),0,'only the owner can start a check');
+ await watch();assert.equal(row(d.id).status,'confirming');assert.equal(checks(),1);
+ await watch(PLAYER,2e3);assert.equal(checks(),1,'at most every 10 seconds');
+ np.down=true;await watch();assert.equal(row(d.id).status,'confirming');np.down=false;
+ Object.assign(p,{payment_status:'finished',order_id:'someone else'});await watch();assert.equal(balance(),0);assert.equal(row(d.id).status,'confirming');
+ p.order_id=d.id;await watch();assert.equal(balance(),50);assert.equal(row(d.id).status,'finished');
+ const n=checks();await watch();assert.equal(checks(),n,'a finished one is left alone');
+ assert.equal(await event(d,'finished',{paid:50}),200);assert.equal(balance(),50);assert.equal(credits().length,1);
+});
+
+test('ten minutes to pay; coins seen after that still move the deposit on and are credited',async t=>{
+ const {call,event,deposit,row,balance}=await setup(t),d=await deposit(),mine=async()=>(await call(PLAYER,'/api/deposits')).body.deposits[0];
+ assert.ok(d.left>590e3&&d.left<=600e3);
+ let time=Date.now()+601e3;t.mock.method(Date,'now',()=>time);
+ assert.equal((await mine()).left,0);assert.equal((await mine()).status,'waiting');
+ await event(d,'expired');assert.equal(row(d.id).status,'expired');assert.equal(row(d.id).review,null);
+ await event(d,'waiting');assert.equal(row(d.id).status,'expired');
+ await event(d,'confirming',{paid:50});assert.equal(row(d.id).status,'confirming');assert.equal(balance(),0);
+ await event(d,'finished',{paid:50});assert.equal(balance(),50);
+});
+
+test('fees: each payment shows its own and corrects the number for its coin; without an estimate there is none',async t=>{
+ const {np,call,deposit}=await setup(t),coin=async k=>(await call(PLAYER,'/api/deposits')).body.coins.find(c=>c.key===k);
+ assert.equal((await coin('usdtbsc')).net,null);assert.ok((await coin('usdttrc20')).net>3);
+ np.fee=.03;assert.equal((await deposit(100,'usdtbsc')).fee,3);assert.equal((await coin('usdtbsc')).net,1.5,'3 USD less the 1.5% service fee');
+ np.fee=0;assert.equal((await deposit(100,'usdtbsc')).fee,0);assert.equal((await coin('usdtbsc')).net,0);
+ np.fee=-.5;assert.equal((await deposit(100,'usdtbsc')).fee,null,'nonsense is not shown');assert.equal((await coin('usdtbsc')).net,0);
+ np.noEstimate=true;assert.equal((await deposit(100,'usdtbsc')).fee,null);
 });
 
 test('the signature is HMAC-SHA512 over the body with every level of keys sorted',()=>{
@@ -192,8 +240,17 @@ test('a database with sandbox deposits cannot be started live',t=>{
 
 test('the deposit window is served and loaded by the lobby and the wallet page, before the wallet script that uses it',async t=>{
  const {app}=await setup(t),base='http://127.0.0.1:'+app.server.address().port,page=async p=>{const r=await fetch(base+p);assert.equal(r.status,200,p);return r.text();};
- assert.ok((await page('/deposit.css')).includes('/fonts/exo2-latin-var.woff2'));await page('/fonts/exo2-latin-var.woff2');assert.match(await page('/deposit.js'),/spinDeposit/);
+ assert.ok((await page('/deposit.css')).includes('/fonts/exo2-latin-var.woff2'));await page('/fonts/exo2-latin-var.woff2');assert.match(await page('/deposit.js'),/spinDeposit/);assert.match(await page('/qr.js'),/spinQr/);
  const wallet=await page('/wallet');
- for(const html of [wallet,await page('/')]){assert.ok(html.includes('src="/deposit.js"'));assert.ok(html.includes('href="/deposit.css"'));}
+ for(const html of [wallet,await page('/')]){assert.ok(html.indexOf('src="/qr.js"')>0&&html.indexOf('src="/qr.js"')<html.indexOf('src="/deposit.js"'));assert.ok(html.includes('href="/deposit.css"'));}
  assert.ok(wallet.indexOf('/deposit.js')<wallet.indexOf('/wallet.js'));
+});
+
+test('QR codes: these three were read back with a scanner (OpenCV), so any change to them needs a new scan',()=>{
+ const window={};vm.runInNewContext(readFileSync(new URL('./public/qr.js',import.meta.url),'utf8'),{window,TextEncoder});
+ const cells=window.spinQr.cells,hash=x=>createHash('sha256').update(cells(x).map(r=>r.join('')).join('\n')).digest('hex').slice(0,16);
+ assert.equal(hash('0x1234567890abcdef1234567890abcdef12345678'),'7d9cce1d33a59be2');
+ assert.equal(hash('TExampleExampleExampleExampleExamp'),'84b940539ccfd6a9');
+ assert.equal(hash('bc1pexampleexampleexampleexampleexampleexampleexampleexampleex'),'1620a18dd5bf70be');
+ assert.equal(cells('a'.repeat(84)).length,37);assert.throws(()=>cells('a'.repeat(85)),/Too long/);
 });

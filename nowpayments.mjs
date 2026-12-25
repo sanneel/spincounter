@@ -1,13 +1,19 @@
 import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 
 const HOSTS={'https://api-sandbox.nowpayments.io':true,'https://api.nowpayments.io':false};
+// net: what NOWPayments takes per payment in USD on top of its service fee. These come from our first
+// payments (December 2026) and every new payment corrects them; null = no payment yet.
 export const COINS={
- btc:{symbol:'BTC',network:'Bitcoin'},
- ltc:{symbol:'LTC',network:'Litecoin'},
- usdttrc20:{symbol:'USDT',network:'Tron TRC20'},
+ ltc:{symbol:'LTC',network:'Litecoin',net:.09},
+ usdtbsc:{symbol:'USDT',network:'BSC BEP20',net:null},
+ btc:{symbol:'BTC',network:'Bitcoin',net:.32},
+ usdttrc20:{symbol:'USDT',network:'Tron TRC20',net:3.43},
 };
+export const SERVICE_FEE=1.5; // percent, for payments where the player pays the fee
 export const MIN_USD=10,MAX_USD=5000,PER_DAY=10;
-const DAY=24*3600e3;
+const DAY=24*3600e3,CHECK_MS=10e3;
+// The player pays NOWPayments' fees on top. Such a payment always has a fixed price, held for 10 minutes; then it expires.
+const PAY_MS=10*60e3;
 // A late or repeated webhook never moves a deposit back.
 const STAGE={waiting:1,confirming:2,confirmed:3,sending:4,partially_paid:5,failed:5,expired:5,finished:6,refunded:7};
 const fail=(code,message)=>Object.assign(new Error(message),{code});
@@ -41,19 +47,22 @@ export function signed(body,signature,secret){
 const coins=n=>n===null?null:Number(n).toFixed(8).replace(/\.?0+$/,'');
 
 export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=async()=>{},onDeposit=()=>{},log=console,now=()=>Date.now()}){
- const {db,tx,credit}=store.money,mode=config.sandbox?'sandbox':'live',was=store.meta('nowpayments_mode');
+ const {db,tx,credit,bonusOf}=store.money,mode=config.sandbox?'sandbox':'live',was=store.meta('nowpayments_mode');
  if(was&&was!==mode)throw new Error(`This database was used with NOWPayments ${was}. Start ${mode} from an empty DATABASE_PATH`);
  store.setMeta('nowpayments_mode',mode);
  // "deposits" is already the self-custody table in crypto/wallet.mjs
  db.exec(`CREATE TABLE IF NOT EXISTS nowpayments_deposits(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,nowpayments_payment_id TEXT UNIQUE,pay_currency TEXT NOT NULL,pay_amount REAL,pay_address TEXT,
    price_amount INTEGER NOT NULL,status TEXT NOT NULL,actually_paid REAL NOT NULL DEFAULT 0,credited INTEGER NOT NULL DEFAULT 0,review TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS nowpayments_deposits_user ON nowpayments_deposits(user_id,created_at DESC);`);
+ const has=new Set(db.prepare('PRAGMA table_info(nowpayments_deposits)').all().map(c=>c.name));
+ for(const c of ['fee','bonus'])if(!has.has(c))db.exec(`ALTER TABLE nowpayments_deposits ADD COLUMN ${c} REAL`);
  const q={
   add:db.prepare("INSERT INTO nowpayments_deposits(id,user_id,pay_currency,price_amount,status,created_at,updated_at) VALUES(?,?,?,?,'creating',?,?)"),
   count:db.prepare('SELECT COUNT(*) AS n FROM nowpayments_deposits WHERE user_id=? AND created_at>?'),
   get:db.prepare('SELECT * FROM nowpayments_deposits WHERE id=?'),
+  bonus:db.prepare('UPDATE nowpayments_deposits SET bonus=? WHERE id=?'),
   byPayment:db.prepare('SELECT * FROM nowpayments_deposits WHERE nowpayments_payment_id=?'),
-  created:db.prepare("UPDATE nowpayments_deposits SET nowpayments_payment_id=?,pay_amount=?,pay_address=?,status=CASE status WHEN 'creating' THEN 'waiting' ELSE status END,updated_at=? WHERE id=?"),
+  created:db.prepare("UPDATE nowpayments_deposits SET nowpayments_payment_id=?,pay_amount=?,pay_address=?,fee=?,status=CASE status WHEN 'creating' THEN 'waiting' ELSE status END,updated_at=? WHERE id=?"),
   notCreated:db.prepare("UPDATE nowpayments_deposits SET status='failed',updated_at=? WHERE id=? AND status='creating'"),
   move:db.prepare('UPDATE nowpayments_deposits SET status=?,actually_paid=?,nowpayments_payment_id=?,updated_at=? WHERE id=?'),
   credit:db.prepare("UPDATE nowpayments_deposits SET credited=1,status='finished',actually_paid=?,nowpayments_payment_id=?,updated_at=? WHERE id=? AND credited=0"),
@@ -69,11 +78,15 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
   return data;
  }
 
- const view=d=>({id:d.id,currency:d.pay_currency,symbol:COINS[d.pay_currency].symbol,network:COINS[d.pay_currency].network,address:d.pay_address,amount:coins(d.pay_amount),usd:d.price_amount,
-  status:d.status,paid:coins(d.actually_paid),credited:Boolean(d.credited),at:d.created_at});
+ const view=d=>({id:d.id,currency:d.pay_currency,symbol:COINS[d.pay_currency].symbol,network:COINS[d.pay_currency].network,address:d.pay_address,amount:coins(d.pay_amount),usd:d.price_amount,fee:d.fee,bonus:d.bonus||0,
+  status:d.status,paid:coins(d.actually_paid),credited:Boolean(d.credited),at:d.created_at,left:d.status==='waiting'?Math.max(0,d.created_at+PAY_MS-now()):0});
+
+ // in USD; null when the two amounts make no sense together
+ const feeOf=(amount,pay,plain)=>{const f=amount*(pay/plain-1);return plain>0&&f>-.05*amount&&f<amount?Math.round(Math.max(0,f)*100)/100:null;};
+ const coinList=()=>Object.entries(COINS).map(([key,c])=>{const seen=store.meta('nowpayments_net_'+key);return {key,...c,net:seen?Number(seen):c.net};});
 
  async function create(user,{amount,currency}){
-  if(typeof currency!=='string'||!Object.hasOwn(COINS,currency))throw fail(400,'Choose BTC, LTC or USDT (TRC20)');
+  if(typeof currency!=='string'||!Object.hasOwn(COINS,currency))throw fail(400,'Choose BTC, LTC or USDT (TRC20 or BEP20)');
   if(!Number.isInteger(amount)||amount<MIN_USD||amount>MAX_USD)throw fail(400,`Deposit a whole amount from ${MIN_USD} to ${MAX_USD} USD`);
   const id=randomBytes(16).toString('hex'),at=now();
   tx(()=>{
@@ -81,9 +94,13 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
    q.add.run(id,user,currency,amount,at,at);
   });
   try{
-   const p=await api('/v1/payment',{price_amount:amount,price_currency:'usd',pay_currency:currency,order_id:id,ipn_callback_url:callbackUrl});
+   // the estimate is the same amount without fees
+   const plain=api(`/v1/estimate?amount=${amount}&currency_from=usd&currency_to=${currency}`).then(e=>Number(e.estimated_amount),()=>0);
+   const p=await api('/v1/payment',{price_amount:amount,price_currency:'usd',pay_currency:currency,order_id:id,ipn_callback_url:callbackUrl,is_fixed_rate:true,is_fee_paid_by_user:true});
    if(!p.payment_id||typeof p.pay_address!=='string'||!p.pay_address||!(Number(p.pay_amount)>0)||String(p.pay_currency).toLowerCase()!==currency)throw new Error('unexpected answer');
-   q.created.run(String(p.payment_id),Number(p.pay_amount),p.pay_address,now(),id);
+   const fee=feeOf(amount,Number(p.pay_amount),await plain);
+   if(fee!==null)store.setMeta('nowpayments_net_'+currency,String(Math.max(0,fee-amount*SERVICE_FEE/100)));
+   q.created.run(String(p.payment_id),Number(p.pay_amount),p.pay_address,fee,now(),id);
   }catch(e){
    q.notCreated.run(now(),id);
    if(e.tooSmall)throw fail(400,`${amount} USD is below the current minimum for ${COINS[currency].symbol}. Try a larger amount`);
@@ -116,7 +133,9 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
   if(!added)return;
   log.log('[deposits] credited',d.id,d.price_amount,'S$');
   if(paid>Number(p.pay_amount)*1.01)flag(d.id,'paid more than asked');
-  try{onDeposit(d.user_id,d.price_amount);}catch(e){log.error('[deposits] onDeposit',String(e?.message||e).slice(0,200));}
+  // the bonus this top-up brought, for the popup
+  const before=bonusOf(d.user_id);
+  try{onDeposit(d.user_id,d.price_amount);q.bonus.run(Math.round((bonusOf(d.user_id)-before)*100)/100,d.id);}catch(e){log.error('[deposits] onDeposit',String(e?.message||e).slice(0,200));}
  }
 
  async function webhook(body,signature){
@@ -126,18 +145,38 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
   if(!d||!paymentId||!Object.hasOwn(STAGE,status)){log.error('[deposits] unknown payment or status in a webhook',paymentId.slice(0,40),status.slice(0,40));return;}
   // NOWPayments opens a new payment when someone sends to an old address again
   if(d.nowpayments_payment_id&&d.nowpayments_payment_id!==paymentId)return flag(d.id,'another transfer to the same address, payment '+paymentId.slice(0,40));
+  return apply(d,status,paymentId,paid);
+ }
+
+ async function apply(d,status,paymentId,paid){
   if(d.credited){
    if(status==='refunded'&&d.status!=='refunded'){q.move.run(status,d.actually_paid,paymentId,now(),d.id);flag(d.id,'refunded after it was credited');}
    return;
   }
   if(status==='finished')return settle(d,paymentId);
-  if(STAGE[status]<(STAGE[d.status]||0))return;
+  // coins sent in time can be seen after the payment expired
+  const late=d.status==='expired'&&STAGE[status]>STAGE.waiting;
+  if(!late&&STAGE[status]<(STAGE[d.status]||0))return;
   q.move.run(status,paid,paymentId,now(),d.id);
   if(status==='partially_paid')flag(d.id,'partially paid');
   else if((status==='failed'||status==='expired')&&paid>0)flag(d.id,status+' after coins arrived');
  }
 
- return {create,webhook,
+ // While a player watches a payment, ask NOWPayments directly: its webhook can come late or get lost.
+ // Crediting still goes through settle().
+ const checked=new Map();
+ async function watch(user,id){
+  const open=()=>{const d=q.get.get(String(id));return d?.user_id===user&&d.nowpayments_payment_id&&(STAGE[d.status]<STAGE.partially_paid||d.status==='expired')?d:null;};
+  const d=open(),at=now();if(!d||at-(checked.get(d.id)||0)<CHECK_MS)return;
+  if(checked.size>500)checked.clear();
+  checked.set(d.id,at);
+  try{
+   const paymentId=d.nowpayments_payment_id,p=await api('/v1/payment/'+encodeURIComponent(paymentId)),status=String(p.payment_status),fresh=open();
+   if(fresh&&String(p.payment_id)===paymentId&&p.order_id===d.id&&Object.hasOwn(STAGE,status)&&status!==fresh.status)await apply(fresh,status,paymentId,Number(p.actually_paid)||0);
+  }catch(e){log.error('[deposits] watch',d.id,String(e.message).slice(0,120));}
+ }
+
+ return {create,webhook,watch,coins:coinList,
   mine:user=>q.mine.all(user).map(view),
   admin:()=>q.all.all().map(d=>({...view(d),user:d.user_id,paymentId:d.nowpayments_payment_id,review:d.review})),
   reviewed:id=>{const d=q.get.get(String(id));if(!d?.review)throw fail(404,'Nothing to review there');q.review.run(null,now(),d.id);return d;},
