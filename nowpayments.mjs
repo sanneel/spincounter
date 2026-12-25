@@ -77,7 +77,7 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
   if(!Number.isInteger(amount)||amount<MIN_USD||amount>MAX_USD)throw fail(400,`Deposit a whole amount from ${MIN_USD} to ${MAX_USD} USD`);
   const id=randomBytes(16).toString('hex'),at=now();
   tx(()=>{
-   if(q.count.get(user,at-DAY).n>=PER_DAY)throw fail(429,'Too many deposits today. Use one you already started or try again tomorrow');
+   if(q.count.get(user,at-DAY).n>=PER_DAY)throw fail(429,'Too many top-ups today. Use one you already started or try again tomorrow');
    q.add.run(id,user,currency,amount,at,at);
   });
   try{

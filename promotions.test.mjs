@@ -173,7 +173,7 @@ test('daily bonus: one pick of three packs every 24 hours; the prize (cents) goe
  const DAYMS=24*3600e3;
  const {promo,deposit,ledger,clock,spin}=setup({config:parsePromo({daily:{prizes:'40:1,40:1'}})});
  assert.equal(promo.view(A).daily.needsDeposit,true);
- assert.throws(()=>promo.openPack(A),/deposit first/);
+ assert.throws(()=>promo.openPack(A),/Top up first/);
  deposit(A,10);
  assert.throws(()=>promo.openPack(A,3),/Pick pack/);
  let r=promo.openPack(A,2);

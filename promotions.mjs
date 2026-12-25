@@ -199,7 +199,7 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
  function optIn(user,offer,on){
   if(offer!=='first-deposit')throw fail(400,'Unknown offer');
   if(on){
-   if(q.deposits.get(user).n>0)throw fail(409,'This offer is for your first deposit only');
+   if(q.deposits.get(user).n>0)throw fail(409,'This offer is for your first top-up only');
    q.optin.run(user,offer,now());
   }else q.optout.run(user,offer);
   return view(user);
@@ -268,11 +268,11 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
  // The server picks the prize; the page only turns the wheel to it.
  function spin(user){
   const w=config().depositWheel;
-  if(!w.on)throw fail(409,'The deposit wheel is off');
+  if(!w.on)throw fail(409,'The top-up wheel is off');
   const prizes=wheelPrizes();
   let out=null;
   tx(()=>{
-   const s=q.nextSpin.get(user,now());if(!s)throw fail(409,'No spins left. Deposit $'+w.minDeposit+' or more to get one');
+   const s=q.nextSpin.get(user,now());if(!s)throw fail(409,'No spins left. Top up $'+w.minDeposit+' or more to get one');
    const total=prizes.reduce((a,p)=>a+p.weight,0);let r=randomInt(total),segment=0;
    while(r>=prizes[segment].weight){r-=prizes[segment].weight;segment++;}
    const prize=prizes[segment].amount;
@@ -317,7 +317,7 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
   if(isBot(user))throw fail(403,'Not for this account');
   let cents=0,packs=[];
   tx(()=>{
-   if(d.depositedOnly&&q.deposits.get(user).n===0)throw fail(409,'Make a deposit first to open daily packs');
+   if(d.depositedOnly&&q.deposits.get(user).n===0)throw fail(409,'Top up first to open daily packs');
    const next=nextPackAt(user);
    if(next>now())throw fail(409,'Your next pack opens in '+Math.ceil((next-now())/3600e3)+' h');
    const prizes=parsePrizes(d.prizes),total=prizes.reduce((a,p)=>a+p.weight,0);
