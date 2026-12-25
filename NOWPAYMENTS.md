@@ -1,0 +1,47 @@
+# NOWPayments deposits
+
+Players deposit BTC, LTC or USDT on Tron (TRC20) through NOWPayments. Deposits only: nothing here sends money out. The code is `nowpayments.mjs`.
+
+1 USD = 1 S$. A deposit is a whole amount from 10 to 5000 USD, up to 10 a day per player. Once NOWPayments says `finished`, the player gets the USD amount they asked for.
+
+## Set it up on Render (sandbox first)
+
+1. Make a sandbox account at NOWPayments. In its dashboard, create an API key and an IPN secret. They are separate from the live ones.
+2. In Render, open the service, then **Environment**, and add:
+
+   | Variable | Value |
+   | --- | --- |
+   | `NOWPAYMENTS_API_KEY` | the sandbox API key |
+   | `NOWPAYMENTS_IPN_SECRET` | the sandbox IPN secret |
+   | `NOWPAYMENTS_BASE_URL` | `https://api-sandbox.nowpayments.io` |
+   | `CRYPTO_WITHDRAWALS_ENABLED` | `false` (also the default) |
+
+   All three `NOWPAYMENTS_` values are needed. With only some of them the server refuses to start.
+3. The webhook URL is `https://YOUR-SITE/api/webhooks/nowpayments`. The site sends it with every payment, taken from `APP_ORIGIN` or Render's own address. If the dashboard asks for an IPN URL, enter the same one, and turn on repeated notifications so a missed webhook is sent again.
+4. Deploy, open `/wallet` and make a deposit. Check that it reaches "Added to your balance" once and that the back office shows it under **Deposits**.
+
+Turning this on puts the site in real-money mode, sandbox included: new accounts start at 0, demo matches stop and skin packs stay off unless `SKIN_PACKS=yes`. A database with test balances is refused: use an empty one, or set `CRYPTO_RESET_TEST_BALANCES=yes` once to zero them.
+
+## Going live
+
+- Use the live key, the live IPN secret and `https://api.nowpayments.io`, plus `CRYPTO_MAINNET=yes` and `PROVIDER_MODE=matchzy`.
+- Start from an empty database. One used with the sandbox is refused.
+- Render's free plan loses the database on every restart, and with it who paid what. Use a paid plan with a disk and `DATABASE_PATH`.
+- Set an alert channel (`ALERT_TELEGRAM_BOT_TOKEN` and `ALERT_TELEGRAM_CHAT_ID`, or `ALERT_WEBHOOK_URL`) to hear about deposits that need a review.
+- Update the FAQ and the footer in `public/index.html`: they say SD has no cash value and no payments are processed.
+
+## What each status does
+
+| Status | What happens |
+| --- | --- |
+| `waiting`, `confirming`, `confirmed`, `sending` | Shown to the player, nothing credited |
+| `finished` | Checked with `GET /v1/payment/{id}`, then credited once |
+| `partially_paid` | Nothing credited, flagged for review |
+| `failed`, `expired` | Nothing credited, flagged only if coins arrived |
+| `refunded` | Nothing credited. If it was already credited, flagged: the balance is not taken back |
+
+Also flagged: a finished payment whose order, amount or coin is not what was asked for, an overpayment, and a second transfer to an old address. Closing a review only clears the flag. It does not change a balance.
+
+A webhook with a wrong signature gets 401. If the check with NOWPayments fails, the webhook gets 503 and nothing is credited until it is sent again.
+
+Deposits are in the table `nowpayments_deposits`. The name `deposits` is taken by the self-custody wallet (`CRYPTO.md`).

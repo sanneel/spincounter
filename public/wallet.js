@@ -9,7 +9,7 @@
  const when=ms=>new Date(ms).toLocaleString();
  const link=(href,text)=>{const a=el("a",text);a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;};
  const PLACEHOLDER={evm:"0x…",tron:"T…",bitcoin:"bc1…",btcTestnet4:"tb1…",litecoin:"ltc1…",ltcTestnet:"tltc1…"};
- let data=null,codeRequired=false,promo=null;
+ let data=null,codeRequired=false,promo=null,np=null,npOpen=null;
 
  function error(msg){const e=by("error");e.textContent=msg||"";e.hidden=!msg;}
  async function get(path){const r=await fetch(path,{headers:{accept:"application/json"}});const b=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(b.error||"HTTP "+r.status),{status:r.status});return b;}
@@ -71,6 +71,37 @@
   return li;
  }
 
+ const NP_STATUS={waiting:"Waiting for your payment",confirming:"Payment seen, waiting for confirmations",confirmed:"Confirmed, finishing up",sending:"Almost done",finished:"Added to your balance",
+  partially_paid:"Less than the full amount arrived. We are checking it by hand",failed:"Failed",expired:"Expired. Do not send to this address",refunded:"Refunded"};
+ function copyRow(label,text){
+  const box=el("div"),row=el("div","","w-addr"),b=el("button","Copy","btn");
+  b.type="button";b.onclick=()=>navigator.clipboard?.writeText(text);
+  row.append(el("code",text),b);box.append(el("small",label),row);return box;
+ }
+ function renderPay(){
+  const d=np.deposits.find(x=>x.id===npOpen),box=by("npPay");box.hidden=!d;if(!d)return;
+  const key=d.id+d.status;if(box.dataset.key===key)return;box.dataset.key=key;
+  const coin=d.symbol+" on "+d.network,status=el("p",NP_STATUS[d.status],"w-status");
+  if(d.status!=="waiting"){box.replaceChildren(el("b",usd(d.usd)+" in "+coin),status);return;}
+  box.replaceChildren(el("p","Send only "+coin+". Coins sent on any other network are lost.","w-note"),
+   copyRow("Amount, after your wallet's fee",d.amount),copyRow("Address ("+coin+")",d.address),el("small","If less arrives, it is not added until we check it by hand."),status);
+ }
+ function renderNp(){
+  by("balance").textContent=money(np.balance);by("testnet").hidden=!np.sandbox;by("mode").textContent=np.sandbox?"Test mode":"Wallet";
+  by("deposit").hidden=by("npBox").hidden=false;
+  const sel=by("npCoin");
+  if(!sel.options.length)sel.replaceChildren(...np.coins.map(c=>{const o=el("option",c.symbol+" on "+c.network);o.value=c.key;return o;}));
+  by("npAmount").min=np.min;by("npAmount").max=np.max;
+  by("npNote").textContent="From "+np.min+" to "+usd(np.max)+", whole dollars. 1 USD = 1 SD, added when the payment is finished."+(np.canWithdraw?"":" Withdrawals are not open yet, so what you deposit stays on SpinCounter for now.");
+  npOpen??=np.deposits.find(d=>d.status==="waiting")?.id??null;
+  renderPay();
+  by("npList").replaceChildren(...(np.deposits.length?np.deposits.map(d=>{
+   const li=el("li");li.append(el("span",usd(d.usd)+" in "+d.symbol+" on "+d.network),el("span",NP_STATUS[d.status],"w-status"),el("small",when(d.at)));
+   if(d.status==="waiting"){const b=el("button","Show address","btn");b.type="button";b.onclick=()=>{npOpen=d.id;renderPay();by("npPay").scrollIntoView({block:"nearest"});};li.append(b);}
+   return li;
+  }):[el("li","No deposits yet")]));
+ }
+
  function quote(){
   const [chain,token]=by("wToken").value.split("|"),c=chainOf(chain);if(!c)return;
   by("wTo").placeholder=PLACEHOLDER[c.family==="evm"?"evm":c.family==="tron"?"tron":c.key]||"";
@@ -82,7 +113,8 @@
   const d=data;
   by("balance").textContent=money(d.balance);
   by("testnet").hidden=!d.testnet;by("mode").textContent=d.testnet?"Testnet":"Wallet";
-  by("deposit").hidden=by("withdraw").hidden=false;
+  by("deposit").hidden=by("withdraw").hidden=by("chainBox").hidden=false;
+  by("wOff").hidden=d.canWithdraw;by("wForm").hidden=by("kycNote").hidden=by("limits").hidden=!d.canWithdraw;
   const groups=new Map();for(const c of d.chains){if(!c.address)continue;if(!groups.has(c.address))groups.set(c.address,[]);groups.get(c.address).push(c);}
   by("networks").replaceChildren(...[...groups].map(([a,nets])=>addressRow(a,nets)));
   by("unitNote").textContent="Deposits turn into SD (SpinDollar) right away: 1 SD = "+usd(d.unitCents/100)+". USDC and USDT count 1:1; BTC and LTC at the market price when they confirm. Cents below a whole SD wait for your next deposit"+(d.changeCents?" (now "+d.changeCents+"¢)":"")+".";
@@ -140,6 +172,8 @@
 
  async function load(){
   try{renderPromo(await get("/api/promo"));}catch(e){if(e.status===401){by("signin").hidden=false;return;}}
+  let npError="";
+  try{np=await get("/api/deposits");renderNp();}catch(e){if(e.status!==404&&e.status!==401)npError=e.message;}
   try{
    data=await get("/api/wallet");render();
    if(data.host){
@@ -147,11 +181,14 @@
     try{renderAdmin(await get("/api/admin/wallet"));}
     catch(e){if(e.status!==401)throw e;by("admin").hidden=true;by("adminLocked").hidden=false;}
    }
-   error("");
-  }catch(e){if(e.status===401){by("signin").hidden=false;}else if(e.status===404&&promo){/* crypto payments off: only the bonus and invite cards */}else error(e.message);}
+   error(npError);
+  }catch(e){if(e.status===401){by("signin").hidden=false;}else if(e.status===404&&promo){/* crypto payments off: no addresses of our own, no withdrawals */error(npError);}else error(e.message);}
  }
  async function act(work){try{const r=await work();if(r&&r.waiting)renderAdmin(r);await load();}catch(e){error(e.message);}}
 
+ by("npForm").onsubmit=async e=>{e.preventDefault();const b=e.submitter;if(b)b.disabled=true;
+  await act(async()=>{const r=await post("/api/deposits/create",{amount:Number(by("npAmount").value),currency:by("npCoin").value});npOpen=r.deposit.id;});
+  if(b)b.disabled=false;};
  by("wToken").onchange=quote;by("wUnits").oninput=quote;
  by("wForm").onsubmit=e=>{e.preventDefault();const [chain,token]=by("wToken").value.split("|");
   act(()=>post("/api/withdraw",{chain,token,to:by("wTo").value.trim(),units:Number(by("wUnits").value)}));};

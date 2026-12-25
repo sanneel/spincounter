@@ -7,6 +7,12 @@
 .w-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .w-list li{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--line,#2a2d33);border-radius:8px}
 .w-list li span{word-break:break-all}
+.w-pay{display:grid;gap:12px;margin-top:16px;padding:16px;border:1px solid var(--line,#2a2d33);border-radius:12px}
+.w-pay p{margin:0}
+#npForm{margin-top:14px}
+#npNote{margin-top:12px}
+.w-pay small{display:block;margin-bottom:4px;opacity:.75}
+.w-pay .w-note{font-weight:600}
 .w-form{display:grid;gap:10px;max-width:460px}
 .w-form label{display:grid;gap:4px}
 .w-form input,.w-form select{padding:8px 10px;border-radius:8px;border:1px solid var(--line,#2a2d33);background:transparent;color:inherit;font:inherit}

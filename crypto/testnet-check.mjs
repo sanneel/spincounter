@@ -1,5 +1,5 @@
 // TESTNET ONLY, against a local server started with LOCAL_TEST_LOGIN=yes and
-// CRYPTO_PAYMENTS=on. Walks the whole money path on a real test network:
+// CRYPTO_PAYMENTS=on and CRYPTO_WITHDRAWALS_ENABLED=true. Walks the whole money path on a real test network:
 //   1. a test player gets a deposit address
 //   2. "their wallet" (the hot wallet here) sends test USDC to it
 //   3. the server credits the balance after the confirmations

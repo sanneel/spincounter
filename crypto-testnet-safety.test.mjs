@@ -34,7 +34,7 @@ const BTC_T={...PRESETS.btcTestnet4,key:'btcTestnet4',family:'utxo'};
 const LTC_T={...PRESETS.ltcTestnet,key:'ltcTestnet',family:'utxo'};
 const NILE={...PRESETS.tronNile,key:'tronNile',family:'tron'};
 const hex=b=>Buffer.from(b).toString('hex');
-const ENV={CRYPTO_PAYMENTS:'on',CRYPTO_CHAINS:'btcTestnet4,ltcTestnet,tronNile',
+const ENV={CRYPTO_PAYMENTS:'on',CRYPTO_WITHDRAWALS_ENABLED:'true',CRYPTO_CHAINS:'btcTestnet4,ltcTestnet,tronNile',
  DEPOSIT_XPUB_BTC_TEST:depositAccount(MNEMONIC,BTC_T.path).xpub,DEPOSIT_XPUB_LTC_TEST:depositAccount(MNEMONIC,LTC_T.path).xpub,
  DEPOSIT_XPUB_TRON:depositAccount(MNEMONIC,NILE.path).xpub,HOT_WALLET_PUBKEY:hex(HOT_PUB),SIGNER_TOKEN:'z'.repeat(40),ADMIN_STEAMID:HOST,
  CRYPTO_TEST_PRICES:'BTC=50000,LTC=80',WITHDRAW_MIN:'10',WITHDRAW_MAX:'500',WITHDRAW_DAILY_MAX:'1000'};

@@ -32,6 +32,7 @@ What it does:
 6. **Fill in the website settings.** Copy the lines from `spincounter-signer public`, then add:
    ```
    CRYPTO_PAYMENTS=on
+   CRYPTO_WITHDRAWALS_ENABLED=true
    CRYPTO_CHAINS=btcTestnet4,ltcTestnet,tronNile
    SIGNER_TOKEN=…
    ADMIN_STEAMID=…

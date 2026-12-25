@@ -26,6 +26,7 @@
   <a href="#rules" data-tab="rules">Smurf rules</a>
   <a href="#promo" data-tab="promo">Promotions <b id="navPromo" hidden></b></a>
   <a href="#skins" data-tab="skins">Skins</a>
+  <a href="#deposits" data-tab="deposits" id="navDeposits" hidden>Deposits</a>
   <a href="#log" data-tab="log">Log</a>
   <a href="/wallet" id="navWallet" hidden>Wallet approvals</a>
  </nav>
@@ -49,6 +50,11 @@
  <section id="tab-skins" class="bo-tab" hidden>
   <header class="bo-head"><div><h1>Skins to send</h1><p class="muted" id="skSub"></p></div></header>
   <article class="bo-card"><table class="bo-table"><thead><tr><th>Asked</th><th>Player</th><th>Skin</th><th class="num">Value</th><th>Status</th><th></th></tr></thead><tbody id="skRows"></tbody></table></article>
+ </section>
+
+ <section id="tab-deposits" class="bo-tab" hidden>
+  <header class="bo-head"><div><h1>Deposits</h1><p class="muted">Deposits to review come first. Look the payment up in the NOWPayments dashboard before you close one.</p></div></header>
+  <article class="bo-card"><table class="bo-table"><thead><tr><th>Started</th><th>Player</th><th class="num">USD</th><th>Paid</th><th>Status</th><th>Review</th><th>Payment</th><th></th></tr></thead><tbody id="dpRows"></tbody></table></article>
  </section>
 
  <!-- Overview -->

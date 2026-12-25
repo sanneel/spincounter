@@ -147,6 +147,15 @@
       tr.append(el("td",when(s.updated),"muted"),who,el("td",s.name),el("td",pts(s.value),"num"),el("td",s.status==="asked"?"Waiting for you":"On its way"),last);return tr;
     }));
   }
+  async function loadDeposits(){
+    let d;try{d=await get("/api/admin/deposits");}catch(e){failNote(e);return;}
+    if(!d.deposits.length){const tr=el("tr");tr.append(Object.assign(el("td","No deposits yet.","muted empty"),{colSpan:8}));by("dpRows").replaceChildren(tr);return;}
+    by("dpRows").replaceChildren(...d.deposits.map(x=>{
+      const tr=el("tr"),who=el("td"),last=el("td");who.append(playerLink(x.user,x.player));
+      if(x.review){const b=el("button","Close","btn sm");b.type="button";b.onclick=async()=>{b.disabled=true;await act("/api/admin/deposit-reviewed",{id:x.id});loadDeposits();};last.append(b);}
+      tr.append(el("td",when(x.at),"muted"),who,el("td",x.usd,"num"),el("td",x.paid+" of "+(x.amount??"?")+" "+x.symbol),el("td",x.status+(x.credited?", credited":"")),el("td",x.review||"—"),el("td",x.paymentId||"—","muted"),last);return tr;
+    }));
+  }
   function flagChips(p){
     const box=el("span",undefined,"flags");
     if(p.banned)box.append(el("span","Banned"+(p.banAuto?" (auto)":""),"chip bad"));
@@ -413,6 +422,7 @@
     for(const a of document.querySelectorAll("[data-tab]"))a.setAttribute("aria-current",String(a.dataset.tab===tab));
     if(tab==="players"||tab==="watch"){if(tab==="watch"&&plFilter==="all")plFilter="flagged";loadPlayers();loadReports();}
     if(tab==="skins")loadSkins();
+    if(tab==="deposits")loadDeposits();
     if(tab==="log")loadLog();
     if(tab==="promo")loadPromo();
     render();
@@ -423,7 +433,7 @@
     const live=data.lobby.tables.filter(t=>["open","waiting","playing"].includes(t.phase)).length;
     show("navLive",live>0);set("navLive",live);
     const watch=data.flags.flagged+data.reports;show("navWatch",watch>0);set("navWatch",watch);
-    show("navWallet",data.crypto);
+    show("navWallet",data.crypto);show("navDeposits",data.deposits);
     if(tab==="overview")renderOverview();
     else if(tab==="live")renderLive();
     else if(tab==="wheel"){renderWheelEditor();renderCommission();}

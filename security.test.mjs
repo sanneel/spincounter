@@ -107,7 +107,7 @@ test('withdrawals: a mistyped address is refused, only an approved one links acc
  const chain={...PRESETS.sepolia,key:'sepolia',family:'evm',addrKey:'evm',withdrawFee:0,hot:null,
   xpub:depositAccount('test test test test test test test test test test test junk').xpub,
   tokens:{USDC:{symbol:'USDC',...PRESETS.sepolia.tokens.USDC}}};
- const config={chains:{sepolia:chain},unitCents:100,limits:{min:10,max:500,daily:1000},autoApprove:{max:0,daily:0},kycThreshold:2000,kycSalt:''};
+ const config={chains:{sepolia:chain},unitCents:100,withdrawals:true,limits:{min:10,max:500,daily:1000},autoApprove:{max:0,daily:0},kycThreshold:2000,kycSalt:''};
  const wallet=makeWallet({store,config,log:quiet,hooks:{onWithdrawal:(u,a)=>linked.push([u,a])}});
  store.money.tx(()=>store.money.credit('p',1000,'deposit'));
  const good='0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',ask=to=>wallet.requestWithdrawal('p',{chain:'sepolia',token:'USDC',to,units:10});
