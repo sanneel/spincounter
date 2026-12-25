@@ -9,7 +9,7 @@
  const when=ms=>new Date(ms).toLocaleString();
  const link=(href,text)=>{const a=el("a",text);a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;};
  const PLACEHOLDER={evm:"0x…",tron:"T…",bitcoin:"bc1…",btcTestnet4:"tb1…",litecoin:"ltc1…",ltcTestnet:"tltc1…"};
- let data=null,codeRequired=false,promo=null,np=null;
+ let data=null,codeRequired=false,promo=null,np=null,out=null;
 
  function error(msg){const e=by("error");e.textContent=msg||"";e.hidden=!msg;}
  async function get(path){const r=await fetch(path,{headers:{accept:"application/json"}});const b=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(b.error||"HTTP "+r.status),{status:r.status});return b;}
@@ -81,7 +81,34 @@
   }):[el("li","No top-ups yet")]));
  }
 
+ // Withdrawals from the NOWPayments balance: the address alone says which coin it is.
+ const OUT_STATUS={requested:"Waiting for approval",approved:"Approved, being sent",paid:"Sent",rejected:"Rejected",cancelled:"Cancelled"};
+ const coinOf=a=>out.coins.find(c=>c.key===(/^0x/i.test(a)?"usdtbsc":/^T/.test(a)?"usdttrc20":/^(ltc1|[LM])/i.test(a)?"ltc":/^(bc1|[13])/i.test(a)?"btc":""));
+ const amount=n=>Number(n.toFixed(n<1?6:2)).toLocaleString("en-US",{maximumFractionDigits:6});
+ function outQuote(){
+  const c=coinOf(by("wTo").value.trim()),units=Number(by("wUnits").value);
+  if(!c)return by("wTo").value.trim()?"Paste an address for USDT on BSC or Tron, LTC or BTC.":"";
+  const name=c.symbol+" on "+c.network,get=units&&c.perUsd!==null&&c.fee!==null?units*c.perUsd-c.fee:null;
+  if(get!==null&&(get<=0||units*c.perUsd<c.min))return name+": this amount is too small. The network fee is "+amount(c.fee)+" "+c.symbol+".";
+  return "Sent as "+name+". "+(get!==null?"You receive about "+amount(get)+" "+c.symbol+" after the "+amount(c.fee)+" "+c.symbol+" network fee.":"The network fee is taken from the amount.");
+ }
+ function renderOut(){
+  by("withdraw").hidden=false;by("wTokenBox").hidden=by("kycNote").hidden=by("wOff").hidden=true;
+  by("wTo").placeholder="Paste your wallet address";
+  by("wUnits").min=out.min;by("wUnits").max=Math.min(out.max,Math.max(out.min,out.balance));
+  by("limits").textContent="USDT on BSC or Tron, LTC and BTC. From "+money(out.min)+" to "+money(out.max)+" at a time. Each withdrawal is approved by hand.";
+  by("withdrawals").replaceChildren(...(out.withdrawals.length?out.withdrawals.map(w=>{
+   const li=el("li");li.append(el("span",money(w.units)+" in "+w.symbol+" on "+w.network),el("span",OUT_STATUS[w.status],"w-status"),el("small",when(w.at)),el("small",w.address,"w-to"));
+   if(w.txid)li.append(el("small","Transaction "+w.txid,"w-to"));
+   if(w.note)li.append(el("small",w.note,"w-to"));
+   if(w.status==="requested"){const b=el("button","Cancel","btn");b.type="button";b.onclick=()=>act(()=>post("/api/withdraw/cancel",{id:w.id}));li.append(b);}
+   return li;
+  }):[el("li","None yet")]));
+  by("wQuote").textContent=outQuote();
+ }
+
  function quote(){
+  if(out){by("wQuote").textContent=outQuote();return;}
   const [chain,token]=by("wToken").value.split("|"),c=chainOf(chain);if(!c)return;
   by("wTo").placeholder=PLACEHOLDER[c.family==="evm"?"evm":c.family==="tron"?"tron":c.key]||"";
   const units=Number(by("wUnits").value),e=units?estimate(chain,token,units):null;
@@ -153,6 +180,10 @@
   try{renderPromo(await get("/api/promo"));}catch(e){if(e.status===401){by("signin").hidden=false;return;}}
   let npError="";
   try{np=await get("/api/deposits");renderNp();by("fdOffer").hidden=true;}catch(e){if(e.status!==404&&e.status!==401)npError=e.message;}
+  if(np?.canWithdraw)try{
+   const first=!out;out=await get("/api/withdrawals");renderOut();
+   if(first&&location.hash==="#withdraw"){by("withdraw").scrollIntoView();by("wTo").focus();}
+  }catch(e){if(e.status!==404&&e.status!==401)npError=e.message;}
   try{
    data=await get("/api/wallet");render();
    if(data.host){
@@ -167,8 +198,11 @@
 
  by("npOpen").onclick=()=>window.spinDeposit.open();
  document.addEventListener("deposit:changed",()=>load());
- by("wToken").onchange=quote;by("wUnits").oninput=quote;
- by("wForm").onsubmit=e=>{e.preventDefault();const [chain,token]=by("wToken").value.split("|");
+ by("wToken").onchange=by("wUnits").oninput=by("wTo").oninput=quote;
+ by("wForm").onsubmit=e=>{e.preventDefault();
+  if(out){const b=e.submitter;if(b)b.disabled=true;
+   act(async()=>{await post("/api/withdraw",{address:by("wTo").value.trim(),units:Number(by("wUnits").value)});by("wForm").reset();}).finally(()=>{if(b)b.disabled=false;});return;}
+  const [chain,token]=by("wToken").value.split("|");
   act(()=>post("/api/withdraw",{chain,token,to:by("wTo").value.trim(),units:Number(by("wUnits").value)}));};
  by("kForm").onsubmit=e=>{e.preventDefault();
   act(()=>post("/api/admin/kyc",{user:by("kUser").value.trim(),status:by("kStatus").value,docNumber:by("kDoc").value,birthDate:by("kBirth").value,note:by("kNote").value}));};

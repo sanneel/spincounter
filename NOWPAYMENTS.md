@@ -1,6 +1,6 @@
 # NOWPayments deposits
 
-Players deposit BTC, LTC or USDT on Tron (TRC20) or BNB Smart Chain (BEP20) through NOWPayments. Deposits only: nothing here sends money out. The code is `nowpayments.mjs`.
+Players deposit BTC, LTC or USDT on Tron (TRC20) or BNB Smart Chain (BEP20) through NOWPayments. The code is `nowpayments.mjs`. Nothing here sends money out on its own; withdrawals are described at the end.
 
 1 USD = 1 S$. A deposit is a whole amount from 10 to 5000 USD, up to 10 a day per player. Once NOWPayments says `finished`, the player gets the USD amount they asked for.
 
@@ -51,3 +51,16 @@ While a player has an unfinished payment open, the site also asks NOWPayments fo
 A webhook with a wrong signature gets 401. If the check with NOWPayments fails, the webhook gets 503 and nothing is credited until it is sent again.
 
 Deposits are in the table `nowpayments_deposits`. The name `deposits` is taken by the self-custody wallet (`CRYPTO.md`).
+
+## Withdrawals
+
+Off unless `CRYPTO_WITHDRAWALS_ENABLED=true`. They also need `ADMIN_STEAMID` and, with live NOWPayments, `ADMIN_TOTP_SECRET`. The code is `payouts.mjs`.
+
+1. The player pastes an address on `/wallet` and enters an amount, 10 to 500 SD. The address says which coin it is: `0x` is USDT on BSC, `T` is USDT on Tron, the rest are LTC or BTC. The SD leaves the balance at once.
+2. The host approves it in the back office under Withdrawals with a fresh authenticator code. Until then the player can cancel and gets the SD back.
+3. The host sends the coins from Balance in the NOWPayments dashboard. The balance is kept in USDT on Tron, so another coin has to be converted there first. The network fee comes out of the amount.
+4. The host marks it paid. Saying no instead gives the SD back; do that only when the coins were not sent.
+
+One open withdrawal per player and 5 requests in 24 hours. Bonus SD cannot be withdrawn.
+
+The server cannot send the coins itself: that takes the NOWPayments account password, a 2FA code for each payout and a server address on their whitelist.

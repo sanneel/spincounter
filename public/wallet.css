@@ -38,3 +38,6 @@
 .w-form input,.w-form select{box-sizing:border-box;width:100%;min-width:0}
 .top .bar{flex-wrap:wrap;gap:8px;height:auto;min-height:60px;padding-block:8px}
 .top .bar-right{flex-wrap:wrap;gap:8px}
+.w-list li .w-to{flex-basis:100%;word-break:break-all;opacity:.75}
+#wTokenBox[hidden]{display:none}
+#withdraw{scroll-margin-top:170px}

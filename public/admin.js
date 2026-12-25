@@ -156,6 +156,23 @@
       tr.append(el("td",when(x.at),"muted"),who,el("td",x.usd,"num"),el("td",x.paid+" of "+(x.amount??"?")+" "+x.symbol),el("td",x.status+(x.credited?", credited":"")),el("td",x.review||"—"),el("td",x.paymentId||"—","muted"),last);return tr;
     }));
   }
+  async function loadWithdrawals(){
+    let d;try{d=await get("/api/admin/withdrawals");}catch(e){failNote(e);return;}
+    if(!d.withdrawals.length){const tr=el("tr");tr.append(Object.assign(el("td","No withdrawals yet.","muted empty"),{colSpan:7}));by("wdRows").replaceChildren(tr);return;}
+    by("wdRows").replaceChildren(...d.withdrawals.map(w=>{
+      const tr=el("tr"),who=el("td"),to=el("td",undefined,"wd-to"),last=el("td"),coin=w.symbol+" on "+w.network;who.append(playerLink(w.user,w.player));if(w.banned)who.append(el("span","Banned","chip bad"));
+      const add=(text,cls,run)=>{const b=el("button",text,"btn sm "+cls);b.type="button";b.onclick=async()=>{b.disabled=true;await run();loadWithdrawals();};last.append(b);};
+      const no=()=>add("Say no","",async()=>{
+        const note=prompt((w.status==="approved"?"Only if you have NOT sent the coins. ":"")+"The player gets the money back. Reason (the player sees it)");
+        if(note!==null)await act("/api/admin/withdrawal-reject",{id:w.id,note});});
+      to.append(el("code",w.address));
+      if(w.status==="requested"||w.status==="approved"){const b=el("button","Copy","btn sm");b.type="button";b.onclick=()=>{navigator.clipboard?.writeText(w.address);b.textContent="Copied";};to.append(b);}
+      if(w.status==="requested"){add("Approve","primary",async()=>{const c=d.codeRequired?prompt("Approve "+w.units+" SD in "+coin+" to "+w.address+"? 6-digit code from your authenticator app"):confirm("Approve "+w.units+" SD in "+coin+" to "+w.address+"?")?"":null;if(c!==null)await act("/api/admin/withdrawal-approve",{id:w.id,code:c});});no();}
+      if(w.status==="approved"){add("Mark as paid","primary",async()=>{const txid=prompt("Did you send the coins? Transaction ID (you can leave it empty)");if(txid!==null)await act("/api/admin/withdrawal-paid",{id:w.id,txid});});no();}
+      const state={requested:"Waiting for you",approved:"Approved: send it now",paid:"Paid",rejected:"Rejected",cancelled:"Cancelled by the player"}[w.status];
+      tr.append(el("td",when(w.at),"muted"),who,el("td",w.units,"num"),el("td",(w.coins===null?"":Number(w.coins.toFixed(w.coins<1?6:2))+" ")+coin),to,el("td",state+(w.note?" · "+w.note:"")),last);return tr;
+    }));
+  }
   function flagChips(p){
     const box=el("span",undefined,"flags");
     if(p.banned)box.append(el("span","Banned"+(p.banAuto?" (auto)":""),"chip bad"));
@@ -423,6 +440,7 @@
     if(tab==="players"||tab==="watch"){if(tab==="watch"&&plFilter==="all")plFilter="flagged";loadPlayers();loadReports();}
     if(tab==="skins")loadSkins();
     if(tab==="deposits")loadDeposits();
+    if(tab==="withdrawals")loadWithdrawals();
     if(tab==="log")loadLog();
     if(tab==="promo")loadPromo();
     render();
@@ -433,7 +451,7 @@
     const live=data.lobby.tables.filter(t=>["open","waiting","playing"].includes(t.phase)).length;
     show("navLive",live>0);set("navLive",live);
     const watch=data.flags.flagged+data.reports;show("navWatch",watch>0);set("navWatch",watch);
-    show("navWallet",data.crypto);show("navDeposits",data.deposits);
+    show("navWallet",data.crypto);show("navDeposits",data.deposits);show("navOutTab",data.withdrawals!==null);show("navOut",data.withdrawals>0);set("navOut",data.withdrawals||"");
     if(tab==="overview")renderOverview();
     else if(tab==="live")renderLive();
     else if(tab==="wheel"){renderWheelEditor();renderCommission();}

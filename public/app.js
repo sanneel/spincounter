@@ -1190,7 +1190,7 @@
     if(!state){set("error",pollError);show("error",Boolean(pollError));return;}
     const me=state.me;
     set("mode",state.wallet?(state.wallet.testnet?"Testnet SD":"SD"):state.mode==="mock"?"Simulation":"Test SD");show("account",Boolean(me));
-    show("walletLink",Boolean(me&&state.wallet));show("adminLink",Boolean(me?.host));show("deposit",Boolean(me));
+    show("walletLink",Boolean(me&&state.wallet));show("withdrawLink",Boolean(me&&state.wallet?.withdraw));show("adminLink",Boolean(me?.host));show("deposit",Boolean(me));
     show("faceitBox",Boolean(me&&state.faceit&&me.faceitStatus));
     if(me&&state.faceit)set("faceitValue",me.faceit?"Level "+me.faceit.level+(me.faceit.elo?" · "+me.faceit.elo+" ELO":""):"Not linked");
     // the FACEIT level next to the balance, for everyone signed in

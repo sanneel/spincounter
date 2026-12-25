@@ -35,7 +35,13 @@ export function parseNowpayments(env,cryptoConfig=null){
  }
  if(cryptoConfig&&cryptoConfig.testnet!==sandbox)throw new Error('NOWPayments and CRYPTO_CHAINS must both be test or both be real');
  if(cryptoConfig&&cryptoConfig.unitCents!==100)throw new Error('NOWPayments needs CRYPTO_UNIT_CENTS=100');
- return {apiKey,ipnSecret,base,sandbox};
+ // Our own chains (crypto/) have their own withdrawals; without them the host pays from the NOWPayments balance (payouts.mjs).
+ const out=env.CRYPTO_WITHDRAWALS_ENABLED||'false';
+ if(!['true','false'].includes(out))throw new Error('CRYPTO_WITHDRAWALS_ENABLED must be true or false');
+ const withdrawals=out==='true'&&!cryptoConfig;
+ if(withdrawals&&!env.ADMIN_STEAMID)throw new Error('Withdrawals need ADMIN_STEAMID: the first person to sign in must not become the one who approves them');
+ if(withdrawals&&!sandbox&&!env.ADMIN_TOTP_SECRET)throw new Error('Withdrawals need ADMIN_TOTP_SECRET: every approval takes a fresh code');
+ return {apiKey,ipnSecret,base,sandbox,withdrawals};
 }
 
 const sorted=v=>Array.isArray(v)?v.map(sorted):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sorted(v[k])])):v;
