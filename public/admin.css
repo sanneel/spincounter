@@ -154,3 +154,4 @@ body.locked .bo-side nav{display:none}
 .unlock-form input:focus{outline:2px solid var(--accent);outline-offset:1px}
 .bo-card .pad{padding:16px 18px 0;margin:0}
 .bo-card.flush h2.pad{font-size:16px}
+.wd-to code{display:block;max-width:260px;margin-bottom:4px;word-break:break-all}

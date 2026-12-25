@@ -15,6 +15,7 @@ import {makeCryptoService} from './crypto/monitor.mjs';
 import {makeAlerts} from './crypto/alerts.mjs';
 import {checkMoneyMode} from './crypto/wallet.mjs';
 import {parseNowpayments,makeDeposits,SERVICE_FEE,MIN_USD,MAX_USD} from './nowpayments.mjs';
+import {makePayouts,OUT_MIN,OUT_MAX} from './payouts.mjs';
 import {makeMatchZyProvider} from './matchzy-provider.mjs';
 import {makeFaceit,fixtureFaceit} from './faceit.mjs';
 import {parseServers,REGION_NAMES} from './servers.mjs';
@@ -130,7 +131,8 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
  const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients,notify:makeAlerts(env).send,hooks:walletHooks}):null;
  if(crypto&&!cryptoManual)crypto.start();
  const deposits=npConfig?makeDeposits({store,config:npConfig,fetcher,callbackUrl:origin+'/api/webhooks/nowpayments',notify:makeAlerts(env).send,onDeposit:walletHooks.onDeposit}):null;
- const walletInfo=realMoney?{testnet:cryptoConfig?.testnet??npConfig.sandbox}:null;
+ const payouts=npConfig?.withdrawals?makePayouts({store,config:npConfig,fetcher,notify:makeAlerts(env).send}):null;
+ const walletInfo=realMoney?{testnet:cryptoConfig?.testnet??npConfig.sandbox,withdraw:Boolean(payouts||cryptoConfig?.withdrawals)}:null;
  const signerKey=cryptoConfig?hashed(cryptoConfig.signerToken):null;
  const fromSigner=req=>Boolean(signerKey)&&eq(hashed(String(req.headers.authorization||'').replace(/^Bearer /,'')),signerKey);
  const sessions=new Map(store.sessions().map(x=>[x.token,{id:x.user,expires:x.expires}]));
@@ -389,11 +391,16 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
       wait:c.family==='tron'?'about a minute (solidified)':c.finality==='finalized'?'finalized':c.confirmations+' confirmations',error:crypto.status[c.key].error?'Network check failing':null})),
      ...mine,bonus:ledger.bonus(id)});
    }
+   if(method==='GET'&&p==='/api/withdrawals'){
+    if(!payouts)throw fail(404,'Withdrawals are off');
+    if(!id)throw fail(401,'Sign in first');
+    return reply(res,200,{min:OUT_MIN,max:OUT_MAX,balance:ledger.balance(id),coins:await payouts.coins(),withdrawals:payouts.mine(id)});
+   }
    if(method==='GET'&&p==='/api/deposits'){
     if(!deposits)throw fail(404,'Deposits are off');
     if(!id)throw fail(401,'Sign in with Steam first');
     if(params.has('watch'))deposits.watch(id,params.get('watch')); // the next poll shows what it finds
-    return reply(res,200,{sandbox:npConfig.sandbox,min:MIN_USD,max:MAX_USD,coins:deposits.coins(),serviceFee:SERVICE_FEE,balance:ledger.balance(id),canWithdraw:Boolean(cryptoConfig?.withdrawals),deposits:deposits.mine(id)});
+    return reply(res,200,{sandbox:npConfig.sandbox,min:MIN_USD,max:MAX_USD,coins:deposits.coins(),serviceFee:SERVICE_FEE,balance:ledger.balance(id),canWithdraw:Boolean(payouts||cryptoConfig?.withdrawals),deposits:deposits.mine(id)});
    }
    if(method==='GET'&&p==='/api/admin/wallet'){
     if(!crypto)throw fail(404,'Crypto payments are off');
@@ -407,7 +414,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
     if(p==='/api/admin/overview'){
      const day=24*3600e3,at=Date.now(),periods={today:at-at%day,week:at-7*day,month:at-30*day,all:0};
      return reply(res,200,{periods:Object.fromEntries(Object.entries(periods).map(([k,since])=>[k,store.overview(since)])),
-      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),reports:store.openReports(),lobby:lobby.adminView(),mode,crypto:Boolean(crypto),deposits:Boolean(deposits),
+      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),reports:store.openReports(),lobby:lobby.adminView(),mode,crypto:Boolean(crypto),deposits:Boolean(deposits),withdrawals:payouts?.waiting()??null,
       sources:{faceit:faceit?(env.FACEIT_API_KEY?'live':'fixture'):'off',leetify:leetify?(env.LEETIFY_API_KEY?'live':'fixture'):'off'},
       averages:avg(),baseline:BASELINE,codeRequired:!codeFree,unlockMinutes:unlockMin});
     }
@@ -424,6 +431,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
       ledger:store.ledgerFor(user,30),bonusLedger:store.bonusFor(user,20),promo:promotions.playerAdmin(user),log:store.logs(30,user),reports:store.reports(user,20)});
     }
     if(p==='/api/admin/skins')return reply(res,200,{on:Boolean(packs),delivery,codeRequired:!codeFree,skins:packs?packs.requests():[],funds:packs&&env.CSBOARD_API_KEY?await packs.funds():null});
+    if(p==='/api/admin/withdrawals'){if(!payouts)throw fail(404,'Withdrawals are off');return reply(res,200,{codeRequired:!codeFree,withdrawals:(await payouts.admin()).map(w=>({...w,player:person(w.user).name,banned:bans.has(w.user)}))});}
     if(p==='/api/admin/deposits'){if(!deposits)throw fail(404,'Deposits are off');return reply(res,200,{deposits:deposits.admin().map(d=>({...d,player:person(d.user).name}))});}
     if(p==='/api/admin/log')return reply(res,200,{log:store.logs(200)});
     if(p==='/api/admin/promo')return reply(res,200,{...promotions.adminView(),edge:wheelMath(wheel).edge,codeRequired:!codeFree});
@@ -528,6 +536,15 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      else if(p==='/api/admin/commission'){const next=parseCommission(b);store.setMeta('commission',JSON.stringify({percent:next}));store.log(id,'commission',null,commission+'% → '+next+'%');commission=next;}
      else if(p==='/api/admin/risk'){const next=parseRisk({...riskConfig,...b.config});store.setMeta('risk',JSON.stringify(next));riskConfig=next;averages=null;store.log(id,'risk-settings',null,JSON.stringify(next));}
      else if(p==='/api/admin/deposit-reviewed'){if(!deposits)throw fail(404,'Deposits are off');const d=deposits.reviewed(b.id);store.log(id,'deposit-reviewed',d.user_id,d.id+': '+d.review);}
+     else if(p.startsWith('/api/admin/withdrawal-')){
+      if(!payouts)throw fail(404,'Withdrawals are off');
+      const what=p.slice('/api/admin/withdrawal-'.length);let w;
+      if(what==='approve'){checkCode(b.code,id,'approve withdrawal');w=payouts.approve(id,b.id);}
+      else if(what==='reject')w=payouts.reject(id,b.id,b.note);
+      else if(what==='paid')w=payouts.paid(id,b.id,b.txid);
+      else throw fail(404,'not found');
+      store.log(id,'withdrawal-'+what,w.user_id,'S$'+w.units+' in '+w.pay_currency+' to '+w.address);
+     }
      // a real skin leaves: KYC, then a fresh code, as for withdrawals
      else if(p==='/api/admin/skin-approve'){
       if(!packs||!delivery)throw fail(404,'Sending skins is off');
@@ -539,6 +556,12 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
      else if(p==='/api/admin/skin-release'){if(!packs)throw fail(404,'Packs are off');const owner=packs.owner(b.id);checkCode(b.code,id,'release skin');await packs.release(b.id);store.log(id,'skin-released',owner,String(b.id).slice(0,8));}
      else throw fail(404,'not found');
      return reply(res,200,{ok:true});
+    }
+    if(payouts&&p.startsWith('/api/withdraw')){
+     const b=await body(req);
+     if(p==='/api/withdraw')return reply(res,200,{withdrawal:await payouts.request(id,{address:b?.address,units:b?.units})});
+     if(p==='/api/withdraw/cancel'){payouts.cancel(id,b?.id);return reply(res,200,{ok:true});}
+     throw fail(404,'not found');
     }
     if(p==='/api/deposits/create'){
      if(!deposits)throw fail(404,'Deposits are off');

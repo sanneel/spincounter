@@ -73,11 +73,11 @@
   <p id="wOff" class="w-note" hidden>Withdrawals are off right now.</p>
   <p id="kycNote" class="w-note"></p>
   <form id="wForm" class="w-form">
-   <label>Network and token <select id="wToken"></select></label>
+   <label id="wTokenBox">Network and token <select id="wToken"></select></label>
    <label>Your address <input id="wTo" placeholder="0x…" autocomplete="off" spellcheck="false" required></label>
    <label>Amount in SD <input id="wUnits" type="number" min="1" step="1" required></label>
    <p class="muted" id="wQuote"></p>
-   <button class="btn primary" type="submit">Request withdrawal</button>
+   <button class="btn primary" type="submit">Withdraw</button>
   </form>
   <p class="muted" id="limits"></p>
   <h3>Your withdrawals</h3>
