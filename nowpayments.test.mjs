@@ -189,3 +189,11 @@ test('a database with sandbox deposits cannot be started live',t=>{
  const provider={slotCount:1,servers:[{}],async start(){},async stop(){},async poll(){}};
  assert.throws(()=>build({...env,LOCAL_TEST_LOGIN:'',APP_ORIGIN:'https://example.com',ADMIN_TOTP_SECRET:'',PROVIDER_MODE:'matchzy',CRYPTO_MAINNET:'yes',NOWPAYMENTS_BASE_URL:'https://api.nowpayments.io'},{fetcher,provider}),/empty DATABASE_PATH/);
 });
+
+test('the deposit window is served and loaded by the lobby and the wallet page, before the wallet script that uses it',async t=>{
+ const {app}=await setup(t),base='http://127.0.0.1:'+app.server.address().port,page=async p=>{const r=await fetch(base+p);assert.equal(r.status,200,p);return r.text();};
+ assert.ok((await page('/deposit.css')).includes('/fonts/exo2-latin-var.woff2'));await page('/fonts/exo2-latin-var.woff2');assert.match(await page('/deposit.js'),/spinDeposit/);
+ const wallet=await page('/wallet');
+ for(const html of [wallet,await page('/')]){assert.ok(html.includes('src="/deposit.js"'));assert.ok(html.includes('href="/deposit.css"'));}
+ assert.ok(wallet.indexOf('/deposit.js')<wallet.indexOf('/wallet.js'));
+});

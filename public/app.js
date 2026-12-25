@@ -636,6 +636,27 @@
     feed.replaceChildren(...list.map(r=>card(r,false)),...list.map(r=>card(r,true)));
   }
 
+  /* ---------- X Leaderboard ---------- */
+  // Today's ten biggest wheel wins. Read again every minute, and at once when a new result arrives.
+  let xbAt=0,xbFeed="",xbKey="";
+  async function loadXBoard(){
+    if(xbFeed===feedKey&&Date.now()-xbAt<60000)return;
+    xbFeed=feedKey;xbAt=Date.now();
+    let rows;
+    try{const r=await fetch("/api/x-leaderboard",{credentials:"same-origin",cache:"no-store"});if(!r.ok)return;({rows}=await r.json());}catch{return;}
+    const key=JSON.stringify(rows);if(key===xbKey)return;xbKey=key;
+    const list=rows.map(x=>{
+      const li=el("li",undefined,"xb-row"+(x.me?" me":"")),who=el("span",undefined,"xb-who");
+      who.append(nameNode("b",x.name+(x.me?" (you)":""),x.key),el("small","+"+money(x.won)));
+      li.append(el("span",x.rank,"xb-rank"),avatarNode(x.name,x.avatar),who,el("strong",times(x.times),"xb-x"));
+      return li;
+    });
+    if(!rows.length)list.push(el("li","No wheel wins yet today.","xb-none"));
+    // the first places still open, shown only next to the open matches
+    for(let i=rows.length+1;i<=5;i++){const li=el("li",undefined,"xb-row xb-open");li.setAttribute("aria-hidden","true");li.append(el("span",i,"xb-rank"),el("i"),el("em"));list.push(li);}
+    by("xbRows").replaceChildren(...list);
+  }
+
   /* ---------- profile and matches ---------- */
   const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":location.hash.startsWith("#/packs/")?"packs":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/skins":"skins"})[location.hash]||"play";
   // A table has its own link, #/table/<id>, so it can be shared and the back button means "back to tables".
@@ -900,8 +921,6 @@
     if(!filtersBuilt){filtersBuilt=true;box.replaceChildren(...LOBBY_TABS.map(([v,label])=>{const b=el("button",label);b.type="button";b.dataset.filter=v;return b;}));}
     for(const b of box.children)b.setAttribute("aria-pressed",String(b.dataset.filter===kindFilter));
     const total=state.lobby.tables;
-    // an empty list says nobody is here: with packs on the page it stays away until someone waits
-    show("matches",all.length>0||!document.documentElement.classList.contains("has-packs"));
     set("tablesCount",total);show("tablesCount",total>0);
     // closest to starting first
     const list=all.filter(t=>inTab(t,kindFilter)&&matchesSearch(t,term)).sort((a,b)=>(a.total-a.taken)-(b.total-b.taken));
@@ -1197,7 +1216,7 @@
     show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","packs"].includes(route));show("packView",route==="packs");show("skinsView",Boolean(me)&&route==="skins");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
       renderOdds();
-      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderQuick();renderLists();renderFeed();renderBannerWheel();}
+      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderQuick();renderLists();renderFeed();loadXBoard();renderBannerWheel();}
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
     }else if(me&&route!=="skins"&&route!=="packs"){renderAccount(route);loadProfile();}
@@ -1360,7 +1379,7 @@
   by("deposit").addEventListener("click",e=>{
     if(state?.wallet)return;
     e.preventDefault();
-    info("Deposit","Deposits are not open yet. SpinCounter runs on test SD (SpinDollar) for now, and they have no cash value.");
+    info("Top Up","Top ups are not open yet. SpinCounter runs on test SD (SpinDollar) for now, and they have no cash value.");
   });
   // Go to the lobby (from any page), then do something there once it is drawn.
   function toLobby(then){

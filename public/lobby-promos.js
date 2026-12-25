@@ -15,12 +15,12 @@
  const CATS=[["all","All"],["bonus","Bonuses"],["invite","Invite"],["cup","Tournaments"]];
  // Each promotion: banner art, category, card text, and its page: lead text, call to action, rules.
  const PROMOS=[
-  {id:"wheel",cat:"bonus",title:"Deposit wheel",art:"/assets/promo/promo-hero.jpg",go:"Spin the wheel",
+  {id:"wheel",cat:"bonus",title:"Top Up wheel",art:"/assets/promo/promo-hero.jpg",go:"Spin the wheel",
    on:p=>Boolean(p.depositWheel?.on),
-   big:p=>"A spin for every "+money(p.depositWheel.minDeposit)+"+ deposit. Win up to "+money(Math.max(...p.depositWheel.prizes.map(x=>x.amount)))+" in bonus.",
+   big:p=>"A spin for every "+money(p.depositWheel.minDeposit)+"+ top-up. Win up to "+money(Math.max(...p.depositWheel.prizes.map(x=>x.amount)))+" in bonus.",
    tag:p=>p.signedIn&&p.depositWheel.spins?p.depositWheel.spins+(p.depositWheel.spins===1?" spin ready":" spins ready"):null,
-   lead:p=>{const w=p.depositWheel;return "Deposit "+money(w.minDeposit)+" or more and the wheel is yours to spin. Every prize is a bonus for SpinCounter entries, from "+money(Math.min(...w.prizes.map(x=>x.amount)))+" up to "+money(Math.max(...w.prizes.map(x=>x.amount)))+". Up to "+w.maxPerDay+" spins every 24 hours.";},
-   facts:p=>{const w=p.depositWheel;return [money(w.minDeposit)+"+ deposit","Up to "+w.maxPerDay+" spins a day","Play "+w.wager+"× in "+w.days+" days"];},
+   lead:p=>{const w=p.depositWheel;return "Top up "+money(w.minDeposit)+" or more and the wheel is yours to spin. Every prize is a bonus for SpinCounter entries, from "+money(Math.min(...w.prizes.map(x=>x.amount)))+" up to "+money(Math.max(...w.prizes.map(x=>x.amount)))+". Up to "+w.maxPerDay+" spins every 24 hours.";},
+   facts:p=>{const w=p.depositWheel;return [money(w.minDeposit)+"+ top-up","Up to "+w.maxPerDay+" spins a day","Play "+w.wager+"× in "+w.days+" days"];},
    cta:p=>wheelWidget(p),
    rules:p=>window.promoTerms(p,money).wheel,
    extra:p=>{const t=el("table","","promo-odds"),h=el("tr");h.append(el("th","Prize"),el("th","Chance"));t.append(h);
@@ -28,27 +28,27 @@
     return t;}},
   {id:"welcome",cat:"bonus",title:"Welcome bonus",art:null,chip:"/assets/promo/chip-bonus.png",go:"Claim bonus",
    on:p=>p.firstDeposit.on&&p.realMoney,
-   big:p=>p.firstDeposit.percent+"% of your first deposit, up to "+money(p.firstDeposit.cap),
+   big:p=>p.firstDeposit.percent+"% of your first top-up, up to "+money(p.firstDeposit.cap),
    tag:p=>!p.signedIn?null:p.bonus.offer&&p.bonus.offer.kinds.includes("first-deposit")?"Running":p.firstDeposit.optedIn&&p.firstDeposit.available?"Opted in":p.firstDeposit.available?null:"Used",
-   lead:p=>{const f=p.firstDeposit;return "Opt in before your first deposit and get "+f.percent+"% of it as a bonus, up to "+money(f.cap)+". The bonus pays for SpinCounter wheel entries; play them "+f.wager+"× and they become cash.";},
+   lead:p=>{const f=p.firstDeposit;return "Opt in before your first top-up and get "+f.percent+"% of it as a bonus, up to "+money(f.cap)+". The bonus pays for SpinCounter wheel entries; play them "+f.wager+"× and they become cash.";},
    facts:p=>{const f=p.firstDeposit;return ["Up to "+money(f.cap),"Wheel entries only","Play "+f.wager+"× in "+f.days+" days"];},
    cta:p=>{
     const f=p.firstDeposit,box=el("div","","promo-cta");
     if(!p.signedIn){box.append(signIn());return box;}
     if(p.bonus.offer?.kinds.includes("first-deposit")){const o=p.bonus.offer,m=el("div","","promo-meter"),i=el("i");i.style.width=Math.round(100*(o.wagerTotal-o.wagerLeft)/o.wagerTotal)+"%";m.append(i);
      box.append(el("p",money(p.bonus.balance)+" bonus · "+money(o.wagerLeft)+" of wheel entries left by "+new Date(o.expires).toLocaleDateString(),"promo-note"),m);return box;}
-    if(!f.available){box.append(el("p","This account already made a deposit or had this bonus.","promo-note"));return box;}
+    if(!f.available){box.append(el("p","This account already topped up or had this bonus.","promo-note"));return box;}
     const l=el("label","","promo-check"),c=el("input");c.type="checkbox";c.checked=f.optedIn;
     c.onchange=async()=>{try{setData(await post("/api/promo/optin",{offer:"first-deposit",on:c.checked}));}catch(x){alert(x.message);c.checked=!c.checked;}};
-    l.append(c,el("span","Opt me in for my first deposit"));
-    box.append(l,btn(f.optedIn?"Deposit now":"Deposit","/wallet"));return box;
+    l.append(c,el("span","Opt me in for my first top-up"));
+    box.append(l,btn(f.optedIn?"Top up now":"Top Up","/wallet"));return box;
    },
    rules:p=>window.promoTerms(p,money).bonus},
   {id:"invite",cat:"invite",title:"Invite friends",art:"/assets/promo/invite.jpg",go:"Get your link",
    on:p=>Boolean(p.referral),
    big:p=>p.referral.share+"% of the house edge on your friends' wheel entries",
    tag:p=>p.signedIn&&p.referral.friends?p.referral.friends+(p.referral.friends===1?" friend":" friends"):null,
-   lead:p=>{const r=p.referral;return "Share your link. For "+r.days+" days you earn "+r.share+"% of what the house keeps on average from each friend's wheel entries, and your friend gets "+money(r.friendBonus)+" in bonus on their first deposit.";},
+   lead:p=>{const r=p.referral;return "Share your link. For "+r.days+" days you earn "+r.share+"% of what the house keeps on average from each friend's wheel entries, and your friend gets "+money(r.friendBonus)+" in bonus on their first top-up.";},
    facts:p=>{const r=p.referral;return ["For "+r.days+" days per friend","New accounts only","Paid as cash"];},
    cta:p=>{
     const r=p.referral,box=el("div","","promo-cta");
@@ -96,7 +96,7 @@
   const stage=el("div","","wheel-stage");stage.append(wheelSvg(w.prizes));
   const side=el("div","","wheel-side"),msg=el("p","","promo-note");
   if(!p.signedIn){side.append(el("b","Sign in to spin","wheel-count"),signIn());}
-  else if(!w.spins){side.append(el("b","No spins yet","wheel-count"),el("p","Deposit "+money(w.minDeposit)+" or more to get a spin.","promo-note"),btn("Deposit "+money(w.minDeposit)+"+","/wallet"));}
+  else if(!w.spins){side.append(el("b","No spins yet","wheel-count"),el("p","Top up "+money(w.minDeposit)+" or more to get a spin.","promo-note"),btn("Top up "+money(w.minDeposit)+"+","/wallet"));}
   else{
    const go=el("button","Spin","promo-btn big");go.type="button";
    go.onclick=async()=>{

@@ -97,3 +97,17 @@ test('the operator sees open reports and closes them; nobody else can',async t=>
  const page=await (await s.get('/api/admin/player?id='+IDS[2],host)).json();
  assert.equal(page.reports[0].closed,true);assert.equal(page.log[0].action,'report-closed');
 });
+
+test('the X Leaderboard shows today only, ten players at most, and no Steam ID',async t=>{
+ const s=await site(t),me=await s.login(0),day=new Date().setUTCHours(0,0,0,0);
+ const read=async cookie=>{const r=await s.get('/api/x-leaderboard',cookie);assert.equal(r.status,200);return r.text();};
+ const save=(i,times,finishedAt,winner=i<10?IDS[i]:'76561198000000199')=>s.store.saveResult({tableId:'x'+i+'-'+times,kind:'spin',format:'1v1',stake:10,prize:10*times,each:10*times,times,winners:[winner],players:[winner],finishedAt});
+ for(let i=0;i<11;i++)save(i,i+2,day);
+ save(0,100,day-1);
+ const text=await read(me),{rows}=JSON.parse(text);
+ assert.deepEqual(rows.map(x=>x.times),[12,11,10,9,8,7,6,5,4,3],'yesterday and the eleventh are left out');
+ assert.deepEqual(rows.map(x=>x.rank),[1,2,3,4,5,6,7,8,9,10]);
+ assert.equal(rows[0].won,120);assert.match(rows[0].key,/^[\w-]{22}$/);
+ for(const id of IDS)assert.ok(!text.includes(id));
+ assert.ok(!JSON.parse(await read()).rows.some(x=>x.me));
+});

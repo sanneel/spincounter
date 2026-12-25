@@ -13,7 +13,6 @@
  async function load(){
   if(off)return;
   try{const r=await fetch("/api/packs",{credentials:"same-origin",cache:"no-store"});if(r.status===404){off=true;data=null;}else if(r.ok){data=await r.json();at=Date.now();}}catch{}
-  document.documentElement.classList.toggle("has-packs",Boolean(data?.packs.length));
  }
  async function post(path,body){
   const r=await fetch("/api/packs/"+path,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-spin-action":"1"},body:JSON.stringify(body)});
@@ -34,13 +33,6 @@
   t.append(el("b",p.name,"pk-name"),el("small","Best "+money(best.value)),el("span",money(p.price),"pk-price"));
   a.append(pic("/assets/packs/"+p.id+".webp","pk-img"),pic(best.image,"pk-best"),t);
   a.setAttribute("aria-label",p.name+" pack, "+p.price+" SD, best skin "+best.value+" SD");return a;
- }
- let homeKey="";
- function home(){
-  const key=JSON.stringify(data?.packs.map(p=>[p.id,p.price])??[]);
-  by("packsHome").hidden=!data?.packs.length;
-  if(key===homeKey)return;homeKey=key;
-  by("packGrid").replaceChildren(...(data?.packs||[]).map(card));
  }
 
  function inside(p){
@@ -72,7 +64,7 @@
   box.append(acts);return box;
  }
  function again(p,cls,first){
-  if(data.balance<p.price)return data.wallet?link("Deposit to open","pk-go"===cls?cls:"pk-ghost","/wallet"):Object.assign(button("You need "+money(p.price)+" to open this",cls,()=>{}),{disabled:true});
+  if(data.balance<p.price)return data.wallet?link("Top up to open","pk-go"===cls?cls:"pk-ghost","/wallet"):Object.assign(button("You need "+money(p.price)+" to open this",cls,()=>{}),{disabled:true});
   return Object.assign(button((first?"Open for ":"Open another for ")+money(p.price),cls,()=>open(p.id)),{disabled:busy});
  }
  function draw(){
@@ -177,7 +169,7 @@
   async show(route,me){
    const key=route+location.hash,moved=key!==shown||me!==who;shown=key;who=me;
    if(moved){skinsNote="";sending=null;}
-   if(!off&&(!data||moved||Date.now()-at>60e3)&&!busy){const first=!data;if(first)draw();await load();home();draw();skins();if(first)window.spinRefresh?.();}
+   if(!off&&(!data||moved||Date.now()-at>60e3)&&!busy){const first=!data;if(first)draw();await load();draw();skins();if(first)window.spinRefresh?.();}
   },
  };
 })();

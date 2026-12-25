@@ -40,6 +40,15 @@
 .sc-slider dialog p{color:#ccc;margin:14px 0}
 .sc-slider dialog button{padding:10px 20px;border-radius:22px;background:#ff7029;color:#111;font:800 15px Club,sans-serif}
 
+/* the banner stops growing taller at 1720px, so its text stops there too */
+@container (min-width:1721px){
+ .sc-lead{font-size:30px}
+ .sc-title{gap:34px;margin:18px 0 0 -6px;font-size:86px}
+ .sc-title strong{font-size:162px}
+ .sc-title span{font-size:68px}
+ .sc-bottom{margin-top:21px}
+ .sc-bottom .sc-cta{padding:0 29px}
+}
 @container main (max-width:1160px){.sc-image{max-width:54%}}
 @container main (max-width:950px){
  .sc-stage{height:27cqw}

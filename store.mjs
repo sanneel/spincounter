@@ -89,6 +89,12 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   // Challenges are left out: two friends could pass points to each other.
   leaderboard:db.prepare(`SELECT p.user,COUNT(*) AS played,SUM(p.won) AS wins,SUM(p.delta) AS net,pr.name,pr.avatar FROM player_results p JOIN results r ON r.id=p.result_id LEFT JOIN profiles pr ON pr.user=p.user
    WHERE p.finished>=? AND r.private IS NOT 1 AND (?='all' OR (?='spin' AND r.kind='spin') OR (r.kind='classic' AND r.format=?)) GROUP BY p.user ORDER BY net DESC,wins DESC,played ASC LIMIT ?`),
+  // Each player's biggest wheel win since a time: highest multiplier, then the bigger prize, then the earlier one.
+  topSpins:db.prepare(`SELECT * FROM (SELECT p.user,r.multiplier AS times,r.each_amount AS won,r.finished AS at,pr.name,pr.avatar,
+    ROW_NUMBER() OVER(PARTITION BY p.user ORDER BY r.multiplier DESC,r.each_amount DESC,r.finished) AS n
+    FROM results r JOIN player_results p ON p.result_id=r.id AND p.won=1 LEFT JOIN profiles pr ON pr.user=p.user
+    WHERE r.kind='spin' AND r.multiplier IS NOT NULL AND r.finished>=? AND r.private IS NOT 1)
+   WHERE n=1 ORDER BY times DESC,won DESC,at LIMIT ?`),
   heldTable:db.prepare('SELECT COALESCE(SUM(amount),0) AS total FROM holds WHERE table_id=?'),
   journal:db.prepare('INSERT INTO ledger(user,amount,kind,ref,at) VALUES(?,?,?,?,?)'),
   check:db.prepare('INSERT OR REPLACE INTO checks(user,level,faceit,leetify,warning,tag,reviewed,checked) VALUES(?,?,?,?,?,?,COALESCE((SELECT reviewed FROM checks WHERE user=?),0),?)'),
@@ -208,6 +214,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   history:(user,n)=>q.history.all(user,n).map(r=>({...resultRow(r),won:Boolean(r.won),delta:r.delta})),
   stats:user=>{const x=q.stats.get(user);return {played:x.played,wins:x.wins,net:x.net};},
   leaderboard:({since=0,mode='all',limit=50}={})=>q.leaderboard.all(since,mode,mode,mode,limit).map(x=>({user:x.user,name:x.name??null,avatar:x.avatar??null,played:x.played,wins:x.wins,net:x.net})),
+  topSpins:(since,limit=10)=>q.topSpins.all(since,limit).map(x=>({user:x.user,name:x.name??null,avatar:x.avatar??null,times:x.times,won:x.won})),
   // Smurf checks, bans and the operator's log.
   saveCheck:(user,{level,faceit,leetify,warning,tag})=>{q.check.run(user,level??null,faceit?JSON.stringify(faceit):null,leetify?JSON.stringify(leetify):null,warning?JSON.stringify(warning):null,tag??null,user,Date.now());},
   check:user=>{const c=q.getCheck.get(user);if(!c)return null;return {level:c.level,faceit:c.faceit?JSON.parse(c.faceit):null,leetify:c.leetify?JSON.parse(c.leetify):null,warning:c.warning?JSON.parse(c.warning):null,tag:c.tag,reviewed:Boolean(c.reviewed),checked:c.checked};},
