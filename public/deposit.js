@@ -28,18 +28,26 @@
 
  let np=null,promo=null,coin=null,amount="50",openId=null,busy=false,timer=null,clock=null;
 
- // built once, on the first opening
- const dlg=el("dialog","","dp-dialog");dlg.setAttribute("aria-labelledby","dpTitle");
- const title=el("h2","Top up balance");title.id="dpTitle";
- const back=button("","dp-back",()=>{openId=null;draw();});back.setAttribute("aria-label","Back");
- back.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
- const close=button("×","dp-close",()=>dlg.close());close.setAttribute("aria-label","Close");
- const head=el("div","","dp-head"),test=el("p","Test mode. Send test coins only, never real ones: real funds sent here are lost.","dp-test"),main=el("div","","dp-main"),err=el("p","","dp-error");
- err.setAttribute("role","alert");err.hidden=test.hidden=true;
- head.append(back,title,close);dlg.append(head,test,main,err);
- dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close();});
+ // An empty window in this style. The withdraw window (lobby-wallet.js) is one too.
+ function frame(id,goBack){
+  const dlg=el("dialog","","dp-dialog"),title=el("h2"),main=el("div","","dp-main"),err=el("p","","dp-error"),head=el("div","","dp-head");
+  title.id=id;dlg.setAttribute("aria-labelledby",id);
+  const back=button("","dp-back",goBack);back.setAttribute("aria-label","Back");
+  back.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
+  const close=button("×","dp-close",()=>dlg.close());close.setAttribute("aria-label","Close");
+  err.setAttribute("role","alert");err.hidden=true;
+  head.append(back,title,close);dlg.append(head,main,err);
+  dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close();});
+  // the phone's back button leaves the window together with the page under it
+  window.addEventListener("hashchange",()=>dlg.close());
+  // the font loads together with the data, so the window does not open in another one
+  const font=()=>document.fonts.load('600 15px "Exo 2"').catch(()=>{});
+  return {dlg,title,back,main,font,say:msg=>{err.textContent=msg||"";err.hidden=!msg;}};
+ }
+ const {dlg,title,back,main,font,say}=frame("dpTitle",()=>{openId=null;draw();});
+ const test=el("p","Test mode. Send test coins only, never real ones: real funds sent here are lost.","dp-test");
+ test.hidden=true;main.before(test);
  dlg.addEventListener("close",()=>{clearInterval(timer);clearInterval(clock);timer=clock=null;});
- const say=msg=>{err.textContent=msg||"";err.hidden=!msg;};
 
  const valid=()=>/^\d+$/.test(amount)&&Number(amount)>=np.min&&Number(amount)<=np.max;
  // about what the payment service adds for n dollars; without a payment in that coin yet only the least is known
@@ -129,8 +137,11 @@
   box.append(window.spinQr.draw(address),side);return box;
  }
  function steps(d){
-  const at=STEP[d.status],list=el("ol","","dp-steps");
-  STEPS.forEach((s,i)=>{const li=el("li",s,i<at?"done":i===at?"now":"");if(i===at)li.setAttribute("aria-current","step");list.append(li);});
+  return stepList(STEPS,STEP[d.status]);
+ }
+ function stepList(names,at){
+  const list=el("ol","","dp-steps");
+  names.forEach((s,i)=>{const li=el("li",s,i<at?"done":i===at?"now":"");if(i===at)li.setAttribute("aria-current","step");list.append(li);});
   return list;
  }
  const minutes=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
@@ -163,7 +174,7 @@
   const d=np.deposits.find(x=>x.id===openId);main.dataset.shown="";say("");
   test.hidden=!np.sandbox;if(d)drawPay(d);else drawForm();dlg.scrollTop=0;
  }
- // tells the wallet page to reload its list
+ // tells the wallet to reload its list
  const changed=()=>document.dispatchEvent(new CustomEvent("deposit:changed"));
  async function poll(){
   if(!openId||document.visibilityState!=="visible")return;
@@ -174,8 +185,7 @@
  }
 
  async function open(id=null){
-  // the font loads together with the data, so the window does not open in another one
-  document.fonts.load('600 15px "Exo 2"').catch(()=>{});
+  font();
   try{[np,promo]=await Promise.all([get("/api/deposits"),get("/api/promo").catch(()=>null)]);}
   catch(e){location.href=e.status===401?"/auth/steam":"/wallet";return;}
   timed(np.deposits);
@@ -184,7 +194,7 @@
   openId=id;draw();if(!dlg.open)dlg.showModal();
   timer??=setInterval(poll,5000);clock??=setInterval(tick,1000);
  }
- window.spinDeposit={open,STATUS};
+ window.spinDeposit={open,STATUS,kit:{el,button,money,mark,get,post,frame,stepList}};
 
  // back from the wallet app: look at once
  document.addEventListener("visibilitychange",()=>{if(timer)poll();});

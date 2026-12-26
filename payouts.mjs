@@ -1,6 +1,8 @@
-// Withdrawals for the NOWPayments money. A player asks on /wallet, the host approves with a fresh code,
-// sends the coins from the NOWPayments dashboard and marks the request paid. Nothing here sends money:
-// the server has no NOWPayments password, so it could not.
+// Withdrawals for the NOWPayments money. A player asks in the withdraw window, the host approves with a fresh code.
+// By hand: the host sends the coins from the NOWPayments dashboard and marks the request paid.
+// Automatic (config.payout): the server prepares a payout and the host releases it with the NOWPayments 2FA code.
+// NOWPayments moves nothing before that code and drops an unconfirmed payout after an hour, so preparing one
+// twice cannot pay twice. While a payout could still go out, the SD is not given back and no new one is made.
 import {randomBytes} from 'node:crypto';
 import {isAddress,getAddress,zeroAddress} from 'viem';
 import {isTronAddress} from './crypto/tron.mjs';
@@ -9,6 +11,7 @@ import {COINS} from './nowpayments.mjs';
 
 export const OUT_MIN=10,OUT_MAX=500,OUT_PER_DAY=5;
 const DAY=24*3600e3,QUOTE_MS=5*60e3;
+const STATES=['creating','waiting','processing','sending','finished','failed','rejected'];
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 
 // The address says which coin it is for: the four networks share no address format.
@@ -26,6 +29,9 @@ export function makePayouts({store,config,fetcher=fetch,notify=async()=>{},log=c
  db.exec(`CREATE TABLE IF NOT EXISTS nowpayments_withdrawals(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,pay_currency TEXT NOT NULL,address TEXT NOT NULL,
    units INTEGER NOT NULL,status TEXT NOT NULL,txid TEXT,note TEXT,decided_by TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS nowpayments_withdrawals_user ON nowpayments_withdrawals(user_id,created_at DESC);`);
+ const has=new Set(db.prepare('PRAGMA table_info(nowpayments_withdrawals)').all().map(c=>c.name));
+ // the payout at NOWPayments: its batch, its own id, the coins sent and its last known status
+ for(const [c,type] of [['batch_id','TEXT'],['payout_id','TEXT'],['amount','REAL'],['payout_status','TEXT']])if(!has.has(c))db.exec(`ALTER TABLE nowpayments_withdrawals ADD COLUMN ${c} ${type}`);
  const q={
   add:db.prepare("INSERT INTO nowpayments_withdrawals(id,user_id,pay_currency,address,units,status,created_at,updated_at) VALUES(?,?,?,?,?,'requested',?,?)"),
   get:db.prepare('SELECT * FROM nowpayments_withdrawals WHERE id=?'),
@@ -35,6 +41,9 @@ export function makePayouts({store,config,fetcher=fetch,notify=async()=>{},log=c
   open:db.prepare("SELECT COUNT(*) AS n FROM nowpayments_withdrawals WHERE user_id=? AND status IN ('requested','approved')"),
   today:db.prepare('SELECT COUNT(*) AS n FROM nowpayments_withdrawals WHERE user_id=? AND created_at>?'),
   ours:db.prepare('SELECT 1 FROM nowpayments_deposits WHERE lower(pay_address)=lower(?) LIMIT 1'),
+  sending:db.prepare("SELECT * FROM nowpayments_withdrawals WHERE status='approved' AND batch_id IS NOT NULL AND payout_status!='rejected'"),
+  prepared:db.prepare("UPDATE nowpayments_withdrawals SET batch_id=?,payout_id=?,amount=?,payout_status='creating',updated_at=? WHERE id=? AND status='approved' AND batch_id IS ?"),
+  payout:db.prepare("UPDATE nowpayments_withdrawals SET payout_status=?,updated_at=? WHERE id=? AND status='approved' AND batch_id=?"),
   // only from the status the caller saw, so two clicks cannot both count
   move:db.prepare('UPDATE nowpayments_withdrawals SET status=?,note=?,txid=?,decided_by=?,updated_at=? WHERE id=? AND status=?'),
  };
@@ -44,10 +53,11 @@ export function makePayouts({store,config,fetcher=fetch,notify=async()=>{},log=c
 
  // What NOWPayments says a payout costs, in the coin itself; null = it did not answer.
  const quotes=new Map();
- async function ask(path){
-  const r=await fetcher(config.base+path,{headers:{'x-api-key':config.apiKey},redirect:'error',signal:AbortSignal.timeout(8000)});
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  return r.json();
+ async function ask(path,body,token){
+  const r=await fetcher(config.base+path,{method:body?'POST':'GET',headers:{'x-api-key':config.apiKey,...(body?{'content-type':'application/json'}:{}),...(token?{authorization:'Bearer '+token}:{})},body:body&&JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(body?20000:8000)});
+  const data=await r.json().catch(()=>null);
+  if(!r.ok)throw Object.assign(new Error('HTTP '+r.status),{http:r.status,said:String(data?.message||'').replace(/[^\w .,:'()-]/g,' ').slice(0,160)});
+  return data;
  }
  function quote(key){
   const hit=quotes.get(key);if(hit&&now()<hit.until)return hit.answer;
@@ -92,22 +102,97 @@ export function makePayouts({store,config,fetcher=fetch,notify=async()=>{},log=c
   if(w.status!=='requested')throw fail(409,'This withdrawal is already being sent');
   return giveBack(w,'cancelled',user,null);
  }
- function approve(by,id){const w=find(id);if(w.status!=='requested')throw fail(409,'Only a new request can be approved');move(w,'approved',{by});return w;}
- function reject(by,id,note){
-  const w=find(id);if(w.status!=='requested'&&w.status!=='approved')throw fail(409,'This withdrawal is already closed');
-  return giveBack(w,'rejected',by,String(note||'').trim().slice(0,200)||null);
+ const auto=Boolean(config.payout);
+ const busy=new Set();
+ async function alone(id,run){
+  if(busy.has(id))throw fail(409,'Still working on this withdrawal');
+  busy.add(id);try{return await run();}finally{busy.delete(id);}
  }
- function paid(by,id,txid){
+ const down=(what,w,e)=>{log.error('[withdrawals]',what,w.id,String(e.message).slice(0,80));return fail(502,e.said?'NOWPayments says: '+e.said:'NOWPayments is not answering. Try again in a minute');};
+ async function signIn(w){
+  try{const r=await ask('/v1/auth',config.payout);if(typeof r?.token==='string'&&r.token)return r.token;throw new Error('no token');}
+  catch(e){log.error('[withdrawals] sign-in',w.id,e.http||'no answer');throw fail(502,e.http===400||e.http===401||e.http===403?'NOWPayments refused the sign-in. Check NOWPAYMENTS_PAYOUT_EMAIL and NOWPAYMENTS_PAYOUT_PASSWORD':'NOWPayments is not answering. Try again in a minute');}
+ }
+ // Asks NOWPayments where the payout stands; finished closes the withdrawal. Returns the fresh row.
+ async function check(w){
+  const list=(await ask('/v1/payout?limit=20&batch_id='+encodeURIComponent(w.batch_id)))?.payouts;
+  const p=Array.isArray(list)?list.find(x=>String(x.id)===w.payout_id):null,status=String(p?.status).toLowerCase();
+  if(!STATES.includes(status))throw new Error('payout not found');
+  const fresh=find(w.id);
+  if(fresh.status!=='approved'||fresh.batch_id!==w.batch_id)return fresh;
+  if(status==='finished'){
+   move(fresh,'paid',{by:fresh.decided_by,txid:/^\w{1,100}$/.test(p.hash||'')?p.hash:null});
+   store.log('auto','withdrawal-paid',w.user_id,'S$'+w.units+' in '+w.pay_currency+' to '+w.address);
+  }
+  // a confirmed payout can still read "creating" for a moment
+  if(status!==fresh.payout_status&&!(status==='creating'&&fresh.payout_status==='confirmed')){
+   if(status!=='finished')q.payout.run(status,now(),w.id,w.batch_id);
+   log.log('[withdrawals] payout',w.id,status);
+   if(status==='failed'||status==='rejected')Promise.resolve(notify(status==='failed'?`Withdrawal ${w.id}: the payout failed at NOWPayments. They may still retry it, so ask their support.`:`Withdrawal ${w.id}: NOWPayments did not send the payout. Send it again or give the SD back in the back office.`)).catch(()=>{});
+  }
+  return find(w.id);
+ }
+ // Before a second payout, a payment by hand or giving the SD back: the first payout must be dead for certain.
+ async function noPayout(w){
+  if(!w.batch_id)return w;
+  let fresh;try{fresh=await check(w);}catch(e){throw down('check',w,e);}
+  if(fresh.status!=='approved')throw fail(409,'This withdrawal is already closed');
+  if(fresh.payout_status!=='rejected')throw fail(409,'The payout at NOWPayments is still open. If nobody confirms it, NOWPayments drops it an hour after it was made');
+  return fresh;
+ }
+ const canSend=id=>{const w=find(id);if(!auto)throw fail(404,'Automatic payouts are off');if(w.status!=='approved')throw fail(409,'Only an approved withdrawal can be sent');return w;};
+ // Makes the payout at NOWPayments. No money moves until confirm().
+ const send=id=>alone(String(id),async()=>{
+  const w=await noPayout(canSend(id)),c=COINS[w.pay_currency],{perUsd}=await quote(w.pay_currency);
+  if(perUsd===null)throw fail(502,'NOWPayments did not give a price. Try again in a minute');
+  const amount=Math.floor(w.units*perUsd*1e6+1e-6)/1e6; // they take 6 decimals at most
+  let held;try{held=Number((await ask('/v1/balance'))?.[w.pay_currency]?.amount??0);}catch(e){throw down('balance',w,e);}
+  if(!(held>=amount))throw fail(409,`The NOWPayments balance has ${held||0} ${c.symbol} on ${c.network} and this needs ${amount}. Convert it there under Balance, then press Send`);
+  const token=await signIn(w);
+  let made;try{made=await ask('/v1/payout',{withdrawals:[{address:w.address,currency:w.pay_currency,amount,unique_external_id:w.id}]},token);}catch(e){throw down('create',w,e);}
+  const p=made?.withdrawals?.[0];
+  if(!made?.id||!p?.id||made.withdrawals.length!==1||String(p.address).toLowerCase()!==w.address.toLowerCase()||String(p.currency).toLowerCase()!==w.pay_currency||Number(p.amount)!==amount)throw down('create',w,new Error('unexpected answer'));
+  if(!q.prepared.run(String(made.id),String(p.id),amount,now(),w.id,w.batch_id).changes)throw fail(409,'This withdrawal has already changed');
+  return find(w.id);
+ });
+ // Releases the payout with the code from the NOWPayments account's own 2FA (app or email).
+ const confirm=(id,code)=>alone(String(id),async()=>{
+  const w=canSend(id),given=String(code??'').trim();
+  if(w.payout_status!=='creating')throw fail(409,'There is no payout waiting for a code');
+  if(!/^\d{6}$/.test(given))throw fail(400,'Enter the 6-digit code NOWPayments gives you');
+  const token=await signIn(w);
+  try{await ask(`/v1/payout/${encodeURIComponent(w.batch_id)}/verify`,{verification_code:given},token);}
+  catch(e){
+   // without a clear no, it may have gone through: the next checks tell
+   if(e.http>=400&&e.http<500)throw down('confirm',w,e);
+   log.error('[withdrawals] confirm',w.id,String(e.message).slice(0,80));
+   await check(w).catch(()=>{});
+   throw fail(502,'NOWPayments did not answer. Look at the status here before you try again');
+  }
+  q.payout.run('confirmed',now(),w.id,w.batch_id);
+  return find(w.id);
+ });
+ // On a timer: where are the payouts that are on their way?
+ async function follow(){
+  for(const w of q.sending.all())if(!busy.has(w.id))await alone(w.id,()=>check(w)).catch(e=>log.error('[withdrawals] check',w.id,String(e.message).slice(0,80)));
+ }
+
+ function approve(by,id){const w=find(id);if(w.status!=='requested')throw fail(409,'Only a new request can be approved');move(w,'approved',{by});return w;}
+ const reject=(by,id,note)=>alone(String(id),async()=>{
+  const w=find(id);if(w.status!=='requested'&&w.status!=='approved')throw fail(409,'This withdrawal is already closed');
+  return giveBack(await noPayout(w),'rejected',by,String(note||'').trim().slice(0,200)||null);
+ });
+ const paid=(by,id,txid)=>alone(String(id),async()=>{
   const w=find(id),t=String(txid||'').trim();
   if(w.status!=='approved')throw fail(409,'Approve it first');
   if(!/^\w{0,100}$/.test(t))throw fail(400,'That is not a transaction ID');
-  move(w,'paid',{by,txid:t||null});return w;
- }
+  await noPayout(w);move(w,'paid',{by,txid:t||null});return w;
+ });
 
- return {request,cancel,approve,reject,paid,
+ return {request,cancel,approve,send,confirm,follow,reject,paid,auto,
   waiting:()=>q.waiting.get().n,
   mine:user=>q.mine.all(user).map(view),
   coins:()=>Promise.all(Object.entries(COINS).map(async([key,c])=>{const {perUsd,fee,min}=await quote(key);return {key,symbol:c.symbol,network:c.network,perUsd,fee,min};})),
-  admin:async()=>Promise.all(q.all.all().map(async w=>{const p=w.status==='requested'||w.status==='approved'?(await quote(w.pay_currency)).perUsd:null;return {...view(w),user:w.user_id,coins:p===null?null:w.units*p};})),
+  admin:async()=>Promise.all(q.all.all().map(async w=>{const p=w.status==='requested'||w.status==='approved'?(await quote(w.pay_currency)).perUsd:null;return {...view(w),user:w.user_id,coins:w.amount??(p===null?null:w.units*p),payout:w.payout_status};})),
  };
 }

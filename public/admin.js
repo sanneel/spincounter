@@ -41,6 +41,26 @@
   const avatar=(name,url)=>{const a=el("span",undefined,"avatar");if(url&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(url)){const i=document.createElement("img");i.src=url;i.alt="";i.referrerPolicy="no-referrer";a.append(i);}else a.textContent=String(name||"?").charAt(0).toUpperCase();return a;};
   function kv(id,rows){by(id).replaceChildren(...rows.map(([k,v,cls])=>{const d=el("div");d.append(el("span",k),el("b",v,cls));return d;}));}
 
+  // Every question to the host: a yes, a note or a 6-digit code. Gives the typed text ("" for a plain yes) or null.
+  const askBox=by("ask");let answer=null;
+  function ask(title,{text="",facts=[],code=false,note="",ok="Yes",bad=false}={}){
+    set("askTitle",title);set("askText",text);
+    show("askFacts",facts.length>0);by("askFacts").replaceChildren(...facts.map(([k,v])=>{const d=el("div");d.append(el("dt",k),el("dd",v));return d;}));
+    const input=by("askInput");input.value="";show("askField",Boolean(code||note));set("askLabel",note||(typeof code==="string"?code:"6-digit code from your authenticator app"));
+    input.className=code?"code-input":"";input.inputMode=code?"numeric":"text";input.maxLength=code?7:200;input.required=Boolean(code);input.placeholder=code?"000000":"";
+    set("askOk",ok);by("askOk").classList.toggle("bad",bad);
+    askBox.returnValue="";askBox.showModal();if(code||note)input.focus();
+    return new Promise(done=>{answer=done;});
+  }
+  function closeAsk(value){const done=answer;answer=null;askBox.close();done?.(value);}
+  by("askForm").addEventListener("submit",e=>{e.preventDefault();closeAsk(by("askInput").value.trim());});
+  by("askNo").onclick=()=>closeAsk(null);
+  askBox.addEventListener("close",()=>{if(answer)closeAsk(null);});
+  askBox.addEventListener("click",e=>{if(e.target===askBox)closeAsk(null);});
+  const short=a=>a.length>16?a.slice(0,6)+"…"+a.slice(-6):a;
+  // the buttons of a table row
+  function rowAction(cell,text,cls,run){const b=el("button",text,"btn sm "+cls);b.type="button";b.onclick=async()=>{b.disabled=true;await run();b.disabled=false;};cell.append(b);return b;}
+
   /* ---------- overview ---------- */
   function renderOverview(){
     const o=data.periods[period];
@@ -103,7 +123,7 @@
       if(t.error)c.append(el("p",t.error,"bad small"));
       if(["open","waiting","playing"].includes(t.phase)){
         const b=el("button",t.phase==="open"?"Close and refund":"Cancel and refund","btn sm danger");b.type="button";
-        b.onclick=()=>{if(confirm("Stop match #"+t.no+"? Every entry goes back."))act("/api/admin/cancel-table",{tableId:t.id},"Match #"+t.no+" stopped");};
+        b.onclick=async()=>{if(await ask("Stop match #"+t.no,{text:"Every entry goes back to its player.",ok:"Stop the match",bad:true})!==null)act("/api/admin/cancel-table",{tableId:t.id},"Match #"+t.no+" stopped");};
         c.append(b);
       }
       return c;
@@ -124,7 +144,7 @@
     try{reports=(await get("/api/admin/reports")).reports;}catch(e){failNote(e);return;}
     show("reportCard",tab==="watch"&&reports.length>0);
     by("reportRows").replaceChildren(...reports.map(r=>{
-      const tr=el("tr"),who=el("td"),why=el("td"),from=el("td"),last=el("td"),done=el("button","Close","btn sm");
+      const tr=el("tr"),who=el("td"),why=el("td"),from=el("td"),last=el("td"),done=el("button","Close","btn sm");last.className="acts";
       who.append(playerLink(r.target,r.targetName));from.append(playerLink(r.reporter,r.reporterName));
       why.append(el("b",r.reason));if(r.note)why.append(el("small"," "+r.note,"muted"));
       done.type="button";done.onclick=async()=>{done.disabled=true;await act("/api/admin/report-close",{id:r.id});loadReports();};last.append(done);
@@ -136,41 +156,57 @@
     set("skSub",!d.on?"Packs are off.":!d.delivery?"Sending to Steam is off. Players can keep and sell their skins.":"A yes buys the skin on CSBoard and sends it to the player's own Steam account.");
     if(d.funds!==null)by("skSub").append(" CSBoard balance: "+d.funds.toFixed(2)+" USD.");
     if(!d.skins.length){const tr=el("tr");tr.append(Object.assign(el("td","Nobody is waiting.","muted empty"),{colSpan:6}));by("skRows").replaceChildren(tr);return;}
-    const code=()=>d.codeRequired?prompt("6-digit code from your authenticator app"):"";
+    const code=(title,s,ok)=>ask(title,{facts:[["Skin",s.name],["Player",s.player||s.user],["Value",pts(s.value)+" SD"]],code:d.codeRequired,ok});
     by("skRows").replaceChildren(...d.skins.map(s=>{
-      const tr=el("tr"),who=el("td"),last=el("td");who.append(playerLink(s.user,s.player));
-      const add=(text,cls,run)=>{const b=el("button",text,"btn sm "+cls);b.type="button";b.onclick=async()=>{b.disabled=true;await run();loadSkins();};last.append(b);};
+      const tr=el("tr"),who=el("td"),last=el("td",undefined,"acts");who.append(playerLink(s.user,s.player));
+      const add=(text,cls,run)=>rowAction(last,text,cls,async()=>{await run();loadSkins();});
       if(s.status==="asked"){
-        add("Send","primary",async()=>{const c=code();if(c!==null)await act("/api/admin/skin-approve",{id:s.id,code:c});});
-        add("Say no","",async()=>{const note=prompt("Reason (the player sees it)");if(note!==null)await act("/api/admin/skin-reject",{id:s.id,note});});
-      }else add("Give it back","",async()=>{const c=code();if(c!==null)await act("/api/admin/skin-release",{id:s.id,code:c});});
+        add("Send","primary",async()=>{const c=await code("Send this skin",s,"Send");if(c!==null)await act("/api/admin/skin-approve",{id:s.id,code:c});});
+        add("Say no","",async()=>{const note=await ask("Say no",{text:s.name,note:"Reason (the player sees it)",ok:"Say no",bad:true});if(note!==null)await act("/api/admin/skin-reject",{id:s.id,note});});
+      }else add("Give it back","",async()=>{const c=await code("Give it back",s,"Give it back");if(c!==null)await act("/api/admin/skin-release",{id:s.id,code:c});});
       tr.append(el("td",when(s.updated),"muted"),who,el("td",s.name),el("td",pts(s.value),"num"),el("td",s.status==="asked"?"Waiting for you":"On its way"),last);return tr;
     }));
   }
   async function loadDeposits(){
     let d;try{d=await get("/api/admin/deposits");}catch(e){failNote(e);return;}
-    if(!d.deposits.length){const tr=el("tr");tr.append(Object.assign(el("td","No deposits yet.","muted empty"),{colSpan:8}));by("dpRows").replaceChildren(tr);return;}
+    if(!d.deposits.length){const tr=el("tr");tr.append(Object.assign(el("td","No top-ups yet.","muted empty"),{colSpan:8}));by("dpRows").replaceChildren(tr);return;}
     by("dpRows").replaceChildren(...d.deposits.map(x=>{
-      const tr=el("tr"),who=el("td"),last=el("td");who.append(playerLink(x.user,x.player));
+      const tr=el("tr"),who=el("td"),last=el("td",undefined,"acts");who.append(playerLink(x.user,x.player));
       if(x.review){const b=el("button","Close","btn sm");b.type="button";b.onclick=async()=>{b.disabled=true;await act("/api/admin/deposit-reviewed",{id:x.id});loadDeposits();};last.append(b);}
       tr.append(el("td",when(x.at),"muted"),who,el("td",x.usd,"num"),el("td",x.paid+" of "+(x.amount??"?")+" "+x.symbol),el("td",x.status+(x.credited?", credited":"")),el("td",x.review||"—"),el("td",x.paymentId||"—","muted"),last);return tr;
     }));
   }
+  // Automatic payouts: the server prepares the payout, the code from NOWPayments releases it.
+  const PAYOUT={creating:"Waiting for your NOWPayments code",failed:"Failed at NOWPayments: ask their support",rejected:"Not sent"};
+  const factsOf=w=>[["Player",w.player||w.user],["Amount",w.units+" SD in "+w.symbol+" on "+w.network],["To",w.address]];
+  async function confirmPayout(w){
+    const code=await ask("Send the coins",{facts:factsOf(w),code:"6-digit code from NOWPayments (your 2FA app or their email)",ok:"Send"});
+    if(code!==null)await act("/api/admin/withdrawal-confirm",{id:w.id,code});
+  }
+  async function sendPayout(w){if(await act("/api/admin/withdrawal-send",{id:w.id}))await confirmPayout(w);}
   async function loadWithdrawals(){
     let d;try{d=await get("/api/admin/withdrawals");}catch(e){failNote(e);return;}
-    if(!d.withdrawals.length){const tr=el("tr");tr.append(Object.assign(el("td","No withdrawals yet.","muted empty"),{colSpan:7}));by("wdRows").replaceChildren(tr);return;}
+    if(d.auto)set("wdHow","Approve a request and enter the code from NOWPayments: the coins go out from the NOWPayments balance. Saying no gives the player the money back.");
+    if(!d.withdrawals.length){const tr=el("tr");tr.append(Object.assign(el("td","No withdrawals yet.","muted empty"),{colSpan:6}));by("wdRows").replaceChildren(tr);return;}
     by("wdRows").replaceChildren(...d.withdrawals.map(w=>{
-      const tr=el("tr"),who=el("td"),to=el("td",undefined,"wd-to"),last=el("td"),coin=w.symbol+" on "+w.network;who.append(playerLink(w.user,w.player));if(w.banned)who.append(el("span","Banned","chip bad"));
-      const add=(text,cls,run)=>{const b=el("button",text,"btn sm "+cls);b.type="button";b.onclick=async()=>{b.disabled=true;await run();loadWithdrawals();};last.append(b);};
-      const no=()=>add("Say no","",async()=>{
-        const note=prompt((w.status==="approved"?"Only if you have NOT sent the coins. ":"")+"The player gets the money back. Reason (the player sees it)");
+      const tr=el("tr"),who=el("td"),to=el("td",undefined,"nowrap"),last=el("td",undefined,"acts"),live=w.status==="requested"||w.status==="approved";
+      who.append(playerLink(w.user,w.player));if(w.banned)who.append(" ",el("span","Banned","chip bad"));who.append(el("small",when(w.at),"muted under nowrap"));
+      const add=(text,cls,run)=>rowAction(last,text,cls,async()=>{await run();loadWithdrawals();});
+      const no=()=>add("Say no","ghost",async()=>{
+        const note=await ask("Say no",{text:(w.status==="approved"?"Only if you have NOT sent the coins. ":"")+"The player gets "+w.units+" SD back.",note:"Reason (the player sees it)",ok:"Say no",bad:true});
         if(note!==null)await act("/api/admin/withdrawal-reject",{id:w.id,note});});
-      to.append(el("code",w.address));
-      if(w.status==="requested"||w.status==="approved"){const b=el("button","Copy","btn sm");b.type="button";b.onclick=()=>{navigator.clipboard?.writeText(w.address);b.textContent="Copied";};to.append(b);}
-      if(w.status==="requested"){add("Approve","primary",async()=>{const c=d.codeRequired?prompt("Approve "+w.units+" SD in "+coin+" to "+w.address+"? 6-digit code from your authenticator app"):confirm("Approve "+w.units+" SD in "+coin+" to "+w.address+"?")?"":null;if(c!==null)await act("/api/admin/withdrawal-approve",{id:w.id,code:c});});no();}
-      if(w.status==="approved"){add("Mark as paid","primary",async()=>{const txid=prompt("Did you send the coins? Transaction ID (you can leave it empty)");if(txid!==null)await act("/api/admin/withdrawal-paid",{id:w.id,txid});});no();}
-      const state={requested:"Waiting for you",approved:"Approved: send it now",paid:"Paid",rejected:"Rejected",cancelled:"Cancelled by the player"}[w.status];
-      tr.append(el("td",when(w.at),"muted"),who,el("td",w.units,"num"),el("td",(w.coins===null?"":Number(w.coins.toFixed(w.coins<1?6:2))+" ")+coin),to,el("td",state+(w.note?" · "+w.note:"")),last);return tr;
+      // the full address is in the copy and in the question before every approval
+      to.append(Object.assign(el("span",short(w.address)),{title:w.address}));
+      if(live){const b=el("button","Copy","btn sm ghost");b.type="button";b.onclick=()=>{navigator.clipboard?.writeText(w.address);b.textContent="Copied";};to.append(" ",b);}
+      if(w.status==="requested"){add("Approve","primary",async()=>{const c=await ask("Approve withdrawal",{facts:factsOf(w),code:d.codeRequired,ok:"Approve"});if(c!==null&&await act("/api/admin/withdrawal-approve",{id:w.id,code:c})&&d.auto)await sendPayout(w);});no();}
+      if(w.status==="approved"&&w.payout==="creating"&&d.auto)add("Enter code","primary",()=>confirmPayout(w));
+      if(w.status==="approved"&&(!w.payout||w.payout==="rejected")){
+        if(d.auto)add(w.payout?"Send again":"Send","primary",()=>sendPayout(w));
+        add("Mark as paid",d.auto?"":"primary",async()=>{const txid=await ask("Mark as paid",{text:"Only after you have sent the coins.",facts:factsOf(w),note:"Transaction ID (you can leave it empty)",ok:"I sent the coins"});if(txid!==null)await act("/api/admin/withdrawal-paid",{id:w.id,txid});});no();}
+      const state={requested:"Waiting for you",approved:w.payout?PAYOUT[w.payout]||"Being sent":d.auto?"Not sent yet":"Send it now",paid:"Paid",rejected:"Rejected",cancelled:"Cancelled"}[w.status];
+      const st=el("td");st.append(el("span",state,"chip"+(live?" warn":w.status==="paid"?" ok":"")));if(w.note)st.append(el("small",w.note,"muted under"));
+      const send=el("td",undefined,"nowrap");send.append((w.coins===null?"":Number(w.coins.toFixed(w.coins<1?6:2))+" ")+w.symbol,el("small",w.network,"muted under"));
+      tr.append(who,el("td",w.units,"num strong"),send,to,st,last);return tr;
     }));
   }
   function flagChips(p){
@@ -190,10 +226,10 @@
     if(!plData.length){const tr=el("tr");tr.append(Object.assign(el("td",watch?"No flagged players.":"No players found.","muted empty"),{colSpan:8}));by("plRows").replaceChildren(tr);return;}
     by("plRows").replaceChildren(...plData.map(p=>{
       const tr=el("tr","" ,"click"+(p.banned?" banned":""));tr.onclick=()=>openPlayer(p.user);
-      const who=el("td",undefined,"who");who.append(avatar(p.name,p.avatar));const nm=el("div");nm.append(el("b",p.name||"Player"),el("small",p.user,"muted"));who.append(nm);
+      const cell=el("td"),who=el("div",undefined,"pl-cell");cell.append(who);who.append(avatar(p.name,p.avatar));const nm=el("div");nm.append(el("b",p.name||"Player"),el("small",p.user,"muted"));who.append(nm);
       const lv=el("td");lv.append(lvl(p.level));
       const fl=el("td");fl.append(flagChips(p));
-      tr.append(who,lv,fl,el("td",String(p.played),"num"),el("td",p.played?pct(100*p.wins/p.played,0):"—","num"),el("td",signed(p.net),"num "+(p.net>0?"pos":p.net<0?"neg":"")),el("td",pts(p.balance),"num"),el("td",ago(p.lastSeen),"muted"));
+      tr.append(cell,lv,fl,el("td",String(p.played),"num"),el("td",p.played?pct(100*p.wins/p.played,0):"—","num"),el("td",signed(p.net),"num "+(p.net>0?"pos":p.net<0?"neg":"")),el("td",pts(p.balance),"num"),el("td",ago(p.lastSeen),"muted"));
       return tr;
     }));
   }
@@ -230,7 +266,7 @@
     const fs=by("pdFaceitStats");fs.replaceChildren();
     if(!f){fs.append(el("p",c?.faceit?.status==="none"?"No CS2 FACEIT profile.":"Not checked yet.","muted"));}
     else{
-      const head=el("div",undefined,"cmp head");head.append(lvl(f.level),el("b",(f.nickname||"")+(f.elo?" · "+f.elo+" ELO":"")));fs.append(head);
+      const head=el("div",undefined,"cmp head");head.append(lvl(f.level),el("b",[f.nickname,f.elo&&f.elo+" ELO"].filter(Boolean).join(" · ")));fs.append(head);
       const a=p.average||{},s=f.stats||{},r=data.risk;
       fs.append(compare("Matches",s.matches,undefined,x=>String(x),0),compare("K/D",s.kd,a.kd,x=>x.toFixed(2),r.kdMargin),compare("Win rate",s.winRate,a.winRate,x=>x+"%",r.winRateMargin),compare("Headshots",s.hs,a.hs,x=>x+"%",r.hsMargin),compare("ADR",s.adr,a.adr,x=>String(Math.round(x)),r.adrMargin));
     }
@@ -253,9 +289,9 @@
   async function playerAct(path,payload,msg){
     try{await post(path,{user:current,...payload});set("pdMsg",msg);await openPlayer(current);refresh();if(tab==="players"||tab==="watch")loadPlayers();}catch(e){set("pdMsg",e.message);}
   }
-  by("pdBanBtn").onclick=()=>{const reason=by("pdReason").value.trim();if(!reason){set("pdMsg","Write a reason first: the player sees it.");return;}if(confirm("Ban this player from matches?"))playerAct("/api/admin/ban",{reason},"Banned.");};
+  by("pdBanBtn").onclick=async()=>{const reason=by("pdReason").value.trim();if(!reason){set("pdMsg","Write a reason first: the player sees it.");return;}if(await ask("Ban "+by("pdName").textContent,{text:reason,ok:"Ban from matches",bad:true})!==null)playerAct("/api/admin/ban",{reason},"Banned.");};
   by("pdUnbanBtn").onclick=()=>playerAct("/api/admin/unban",{},"Ban lifted. The automatic ban is now off for this player.");
-  by("pdVoid").onclick=()=>{const reason=prompt("Why void this bonus? (kept in the log)");if(reason!==null)playerAct("/api/admin/promo/void",{reason},"Bonus voided.");};
+  by("pdVoid").onclick=async()=>{const reason=await ask("Void this bonus",{note:"Why? (kept in the log)",ok:"Void it",bad:true});if(reason!==null)playerAct("/api/admin/promo/void",{reason},"Bonus voided.");};
   by("pdRecheck").onclick=()=>{set("pdMsg","Checking…");playerAct("/api/admin/recheck",{},"Checked again.");};
   by("pdReview").onclick=()=>playerAct("/api/admin/review",{on:by("pdReview").dataset.on==="1"},"Saved.");
 
@@ -324,8 +360,8 @@
     form.replaceChildren(...RULES.map(([k,label,help,step])=>{
       const l=el("label");const i=Object.assign(document.createElement("input"),{type:"number",step:step||"1",value:rulesDraft[k]});
       i.oninput=()=>{rulesDraft[k]=Number(i.value);};
-      l.append(el("span",label),i);if(help)l.append(el("small",help,"muted"));return l;
-    }),(()=>{const l=el("label",undefined,"check");const i=Object.assign(document.createElement("input"),{type:"checkbox",checked:rulesDraft.autoBan});i.onchange=()=>{rulesDraft.autoBan=i.checked;};l.append(i,el("span","Ban automatically (otherwise flagged winners only show on the watchlist)"));return l;})());
+      const name=el("span",label);if(help)name.append(el("small",help));l.append(name,i);return l;
+    }),(()=>{const l=el("label",undefined,"check");const i=Object.assign(document.createElement("input"),{type:"checkbox",checked:rulesDraft.autoBan});i.onchange=()=>{rulesDraft.autoBan=i.checked;};const name=el("span","Ban automatically");name.append(el("small","Off: flagged winners only show on the watchlist"));l.append(name,i);return l;})());
     const src=data.sources;
     set("sources","FACEIT: "+({live:"connected",fixture:"test data (local preview)",off:"off: set FACEIT_API_KEY"})[src.faceit]+" · Leetify: "+({live:"connected",fixture:"test data (local preview)",off:"off: set LEETIFY_API_KEY (free key at leetify.com/app/developer)"})[src.leetify]+". csstats.gg has no API and blocks servers, so Leetify stands in for it.");
   }
@@ -333,24 +369,25 @@
 
   /* ---------- promotions ---------- */
   let promo=null,promoDraft=null;
+  const PROMO_CARDS=[["firstDeposit","First top-up bonus"],["depositWheel","Top Up wheel"],["daily","Daily bonus"],["referral","Invite friends"]];
   const PROMO_FIELDS=[
-    ["firstDeposit","percent","First deposit: bonus %","Share of the first deposit given as bonus $"],
-    ["firstDeposit","cap","First deposit: largest bonus ($)",""],
-    ["firstDeposit","wager","Wagering (× bonus)","Wheel entries to play before it becomes cash"],
+    ["firstDeposit","percent","Bonus, %","Share of the first top-up given as bonus"],
+    ["firstDeposit","cap","Largest bonus, $",""],
+    ["firstDeposit","wager","Wagering, × bonus","Wheel entries to play before it becomes cash"],
     ["firstDeposit","days","Days to wager",""],
-    ["firstDeposit","cashCap","Cash-out cap (× bonus)","Most a bonus can turn into"],
-    ["referral","share","Referral: % of house edge","Of what the house expects to keep on the friend's wheel entries"],
-    ["referral","days","Referral: days",""],
-    ["referral","friendBonus","Friend's first-deposit bonus ($)","Wagered once on the wheel"],
-    ["referral","monthlyCap","Referrals per referrer per 30 days",""],
-    ["depositWheel","minDeposit","Deposit wheel: smallest deposit ($)","Each deposit this big or bigger earns one spin"],
-    ["depositWheel","maxPerDay","Deposit wheel: spins per 24 hours",""],
-    ["depositWheel","wager","Deposit wheel: wagering (× prize)","Wheel entries to play before a prize becomes cash"],
-    ["depositWheel","days","Deposit wheel: days to spin and wager",""],
-    ["depositWheel","cashCap","Deposit wheel: cash-out cap (× prize)",""],
-    ["daily","wager","Daily bonus: wagering (× coins)","Wheel entries to play before the coins become cash"],
-    ["daily","days","Daily bonus: days to wager",""],
-    ["daily","cashCap","Daily bonus: cash-out cap (× coins)",""],
+    ["firstDeposit","cashCap","Cash-out cap, × bonus","Most a bonus can turn into"],
+    ["referral","share","Share of house edge, %","Of what the house expects to keep on the friend's wheel entries"],
+    ["referral","days","Days it pays",""],
+    ["referral","friendBonus","Friend's first bonus, $","Wagered once on the wheel"],
+    ["referral","monthlyCap","Friends per 30 days","For each player who invites"],
+    ["depositWheel","minDeposit","Smallest top-up, $","Each one this big or bigger earns a spin"],
+    ["depositWheel","maxPerDay","Spins per 24 hours",""],
+    ["depositWheel","wager","Wagering, × prize","Wheel entries to play before a prize becomes cash"],
+    ["depositWheel","days","Days to spin and wager",""],
+    ["depositWheel","cashCap","Cash-out cap, × prize",""],
+    ["daily","wager","Wagering, × coins","Wheel entries to play before the coins become cash"],
+    ["daily","days","Days to wager",""],
+    ["daily","cashCap","Cash-out cap, × coins",""],
   ];
   const nameOf=(n,id)=>n||id;
   function playerLink(id,name){const b=el("button",nameOf(name,id),"linkish");b.type="button";b.onclick=()=>openPlayer(id);return b;}
@@ -378,24 +415,27 @@
     if(!promo)return;
     if(!promoDraft)promoDraft=JSON.parse(JSON.stringify(promo.config));
     set("promoEdge","Bonus $ pay for wheel entries only: the wheel is the only game the house earns on ("+pct(promo.edge*100,1)+" edge). Grants count as a cost in House profit when given.");
-    const form=by("promoForm");
-    form.replaceChildren(
-      ...[["firstDeposit","on","First-deposit bonus on"],["depositWheel","on","Deposit wheel on"],["daily","on","Daily bonus on"],["daily","depositedOnly","Daily bonus: only accounts that made a deposit"],["referral","on","Referral program on"]].map(([group,key,label])=>{const l=el("label",undefined,"check");const i=Object.assign(document.createElement("input"),{type:"checkbox",checked:promoDraft[group][key]});i.onchange=()=>{promoDraft[group][key]=i.checked;};l.append(i,el("span",label));return l;}),
-      ...PROMO_FIELDS.map(([g,k,label,help])=>{const l=el("label");const i=Object.assign(document.createElement("input"),{type:"number",step:"1",value:promoDraft[g][k]});
-        i.oninput=()=>{promoDraft[g][k]=Number(i.value);set("promoCost",promoCost());};l.append(el("span",label),i);if(help)l.append(el("small",help,"muted"));return l;}),
-      (()=>{const l=el("label");const i=Object.assign(document.createElement("input"),{type:"text",value:promoDraft.depositWheel.prizes,spellcheck:false});
-        i.oninput=()=>{promoDraft.depositWheel.prizes=i.value;set("promoCost",promoCost());};l.append(el("span","Deposit wheel: prizes ($:weight, in wheel order)"),i,el("small","e.g. 1:50,2:25,5:8 — a prize with weight 8 out of 83 comes up 8 times in 83","muted"));return l;})(),
-      (()=>{const l=el("label");const i=Object.assign(document.createElement("input"),{type:"text",value:promoDraft.daily.prizes,spellcheck:false});
-        i.oninput=()=>{promoDraft.daily.prizes=i.value;set("promoCost",promoCost());};l.append(el("span","Daily bonus: coins in the pack (cents:weight)"),i,el("small","Cents: 5:45,10:30,25:15 means 5¢ in 45 packs of 90. The prize goes straight to the player's bonus.","muted"));return l;})());
+    const field=(label,help,type,value,change)=>{
+      const l=el("label"),name=el("span",label),i=Object.assign(document.createElement("input"),{type,value,spellcheck:false});
+      if(help)name.append(el("small",help));i.oninput=()=>{change(i.value);set("promoCost",promoCost());};l.append(name,i);if(type==="text")l.className="long";return l;};
+    const toggle=(label,on,change)=>{const l=el("label",undefined,"check"),i=Object.assign(document.createElement("input"),{type:"checkbox",checked:on});i.onchange=()=>change(i.checked);l.append(el("span",label),i);return l;};
+    by("promoForm").replaceChildren(...PROMO_CARDS.map(([group,title])=>{
+      const card=el("article",undefined,"bo-card rules"),d=promoDraft[group],head=toggle(title,d.on,v=>{d.on=v;});head.classList.add("title");card.append(head);
+      if(group==="daily")card.append(toggle("Only players who topped up",d.depositedOnly,v=>{d.depositedOnly=v;}));
+      card.append(...PROMO_FIELDS.filter(f=>f[0]===group).map(([,k,label,help])=>field(label,help,"number",d[k],v=>{d[k]=Number(v);})));
+      if(group==="depositWheel")card.append(field("Prizes ($:weight, in wheel order)","1:50,2:25,5:8 means the 5 comes up 8 times in 83","text",d.prizes,v=>{d.prizes=v;}));
+      if(group==="daily")card.append(field("Coins in the pack (cents:weight)","5:45,10:30,25:15 means 5¢ in 45 packs of 90","text",d.prizes,v=>{d.prizes=v;}));
+      return card;
+    }));
     set("promoCost",promoCost());
-    by("promoToPay").replaceChildren(...(promo.toPay.length?promo.toPay.map(x=>{const tr=el("tr"),who=el("td");who.append(playerLink(x.referrer));tr.append(who,el("td","$"+x.amount,"num"));return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted">Nothing to pay</td>'})]));
+    by("promoToPay").replaceChildren(...(promo.toPay.length?promo.toPay.map(x=>{const tr=el("tr"),who=el("td");who.append(playerLink(x.referrer));tr.append(who,el("td","$"+x.amount,"num"));return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted empty">Nothing to pay</td>'})]));
     show("promoPay",promo.toPay.length>0);
     by("promoOffers").replaceChildren(...(promo.offers.length?promo.offers.map(o=>{const tr=el("tr"),who=el("td");who.append(playerLink(o.user,o.name));
-      const act=el("td");if(o.status==="active"){const b=el("button","Void","btn sm danger");b.type="button";b.onclick=()=>{const reason=prompt("Why? (kept in the log)");if(reason!==null)promoAct("/api/admin/promo/void",{user:o.user,reason});};act.append(b);}
-      tr.append(who,el("td",o.kinds.replace("first-deposit","first deposit")),el("td","$"+o.granted+(o.balance!==null?" ($"+o.balance+" now)":""),"num"),el("td","$"+o.wagerLeft+" of "+o.wagerTotal,"num"),el("td","$"+o.cashCap,"num"),el("td",when(o.expires),"muted"),el("td",o.status+(o.note?" · "+o.note:"")),act);return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted" colspan="8">No bonuses yet</td>'})]));
+      const act=el("td",undefined,"acts");if(o.status==="active"){const b=el("button","Void","btn sm danger");b.type="button";b.onclick=async()=>{const reason=await ask("Void this bonus",{note:"Why? (kept in the log)",ok:"Void it",bad:true});if(reason!==null)promoAct("/api/admin/promo/void",{user:o.user,reason});};act.append(b);}
+      tr.append(who,el("td",o.kinds.replace("first-deposit","first deposit")),el("td","$"+o.granted+(o.balance!==null?" ($"+o.balance+" now)":""),"num"),el("td","$"+o.wagerLeft+" of "+o.wagerTotal,"num"),el("td","$"+o.cashCap,"num"),el("td",when(o.expires),"muted"),el("td",o.status+(o.note?" · "+o.note:"")),act);return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted empty" colspan="8">No bonuses yet</td>'})]));
     by("promoRefs").replaceChildren(...(promo.referrals.length?promo.referrals.map(r=>{const tr=el("tr"),f=el("td"),rr=el("td");f.append(playerLink(r.friend,r.friendName));rr.append(playerLink(r.referrer,r.referrerName));
-      const act=el("td");if(r.status==="active"||r.status==="blocked"){const next=r.status==="active"?"blocked":"active";const b=el("button",next==="blocked"?"Block":"Allow","btn sm"+(next==="blocked"?" danger":""));b.type="button";b.onclick=()=>{const note=prompt("Note (kept in the log)")??"";promoAct("/api/admin/promo/referral",{friend:r.friend,status:next,note});};act.append(b);}
-      tr.append(f,rr,el("td",when(r.at),"muted"),el("td",r.status+(r.linked?" · linked":"")+(r.note&&r.note!==r.status?" · "+r.note:""),r.linked||r.status!=="active"?"neg":""),el("td","$"+pts(r.open),"num"),act);return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted" colspan="6">No referrals yet</td>'})]));
+      const act=el("td",undefined,"acts");if(r.status==="active"||r.status==="blocked"){const next=r.status==="active"?"blocked":"active";const b=el("button",next==="blocked"?"Block":"Allow","btn sm"+(next==="blocked"?" danger":""));b.type="button";b.onclick=async()=>{const note=await ask(next==="blocked"?"Block this referral":"Allow this referral",{note:"Note (kept in the log)",ok:next==="blocked"?"Block":"Allow",bad:next==="blocked"});if(note!==null)promoAct("/api/admin/promo/referral",{friend:r.friend,status:next,note});};act.append(b);}
+      tr.append(f,rr,el("td",when(r.at),"muted"),el("td",r.status+(r.linked?" · linked":"")+(r.note&&r.note!==r.status?" · "+r.note:""),r.linked||r.status!=="active"?"neg":""),el("td","$"+pts(r.open),"num"),act);return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted empty" colspan="6">No referrals yet</td>'})]));
     const n=promo.toPay.length;show("navPromo",n>0);set("navPromo",n);
   }
   async function loadPromo(){try{promo=await get("/api/admin/promo");renderPromo();}catch(e){failNote(e);}}
@@ -403,8 +443,7 @@
   by("promoSave").onclick=async()=>{try{await post("/api/admin/promo",{config:promoDraft});set("promoMsg","Saved.");promoDraft=null;await loadPromo();}catch(e){set("promoMsg",e.message);}};
   by("promoPay").onclick=async()=>{
     const total=promo.toPay.reduce((n,x)=>n+x.amount,0);
-    if(!confirm("Pay $"+total+" to "+promo.toPay.length+" referrer(s) as cash?"))return;
-    const code=promo.codeRequired?prompt("6-digit code from your authenticator app"):"";if(code===null)return;
+    const code=await ask("Pay referral earnings",{facts:[["Total","$"+total],["Players",promo.toPay.length]],code:promo.codeRequired,ok:"Pay all"});if(code===null)return;
     try{const r=await post("/api/admin/promo/pay",{code});set("promoMsg","Paid $"+r.total+" to "+r.people+".");await loadPromo();}catch(e){failNote(e);}
   };
 
@@ -412,13 +451,13 @@
   async function loadLog(){
     try{const {log}=await get("/api/admin/log");
       by("logRows").replaceChildren(...(log.length?log.map(x=>{const tr=el("tr");const who=el("td");if(x.target){const a=el("button",x.target,"linkish");a.type="button";a.onclick=()=>openPlayer(x.target);who.append(a);}
-        tr.append(el("td",when(x.at),"muted"),el("td",x.actor==="auto"?"Automatic":"Operator"),el("td",x.action),who,el("td",x.detail||""));return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted" colspan="5">Nothing yet</td>'})]));
+        tr.append(el("td",when(x.at),"muted"),el("td",x.actor==="auto"?"Automatic":"Operator"),el("td",x.action),who,el("td",x.detail||""));return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted empty" colspan="5">Nothing yet</td>'})]));
     }catch(e){failNote(e);}
   }
 
   /* ---------- unlock (authenticator code) ---------- */
   function setLocked(on){
-    locked=on;show("unlock",on);document.body.classList.toggle("locked",on);
+    locked=on;show("unlock",on);document.body.classList.toggle("locked",on);if(on&&askBox.open)closeAsk(null);if(on)dlg.close();
     if(on){data=null;for(const s of document.querySelectorAll(".bo-tab"))s.hidden=true;show("lockNow",false);setTimeout(()=>by("unlockCode").focus(),0);}
   }
   by("unlockForm").addEventListener("submit",async e=>{
@@ -431,12 +470,24 @@
   by("lockNow").addEventListener("click",async()=>{try{await post("/api/admin/lock");}catch{}setLocked(true);});
 
   /* ---------- shell ---------- */
-  async function act(path,payload,msg){try{await post(path,payload);await refresh();}catch(e){failNote(e);}}
+  const ICONS={
+    overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",live:"M12 10a2 2 0 110 4 2 2 0 010-4 M7 7a7 7 0 000 10m10-10a7 7 0 010 10 M4 4a11 11 0 000 16M20 4a11 11 0 010 16",
+    out:"M12 16V3m-5 5 5-5 5 5 M4 15v6h16v-6",in:"M12 3v13m-5-5 5 5 5-5 M4 15v6h16v-6",promo:"M3 10l17-6v16L3 14z M6 15l2 6h4l-2-5",skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",wallet:"M3 6h16v14H3z M19 10h2v6h-6v-6h4",
+    team:"M12 5a3 3 0 110 6 3 3 0 010-6M6 20v-2a6 4 0 0112 0v2 M5 5a3 3 0 000 6m14-6a3 3 0 010 6",watch:"M2 12q10-14 20 0-10 14-20 0z M12 9a3 3 0 110 6 3 3 0 010-6",shield:"M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5",
+    spin:"M12 3a9 9 0 110 18 9 9 0 010-18z M12 0v7m0 10v7M0 12h7m10 0h7",log:"M5 3h14v18H5z M9 8h6M9 12h6M9 16h4",lock:"M5 11h14v10H5z M8 11V7a4 4 0 018 0v4",back:"M20 12H4m7 7-7-7 7-7"
+  };
+  for(const n of document.querySelectorAll("[data-icon]"))n.insertAdjacentHTML("afterbegin",'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+ICONS[n.dataset.icon]+'"/></svg>');
+  // phones: the menu slides in over the page
+  function drawer(on){document.body.classList.toggle("drawer",on);show("shade",on);by("canvas").inert=on;by("menuBtn").setAttribute("aria-expanded",String(on));}
+  by("menuBtn").onclick=()=>drawer(true);by("shade").onclick=()=>drawer(false);
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")drawer(false);});
+  async function act(path,payload,msg){try{await post(path,payload);await refresh();return true;}catch(e){failNote(e);return false;}}
   function route(){
     tab=(location.hash.slice(1)||"overview");if(!by("tab-"+(tab==="watch"?"players":tab)))tab="overview";
     for(const s of document.querySelectorAll(".bo-tab"))s.hidden=locked||s.id!=="tab-"+(tab==="watch"?"players":tab);
     if(locked)return;
-    for(const a of document.querySelectorAll("[data-tab]"))a.setAttribute("aria-current",String(a.dataset.tab===tab));
+    for(const a of document.querySelectorAll("[data-tab]")){a.classList.toggle("selected",a.dataset.tab===tab);if(a.dataset.tab===tab)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");}
+    drawer(false);window.scrollTo(0,0);
     if(tab==="players"||tab==="watch"){if(tab==="watch"&&plFilter==="all")plFilter="flagged";loadPlayers();loadReports();}
     if(tab==="skins")loadSkins();
     if(tab==="deposits")loadDeposits();
@@ -463,5 +514,6 @@
   window.addEventListener("hashchange",route);
   // Overview and Live refresh on their own; editors do not, so typing is never overwritten.
   setInterval(()=>{if(!locked&&!document.hidden&&(tab==="overview"||tab==="live"))refresh();},5000);
+  setInterval(()=>{if(!locked&&!document.hidden&&tab==="withdrawals")loadWithdrawals();},15000);
   refresh().then(route);
 })();

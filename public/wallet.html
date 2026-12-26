@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b0c0e">
+<meta name="theme-color" content="#050505">
 <title>Wallet · SpinCounter</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
-<script src="/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/lobby.css">
 <link rel="stylesheet" href="/coin.css">
 <link rel="stylesheet" href="/wallet.css">
 <link rel="stylesheet" href="/deposit.css">
@@ -18,23 +18,17 @@
 <script defer src="/wallet.js"></script>
 </head>
 <body>
-<header class="top">
-<div class="wrap bar">
- <a href="/" class="brand"><svg viewBox="-16 -16 32 32" width="28" height="28" aria-hidden="true"><circle r="16"/><path d="M0 0-5.5-9.53A11 11 0 0 1 5.5-9.53ZM0 0 11 0A11 11 0 0 1 5.5 9.53ZM0 0-5.5 9.53A11 11 0 0 1-11 0Z"/><circle r="3.4"/></svg><span>SpinCounter</span></a>
- <div class="bar-right">
-  <span class="mode" id="mode">Wallet</span>
-  <div class="stat"><small>Balance</small><b id="balance">—</b></div>
-  <a class="btn" href="/#/promotions">Promotions</a>
-  <a class="btn" href="/">Back to the lobby</a>
- </div>
-</div>
+<div class="canvas solo">
+<header class="accountbar">
+ <a class="brand" href="/"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a>
+ <div id="topWallet"><span class="mode" id="mode">Wallet</span><div class="balance"><span>Balance</span><b id="balance">—</b></div><a class="btn" href="/">Back to the lobby</a></div>
 </header>
-<main class="wrap wallet">
+<main class="wallet">
  <p id="error" class="error" role="alert" hidden></p>
  <p id="signin" hidden>Sign in first: <a href="/auth/steam">Sign in with Steam</a>.</p>
  <p id="testnet" class="w-note" hidden>Test mode. Send test coins only, never real ones: real funds sent here are lost.</p>
 
- <section id="deposit" class="w-card" hidden>
+ <section id="deposit" class="card panel" hidden>
   <h2>Top Up</h2>
   <p class="w-note" id="fdOffer" hidden><label class="w-check"><input type="checkbox" id="fdOptin"> <span id="fdText"></span></label> <button type="button" class="link" data-terms="bonus">Bonus terms</button></p>
   <div id="npBox" hidden>
@@ -51,7 +45,7 @@
   </div>
  </section>
 
- <section id="bonus" class="w-card" hidden>
+ <section id="bonus" class="card panel" hidden>
   <h2>Bonus</h2>
   <div class="w-bonus"><b id="bonusBalance">—</b><span class="muted" id="bonusRule"></span></div>
   <div class="w-meter" id="bonusMeter" hidden><i id="bonusBar"></i></div>
@@ -59,7 +53,7 @@
   <button type="button" class="link" data-terms="bonus">Bonus terms</button>
  </section>
 
- <section id="invite" class="w-card" hidden>
+ <section id="invite" class="card panel" hidden>
   <h2>Invite</h2>
   <div class="w-addr"><code id="inviteLink"></code><button type="button" class="btn" id="inviteCopy">Copy</button></div>
   <div class="w-stats"><div><small>Friends</small><b id="invFriends">0</b></div><div><small>Earning</small><b id="invActive">0</b></div><div><small>To be paid</small><b id="invOpen">$0</b></div><div><small>Paid</small><b id="invPaid">$0</b></div></div>
@@ -68,7 +62,7 @@
 
  <dialog id="terms" class="w-terms"><h2 id="termsTitle"></h2><ul id="termsList"></ul><button type="button" class="btn" id="termsClose">Close</button></dialog>
 
- <section id="withdraw" class="w-card" hidden>
+ <section id="withdraw" class="card panel" hidden>
   <h2>Withdraw</h2>
   <p id="wOff" class="w-note" hidden>Withdrawals are off right now.</p>
   <p id="kycNote" class="w-note"></p>
@@ -84,11 +78,11 @@
   <ul id="withdrawals" class="w-list"></ul>
  </section>
 
- <section id="adminLocked" class="w-card" hidden>
+ <section id="adminLocked" class="card panel" hidden>
   <h2>Host: withdrawals</h2>
   <p class="muted">The back office is locked. <a href="/admin">Unlock it with your authenticator code</a>, then come back to approve withdrawals.</p>
  </section>
- <section id="admin" class="w-card" hidden>
+ <section id="admin" class="card panel" hidden>
   <h2>Host: withdrawals waiting</h2>
   <ul id="waiting" class="w-list"></ul>
   <h3>KYC decision</h3>
@@ -109,5 +103,6 @@
   <pre id="status" class="w-pre"></pre>
  </section>
 </main>
+</div>
 </body>
 </html>

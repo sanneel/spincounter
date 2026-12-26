@@ -41,7 +41,10 @@ export function parseNowpayments(env,cryptoConfig=null){
  const withdrawals=out==='true'&&!cryptoConfig;
  if(withdrawals&&!env.ADMIN_STEAMID)throw new Error('Withdrawals need ADMIN_STEAMID: the first person to sign in must not become the one who approves them');
  if(withdrawals&&!sandbox&&!env.ADMIN_TOTP_SECRET)throw new Error('Withdrawals need ADMIN_TOTP_SECRET: every approval takes a fresh code');
- return {apiKey,ipnSecret,base,sandbox,withdrawals};
+ // With the account's sign-in the server sends the coins itself after the host approves (payouts.mjs); without it the host sends them by hand.
+ const [email,password]=['NOWPAYMENTS_PAYOUT_EMAIL','NOWPAYMENTS_PAYOUT_PASSWORD'].map(k=>String(env[k]||'').trim());
+ if(Boolean(email)!==Boolean(password))throw new Error('Automatic payouts need both NOWPAYMENTS_PAYOUT_EMAIL and NOWPAYMENTS_PAYOUT_PASSWORD');
+ return {apiKey,ipnSecret,base,sandbox,withdrawals,payout:email?{email,password}:null};
 }
 
 const sorted=v=>Array.isArray(v)?v.map(sorted):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sorted(v[k])])):v;

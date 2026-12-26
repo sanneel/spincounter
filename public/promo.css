@@ -1,10 +1,6 @@
 /* Promotions banner (Casino Chips handoff): slider.css, then the campaign part of club.css, then black.css.
    Sizes in cqw follow the banner's own width. */
-@font-face{font-family:SprintDisplay;src:url(/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2");font-display:swap}
-@font-face{font-family:SprintText;src:url(/fonts/inter-latin-600-normal.woff2) format("woff2");font-display:swap}
-@font-face{font-family:Club;src:url(/fonts/archivo-latin-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
-
-.sc-slider{container-type:inline-size;isolation:isolate;color:#fff;position:relative;background:#080808;touch-action:pan-y pinch-zoom;user-select:none;font:14px SprintText,Arial,sans-serif;border-radius:24px}
+.sc-slider{container-type:inline-size;isolation:isolate;color:#fff;position:relative;background:#080808;touch-action:pan-y pinch-zoom;user-select:none;font:14px Club,Arial,sans-serif;border-radius:24px}
 .sc-slider *{box-sizing:border-box}
 .sc-slider button{cursor:pointer;appearance:none;border:0;background:none;color:inherit;font:inherit;margin:0;padding:0;transform:none;height:auto}
 .sc-slider button:focus-visible,.sc-slider:focus-visible{outline:2px solid #fff;outline-offset:-2px}

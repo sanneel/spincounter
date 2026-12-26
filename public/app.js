@@ -658,7 +658,7 @@
   }
 
   /* ---------- profile and matches ---------- */
-  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":location.hash.startsWith("#/packs/")?"packs":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/skins":"skins"})[location.hash]||"play";
+  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":location.hash.startsWith("#/packs/")?"packs":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/wallet":"wallet","#/skins":"skins"})[location.hash]||"play";
   // A table has its own link, #/table/<id>, so it can be shared and the back button means "back to tables".
   const hashTable=()=>location.hash.match(/^#\/table\/([\w-]{8,64})$/)?.[1]||null;
   let seatedIn=null;
@@ -733,8 +733,8 @@
     if(!data){by("lbPodium").replaceChildren();by("lbList").replaceChildren(el("li","Loading…","empty"));return;}
     const rows=data.rows;
     by("lbPodium").replaceChildren(...rows.slice(0,3).map(x=>{
-      const li=el("li",undefined,"podium-card r"+x.rank+(x.me?" me":""));
-      li.append(el("span","#"+x.rank,"podium-rank"),lbName(x),el("strong",signed(x.net),"lb-net"+(x.net>0?" pos":x.net<0?" neg":"")),el("small",x.wins+" wins · "+x.played+" matches"));
+      const li=el("li",undefined,"podium-card"+(x.me?" me":""));
+      li.append(el("span",x.rank,"podium-rank"),lbName(x),el("strong",signed(x.net),"lb-net"+(x.net>0?" pos":x.net<0?" neg":"")),el("small",x.wins+" wins · "+x.played+" matches"));
       return li;
     }));
     const rest=rows.slice(3);
@@ -1190,7 +1190,7 @@
     if(!state){set("error",pollError);show("error",Boolean(pollError));return;}
     const me=state.me;
     set("mode",state.wallet?(state.wallet.testnet?"Testnet SD":"SD"):state.mode==="mock"?"Simulation":"Test SD");show("account",Boolean(me));
-    show("walletLink",Boolean(me&&state.wallet));show("withdrawLink",Boolean(me&&state.wallet?.withdraw));show("adminLink",Boolean(me?.host));show("deposit",Boolean(me));
+    show("walletLink",Boolean(me&&state.wallet));by("walletLink").href=state.wallet?.own?"/wallet":"#/wallet";show("sdTest",!state.wallet||state.wallet.testnet);show("withdrawLink",Boolean(me&&state.wallet?.withdraw));show("adminLink",Boolean(me?.host));show("deposit",Boolean(me));
     show("faceitBox",Boolean(me&&state.faceit&&me.faceitStatus));
     if(me&&state.faceit)set("faceitValue",me.faceit?"Level "+me.faceit.level+(me.faceit.elo?" · "+me.faceit.elo+" ELO":""):"Not linked");
     // the FACEIT level next to the balance, for everyone signed in
@@ -1213,13 +1213,14 @@
     }
     const play=route==="play";
     show("home",play&&!t);show("tableView",play&&Boolean(t));
-    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","packs"].includes(route));show("packView",route==="packs");show("skinsView",Boolean(me)&&route==="skins");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
+    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","packs"].includes(route));show("packView",route==="packs");show("skinsView",Boolean(me)&&route==="skins");show("walletView",Boolean(me)&&route==="wallet");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
       renderOdds();
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderQuick();renderLists();renderFeed();loadXBoard();renderBannerWheel();}
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
-    }else if(me&&route!=="skins"&&route!=="packs"){renderAccount(route);loadProfile();}
+    }else if(me&&["profile","matches"].includes(route)){renderAccount(route);loadProfile();}
+    window.spinWallet?.show(route==="wallet"?me:null,Boolean(state.wallet?.withdraw)&&!state.wallet.own);
     window.spinPacks?.show(route,me?.key);
     // a match that just ended changes the profile
     if(t?.phase==="complete"&&lastPhase!=="complete")profileAt=0;
@@ -1388,7 +1389,7 @@
   const ACTIONS={
     daily(){window.spinDaily?.open();},
     help(){toLobby(()=>by("faq").scrollIntoView({behavior:"smooth"}));},
-    safer(){info("Responsible play","18+ only. Set a time and a spending limit before you play, and never chase losses.\n\nSpinCounter runs on test SD (SpinDollar), which have no cash value.");},
+    safer(){info("Responsible play","18+ only. Set a time and a spending limit before you play, and never chase losses."+(!state?.wallet||state.wallet.testnet?"\n\nSpinCounter runs on test SD (SpinDollar), which have no cash value.":""));},
     reset(){by("search").value="";kindFilter="all";render();}
   };
   document.addEventListener("click",e=>{
@@ -1396,7 +1397,7 @@
     const n=e.target.closest("button,a");if(!n)return;
     const d=n.dataset;
     if(n.closest("#menu")&&!n.matches(".fold")&&phone.matches)drawer(false);
-    if(n.closest("#meMenu")&&n.tagName==="A")closeMenu();
+    if(n.closest("#meMenu"))closeMenu();
     if(d.player){openPlayer(d.player);return;}
     if(d.action&&ACTIONS[d.action]){ACTIONS[d.action]();return;}
     if(!state)return;
