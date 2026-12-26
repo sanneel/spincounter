@@ -11,11 +11,22 @@ const ENV={LOCAL_TEST_LOGIN:'yes',ADMIN_STEAMID:HOST,NOWPAYMENTS_API_KEY:'k',NOW
 const BSC='0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',TRON='TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',BTC='bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',LTC='ltc1qw508d6qejxtdg4y5r3zarvary0c5xw7kgmn4n9';
 
 async function setup(t,env={}){
- const np={down:false,fee:.3,min:5,writes:0};
+ const np={down:false,fee:.3,min:5,writes:0,balance:{usdtbsc:1000},payouts:[],calls:[],code:'123456',password:'pw',create:null,verify:null};
  const fetcher=async(url,o={})=>{
   const json=x=>({ok:true,status:200,json:async()=>x}),u=String(url);
   if(!u.startsWith(SANDBOX)||np.down)return {ok:false,status:503,text:async()=>'',json:async()=>({})};
-  if(o.method&&o.method!=='GET'){np.writes++;return json({});}
+  const no=(status,message)=>({ok:false,status,json:async()=>({message})}),b=o.body?JSON.parse(o.body):null;
+  if(o.method&&o.method!=='GET')np.writes++;
+  if(u.endsWith('/v1/auth'))return b.email==='host@example.com'&&b.password===np.password?json({token:'jwt'}):no(403,'Invalid credentials');
+  if(u.endsWith('/v1/payout')&&o.method==='POST'){
+   np.calls.push(b);if(o.headers.authorization!=='Bearer jwt')return no(401,'no token');if(np.create)return np.create(no);
+   const w=b.withdrawals[0],p={id:'i'+(np.payouts.length+1),batch_withdrawal_id:'b'+(np.payouts.length+1),status:'CREATING',hash:null,...w,amount:String(w.amount)};np.payouts.push(p);
+   return json({id:p.batch_withdrawal_id,withdrawals:[p]});
+  }
+  const batch=u.match(/\/v1\/payout\/(\w+)\/verify$/)?.[1];
+  if(batch){if(np.verify)return np.verify(no);if(b.verification_code!==np.code)return no(400,'Wrong code');np.payouts.find(p=>p.batch_withdrawal_id===batch).status='WAITING';return json('OK');}
+  if(u.includes('/v1/payout?'))return json({payouts:np.payouts.filter(p=>p.batch_withdrawal_id===new URL(u).searchParams.get('batch_id'))});
+  if(u.endsWith('/v1/balance'))return json(Object.fromEntries(Object.entries(np.balance).map(([k,amount])=>[k,{amount,pendingAmount:0}])));
   if(u.includes('/v1/estimate'))return json({estimated_amount:100});
   if(u.includes('/v1/payout/fee'))return json({fee:np.fee});
   if(u.includes('/v1/payout-withdrawal/min-amount/'))return json({success:true,result:np.min});
@@ -112,4 +123,68 @@ test('with an authenticator set, approving takes a fresh code',async t=>{
  assert.equal((await call(HOST,'/api/admin/unlock',{code:codeAt(key,step)})).status,200);
  for(const code of ['',undefined,'000000x',codeAt(key,step)])assert.equal((await call(HOST,'/api/admin/withdrawal-approve',{id,code})).status,401,'missing, wrong or already used');
  assert.equal((await call(HOST,'/api/admin/withdrawal-approve',{id,code:codeAt(key,step+1)})).status,200);
+});
+
+const AUTO={NOWPAYMENTS_PAYOUT_EMAIL:'host@example.com',NOWPAYMENTS_PAYOUT_PASSWORD:'pw'};
+async function approved(t,env={},units=40){
+ const s=await setup(t,{...AUTO,...env}),id=(await s.ask(BSC,units)).body.withdrawal.id;
+ const host=(what,body={})=>s.call(HOST,'/api/admin/withdrawal-'+what,{id,...body}),row=async()=>(await s.call(HOST,'/api/admin/withdrawals')).body.withdrawals.find(w=>w.id===id);
+ assert.equal((await host('approve')).status,200);
+ return {...s,id,host,row,follow:()=>s.app.payouts.follow()};
+}
+
+test('automatic payouts are off without both the email and the password',async t=>{
+ assert.equal(parseNowpayments(ENV).payout,null);assert.deepEqual(parseNowpayments({...ENV,...AUTO}).payout,{email:'host@example.com',password:'pw'});
+ for(const k of Object.keys(AUTO))assert.throws(()=>parseNowpayments({...ENV,...AUTO,[k]:''}),/both/);
+ const {ask,call,np}=await setup(t),id=(await ask()).body.withdrawal.id;await call(HOST,'/api/admin/withdrawal-approve',{id});
+ for(const what of ['send','confirm'])assert.equal((await call(HOST,'/api/admin/withdrawal-'+what,{id,code:'123456'})).status,404);
+ assert.equal(np.writes,0);
+});
+
+test('automatic: prepared, released with the code, paid when NOWPayments says so',async t=>{
+ const {np,host,row,follow,balance,call,id,db}=await approved(t);
+ assert.equal((await host('confirm',{code:'123456'})).status,409,'nothing to confirm yet');
+ const sent=await host('send');assert.equal(sent.status,200,sent.body.error);
+ assert.deepEqual(np.calls,[{withdrawals:[{address:BSC,currency:'usdtbsc',amount:40,unique_external_id:id}]}]);
+ assert.equal((await row()).payout,'creating');await follow();assert.equal((await row()).status,'approved','no code, no money');
+ assert.equal((await host('confirm',{code:'12'})).status,400);assert.match((await host('confirm',{code:'999999'})).body.error,/Wrong code/);
+ assert.equal((await host('confirm',{code:'123456'})).status,200);assert.equal((await host('confirm',{code:'123456'})).status,409);
+ for(const status of ['CREATING','PROCESSING','SENDING']){np.payouts[0].status=status;await follow();assert.equal((await row()).status,'approved');}
+ Object.assign(np.payouts[0],{status:'FINISHED',hash:'0xabc'});await follow();await follow();
+ const mine=(await call(PLAYER,'/api/withdrawals')).body.withdrawals[0];assert.equal(mine.status,'paid');assert.equal(mine.txid,'0xabc');assert.equal('payout' in mine,false);
+ assert.equal((await host('reject')).status,409);assert.equal(balance(),60);
+ assert.deepEqual(db.prepare("SELECT amount FROM ledger WHERE user=? AND kind LIKE 'withdraw%'").all(PLAYER).map(x=>x.amount),[-40]);
+});
+
+test('automatic: while a payout is open there is no second one, no refund and no payment by hand',async t=>{
+ const {np,host,follow,balance,row}=await approved(t);
+ const two=await Promise.all([host('send'),host('send')]);assert.deepEqual(two.map(x=>x.status).sort(),[200,409]);
+ const stuck=async why=>{for(const what of ['send','reject','paid'])assert.equal((await host(what)).status,409,what+' '+why);};
+ await stuck('before the code');
+ np.verify=()=>{throw new Error('timeout');};assert.equal((await host('confirm',{code:'123456'})).status,502);await stuck('after an unclear answer');np.verify=null;
+ for(const status of ['WAITING','SENDING','FAILED','SOMETHING NEW']){np.payouts[0].status=status;await follow();const r=await host('reject');assert.ok(r.status===409||r.status===502,status);}
+ const all=np.payouts;np.payouts=[];assert.equal((await host('reject')).status,502,'NOWPayments does not know it');np.payouts=all;
+ np.down=true;assert.equal((await host('reject')).status,502,'NOWPayments is silent');np.down=false;
+ assert.equal(np.calls.length,1);assert.equal(balance(),60);
+ np.payouts[0].status='REJECTED';await follow();assert.equal((await row()).payout,'rejected');assert.equal((await row()).status,'approved');
+ assert.equal((await host('send')).status,200);assert.equal(np.calls.length,2);assert.equal((await host('reject')).status,409,'the new one is open');
+ np.payouts[1].status='REJECTED';assert.equal((await host('reject')).status,200);assert.equal((await host('reject')).status,409);assert.equal(balance(),100,'given back once');
+});
+
+test('automatic: finished just before the host gives the money back',async t=>{
+ const {np,host,balance,row}=await approved(t);await host('send');await host('confirm',{code:'123456'});
+ np.payouts[0].status='FINISHED';assert.equal((await host('reject')).status,409);assert.equal((await row()).status,'paid');assert.equal(balance(),60);
+});
+
+test('automatic: what stops a payout before it is made',async t=>{
+ const {np,host,row,call,id,ask}=await approved(t);
+ np.balance.usdtbsc=39.99;assert.match((await host('send')).body.error,/39.99 USDT on BSC BEP20 and this needs 40/);np.balance={};assert.match((await host('send')).body.error,/has 0 USDT/);np.balance={usdtbsc:1000};
+ np.password='changed';const e=(await host('send')).body.error;assert.match(e,/refused the sign-in/);assert.doesNotMatch(e,/pw|host@example/);np.password='pw';
+ np.create=no=>no(403,'Access denied: <b>IP</b> 1.2.3.4');assert.match((await host('send')).body.error,/NOWPayments says: Access denied/);
+ np.create=()=>{throw new Error('timeout');};assert.equal((await host('send')).status,502);
+ np.create=()=>({ok:true,status:200,json:async()=>({id:'b9',withdrawals:[{id:'i9',address:TRON,currency:'usdtbsc',amount:'40'}]})});assert.equal((await host('send')).status,502,'another address in the answer');np.create=null;
+ assert.equal((await row()).payout,null);
+ for(const what of ['send','confirm'])assert.equal((await call(PLAYER,'/api/admin/withdrawal-'+what,{id})).status,404);
+ const other=(await (async()=>{await host('reject');return ask(BSC,10);})()).body.withdrawal.id;
+ assert.equal((await call(HOST,'/api/admin/withdrawal-send',{id:other})).status,409,'approve first');
 });

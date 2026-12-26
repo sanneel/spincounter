@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -8,96 +8,110 @@
 <title>Back office · SpinCounter</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/lobby.css">
 <link rel="stylesheet" href="/admin.css">
 <link rel="stylesheet" href="/coin.css">
 <script defer src="/coin.js"></script>
 <script defer src="/admin.js"></script>
 </head>
 <body class="bo">
-<aside class="bo-side">
- <a class="bo-brand" href="/"><i class="bo-mark" aria-hidden="true"></i><span>SpinCounter</span></a>
- <small class="bo-role">Back office</small>
- <nav aria-label="Back office">
-  <a href="#overview" data-tab="overview">Overview</a>
-  <a href="#live" data-tab="live">Live <b id="navLive" hidden></b></a>
-  <a href="#players" data-tab="players">Players</a>
-  <a href="#watch" data-tab="watch">Watchlist <b id="navWatch" hidden></b></a>
-  <a href="#wheel" data-tab="wheel">Wheel</a>
-  <a href="#rules" data-tab="rules">Smurf rules</a>
-  <a href="#promo" data-tab="promo">Promotions <b id="navPromo" hidden></b></a>
-  <a href="#skins" data-tab="skins">Skins</a>
-  <a href="#deposits" data-tab="deposits" id="navDeposits" hidden>Deposits</a>
-  <a href="#withdrawals" data-tab="withdrawals" id="navOutTab" hidden>Withdrawals <b id="navOut" hidden></b></a>
-  <a href="#log" data-tab="log">Log</a>
-  <a href="/wallet" id="navWallet" hidden>Wallet approvals</a>
+<div id="shade" hidden></div>
+<aside id="menu" aria-label="Back office">
+ <div class="brandline"><a class="brand" href="/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a></div>
+ <nav aria-label="Today">
+  <a href="#overview" data-tab="overview" data-icon="overview">Overview</a>
+  <a href="#live" data-tab="live" data-icon="live">Live <b id="navLive" hidden></b></a>
  </nav>
- <button class="bo-lock" id="lockNow" type="button" hidden>Lock now</button>
- <a class="bo-back" href="/">Back to the site</a>
+ <nav aria-label="Money">
+  <small>Money</small>
+  <a href="#withdrawals" data-tab="withdrawals" data-icon="out" id="navOutTab" hidden>Withdrawals <b id="navOut" hidden></b></a>
+  <a href="#deposits" data-tab="deposits" data-icon="in" id="navDeposits" hidden>Top-ups</a>
+  <a href="#promo" data-tab="promo" data-icon="promo">Promotions <b id="navPromo" hidden></b></a>
+  <a href="#skins" data-tab="skins" data-icon="skin">Skins</a>
+  <a href="/wallet" data-icon="wallet" id="navWallet" hidden>Wallet approvals</a>
+ </nav>
+ <nav aria-label="Players">
+  <small>Players</small>
+  <a href="#players" data-tab="players" data-icon="team">Players</a>
+  <a href="#watch" data-tab="watch" data-icon="watch">Watchlist <b id="navWatch" hidden></b></a>
+  <a href="#rules" data-tab="rules" data-icon="shield">Smurf rules</a>
+ </nav>
+ <nav aria-label="Site">
+  <small>Site</small>
+  <a href="#wheel" data-tab="wheel" data-icon="spin">Wheel</a>
+  <a href="#log" data-tab="log" data-icon="log">Log</a>
+ </nav>
+ <nav class="support" aria-label="Leave">
+  <button id="lockNow" type="button" data-icon="lock" hidden>Lock now</button>
+  <a href="/" data-icon="back">Back to the site</a>
+ </nav>
 </aside>
 
+<div class="canvas" id="canvas">
+<header class="accountbar"><a class="brand" href="/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a><button type="button" class="btn sm" id="menuBtn" aria-controls="menu" aria-expanded="false">Menu</button></header>
 <main class="bo-main">
  <p id="error" class="error" role="alert" hidden></p>
- <section id="denied" class="bo-denied" hidden><h1>Signed out</h1><p class="muted">Sign in again with the host's Steam account to use the back office.</p><a class="btn primary" href="/auth/steam">Sign in with Steam</a></section>
- <section id="unlock" class="bo-denied" hidden>
+ <section id="denied" class="card panel signin" hidden><h1>Signed out</h1><p class="muted">Sign in again with the host's Steam account to use the back office.</p><a class="btn primary big" href="/auth/steam">Sign in with Steam</a></section>
+ <section id="unlock" class="card panel signin" hidden>
   <h1>Unlock the back office</h1>
-  <p class="muted">Enter the 6-digit code from your authenticator app. The back office stays open while you use it and locks after <span id="unlockMin">30</span> idle minutes.</p>
-  <form id="unlockForm" class="unlock-form">
-   <input id="unlockCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="Authenticator code" required>
-   <button class="btn primary" type="submit">Unlock</button>
+  <p class="muted">Enter the 6-digit code from your authenticator app. It locks again after <span id="unlockMin">30</span> idle minutes.</p>
+  <form id="unlockForm">
+   <input id="unlockCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="Authenticator code" required>
+   <button class="btn primary big" type="submit">Unlock</button>
   </form>
   <p id="unlockErr" class="error" role="alert" hidden></p>
  </section>
 
  <section id="tab-skins" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Skins to send</h1><p class="muted" id="skSub"></p></div></header>
-  <article class="bo-card"><table class="bo-table"><thead><tr><th>Asked</th><th>Player</th><th>Skin</th><th class="num">Value</th><th>Status</th><th></th></tr></thead><tbody id="skRows"></tbody></table></article>
+  <header class="page-head"><div><h1>Skins to send</h1><p class="muted" id="skSub"></p></div></header>
+  <article class="bo-list"><div class="scroll"><table class="bo-table"><thead><tr><th>Asked</th><th>Player</th><th>Skin</th><th class="num">Value</th><th>Status</th><th></th></tr></thead><tbody id="skRows"></tbody></table></div></article>
  </section>
 
  <section id="tab-deposits" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Deposits</h1><p class="muted">Deposits to review come first. Look the payment up in the NOWPayments dashboard before you close one.</p></div></header>
-  <article class="bo-card"><table class="bo-table"><thead><tr><th>Started</th><th>Player</th><th class="num">USD</th><th>Paid</th><th>Status</th><th>Review</th><th>Payment</th><th></th></tr></thead><tbody id="dpRows"></tbody></table></article>
+  <header class="page-head"><div><h1>Top-ups</h1><p class="muted">Top-ups to review come first. Look the payment up in the NOWPayments dashboard before you close one.</p></div></header>
+  <article class="bo-list"><div class="scroll"><table class="bo-table"><thead><tr><th>Started</th><th>Player</th><th class="num">USD</th><th>Paid</th><th>Status</th><th>Review</th><th>Payment</th><th></th></tr></thead><tbody id="dpRows"></tbody></table></div></article>
  </section>
 
  <section id="tab-withdrawals" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Withdrawals</h1><p class="muted">Approve a request, send the coins from Balance in the NOWPayments dashboard, then mark it paid. The network fee comes out of the amount. Saying no gives the player the money back.</p></div></header>
-  <article class="bo-card"><table class="bo-table"><thead><tr><th>Asked</th><th>Player</th><th class="num">SD</th><th>Send</th><th>To</th><th>Status</th><th></th></tr></thead><tbody id="wdRows"></tbody></table></article>
+  <header class="page-head"><div><h1>Withdrawals</h1><p class="muted" id="wdHow">Approve a request, send the coins from Balance in the NOWPayments dashboard, then mark it paid. The network fee comes out of the amount. Saying no gives the player the money back.</p></div></header>
+  <article class="bo-list"><div class="scroll"><table class="bo-table"><thead><tr><th>Player</th><th class="num">SD</th><th>Send</th><th>To</th><th>Status</th><th></th></tr></thead><tbody id="wdRows"></tbody></table></div></article>
  </section>
 
  <!-- Overview -->
  <section id="tab-overview" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Overview</h1><p class="muted" id="ovSub">Money, matches and players</p></div><div class="seg-row" id="period" role="group" aria-label="Period"></div></header>
+  <header class="page-head"><div><h1>Overview</h1><p class="muted" id="ovSub">Money, matches and players</p></div><div class="filters" id="period" role="group" aria-label="Period"></div></header>
   <div class="kpis" id="kpis"></div>
   <div class="bo-grid">
    <article class="bo-card"><h2>Live now</h2><div class="kv" id="liveNow"></div></article>
    <article class="bo-card"><h2>Matches</h2><div class="kv" id="matchMix"></div></article>
   </div>
-  <article class="bo-card"><div class="card-head"><h2>Wheel performance</h2><span class="muted small" id="wheelSum"></span></div>
-   <table class="bo-table"><thead><tr><th>Multiplier</th><th>Set chance</th><th>Actual</th><th>Spins</th><th>Paid out</th></tr></thead><tbody id="wheelPerf"></tbody></table></article>
-  <article class="bo-card"><div class="card-head"><h2>Average stats per FACEIT level</h2><span class="muted small">What the smurf check compares against</span></div>
-   <table class="bo-table"><thead><tr><th>Level</th><th>K/D</th><th>Win rate</th><th>Headshots</th><th>ADR</th><th>Source</th></tr></thead><tbody id="levels"></tbody></table></article>
+  <article class="bo-list"><div class="list-head"><h2>Wheel performance</h2><span class="muted small" id="wheelSum"></span></div>
+   <div class="scroll"><table class="bo-table"><thead><tr><th>Multiplier</th><th>Set chance</th><th>Actual</th><th>Spins</th><th>Paid out</th></tr></thead><tbody id="wheelPerf"></tbody></table></div></article>
+  <article class="bo-list"><div class="list-head"><h2>Average stats per FACEIT level</h2><span class="muted small">What the smurf check compares against</span></div>
+   <div class="scroll"><table class="bo-table"><thead><tr><th>Level</th><th>K/D</th><th>Win rate</th><th>Headshots</th><th>ADR</th><th>Source</th></tr></thead><tbody id="levels"></tbody></table></div></article>
  </section>
 
  <!-- Live -->
  <section id="tab-live" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Live</h1><p class="muted" id="liveSub">Every match on the site right now</p></div><div class="seg-row" id="liveFilter" role="group" aria-label="Show"></div></header>
+  <header class="page-head"><div><h1>Live</h1><p class="muted" id="liveSub">Every match on the site right now</p></div><div class="filters" id="liveFilter" role="group" aria-label="Show"></div></header>
   <article class="bo-card"><h2>Game servers</h2><ul class="slots" id="slots"></ul></article>
   <div id="liveList" class="live-list"></div>
  </section>
 
  <!-- Players and watchlist share one list -->
  <section id="tab-players" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1 id="plTitle">Players</h1><p class="muted" id="plSub">Search by name or SteamID64</p></div>
-   <div class="pl-tools"><input id="plSearch" type="search" placeholder="Name or SteamID64" aria-label="Search players" autocomplete="off"><div class="seg-row" id="plFilter" role="group" aria-label="Filter"></div></div></header>
-  <article class="bo-card flush" id="reportCard" hidden><h2 class="pad">Reports from players</h2><table class="bo-table"><thead><tr><th>When</th><th>Player</th><th>Reason</th><th>Reported by</th><th>Match</th><th></th></tr></thead><tbody id="reportRows"></tbody></table></article>
-  <article class="bo-card flush"><table class="bo-table players"><thead><tr><th>Player</th><th>FACEIT</th><th>Flags</th><th class="num">Matches</th><th class="num">Win rate</th><th class="num">Net</th><th class="num">Balance</th><th>Last seen</th></tr></thead><tbody id="plRows"></tbody></table></article>
+  <header class="page-head"><div><h1 id="plTitle">Players</h1><p class="muted" id="plSub">Search by name or SteamID64</p></div>
+   <div class="pl-tools"><input id="plSearch" type="search" placeholder="Name or SteamID64" aria-label="Search players" autocomplete="off"><div class="filters" id="plFilter" role="group" aria-label="Filter"></div></div></header>
+  <article class="bo-list" id="reportCard" hidden><div class="list-head"><h2>Reports from players</h2></div><div class="scroll"><table class="bo-table"><thead><tr><th>When</th><th>Player</th><th>Reason</th><th>Reported by</th><th>Match</th><th></th></tr></thead><tbody id="reportRows"></tbody></table></div></article>
+  <article class="bo-list"><div class="scroll"><table class="bo-table"><thead><tr><th>Player</th><th>FACEIT</th><th>Flags</th><th class="num">Matches</th><th class="num">Win rate</th><th class="num">Net</th><th class="num">Balance</th><th>Last seen</th></tr></thead><tbody id="plRows"></tbody></table></div></article>
  </section>
 
  <!-- Wheel -->
  <section id="tab-wheel" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Wheel</h1><p class="muted">The SpinCounter prize: a multiple of one entry. Four players pay in, so the pot is 4 entries.</p></div></header>
+  <header class="page-head"><div><h1>Wheel</h1><p class="muted">The SpinCounter prize: a multiple of one entry. Four players pay in, so the pot is 4 entries.</p></div></header>
   <div class="bo-grid wide-left">
    <article class="bo-card">
-    <table class="bo-table edit"><thead><tr><th>Multiplier</th><th>Chance %</th><th>Pays per spin</th><th></th></tr></thead><tbody id="wheelRows"></tbody></table>
+    <div class="scroll"><table class="bo-table edit"><thead><tr><th>Multiplier</th><th>Chance %</th><th>Pays per spin</th><th></th></tr></thead><tbody id="wheelRows"></tbody></table></div>
     <div class="row-actions"><button type="button" class="btn sm" id="wheelAdd">Add segment</button><button type="button" class="btn sm ghost" id="wheelReset">Default (80% 3×)</button></div>
    </article>
    <article class="bo-card math">
@@ -119,7 +133,7 @@
 
  <!-- Rules -->
  <section id="tab-rules" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Smurf rules</h1><p class="muted">Warning: FACEIT stats far above the level average. Tag: few matches on FACEIT and Leetify. Ban: flagged and winning too often here.</p></div></header>
+  <header class="page-head"><div><h1>Smurf rules</h1><p class="muted">Warning: FACEIT stats far above the level average. Tag: few matches on FACEIT and Leetify. Ban: flagged and winning too often here.</p></div></header>
   <article class="bo-card"><form id="rulesForm" class="rules"></form>
    <div class="row-actions"><button type="button" class="btn primary" id="rulesSave">Save rules</button><span class="small" id="rulesMsg" role="status"></span></div>
    <p class="muted small" id="sources"></p></article>
@@ -127,36 +141,33 @@
 
  <!-- Promotions -->
  <section id="tab-promo" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Promotions</h1><p class="muted" id="promoEdge"></p></div></header>
-  <article class="bo-card"><h2>Offers</h2><form id="promoForm" class="rules"></form>
-   <div class="row-actions"><button type="button" class="btn primary" id="promoSave">Save offers</button><span class="small" id="promoMsg" role="status"></span></div>
-   <p class="muted small" id="promoCost"></p></article>
-  <article class="bo-card"><div class="card-head"><h2>Referral earnings to pay</h2><button type="button" class="btn primary" id="promoPay">Pay all</button></div>
-   <table class="bo-table"><tbody id="promoToPay"></tbody></table></article>
-  <article class="bo-card flush"><h2 class="pad">Bonuses</h2><table class="bo-table"><thead><tr><th>Player</th><th>From</th><th>Bonus</th><th>Wagering left</th><th>Cash cap</th><th>Ends</th><th>Status</th><th></th></tr></thead><tbody id="promoOffers"></tbody></table></article>
-  <article class="bo-card flush"><h2 class="pad">Referrals</h2><table class="bo-table"><thead><tr><th>Friend</th><th>Referrer</th><th>Joined</th><th>Status</th><th>Earned, unpaid</th><th></th></tr></thead><tbody id="promoRefs"></tbody></table></article>
+  <header class="page-head"><div><h1>Promotions</h1><p class="muted" id="promoEdge"></p></div></header>
+  <form id="promoForm" class="bo-grid"></form>
+  <div class="row-actions"><button type="button" class="btn primary" id="promoSave">Save offers</button><span class="small" id="promoMsg" role="status"></span></div>
+  <details class="bo-card small muted"><summary>What the offers cost</summary><p id="promoCost"></p></details>
+  <article class="bo-list"><div class="list-head"><h2>Referral earnings to pay</h2><button type="button" class="btn primary" id="promoPay">Pay all</button></div>
+   <div class="scroll"><table class="bo-table"><tbody id="promoToPay"></tbody></table></div></article>
+  <article class="bo-list"><div class="list-head"><h2>Bonuses</h2></div><div class="scroll"><table class="bo-table"><thead><tr><th>Player</th><th>From</th><th>Bonus</th><th>Wagering left</th><th>Cash cap</th><th>Ends</th><th>Status</th><th></th></tr></thead><tbody id="promoOffers"></tbody></table></div></article>
+  <article class="bo-list"><div class="list-head"><h2>Referrals</h2></div><div class="scroll"><table class="bo-table"><thead><tr><th>Friend</th><th>Referrer</th><th>Joined</th><th>Status</th><th>Earned, unpaid</th><th></th></tr></thead><tbody id="promoRefs"></tbody></table></div></article>
  </section>
 
  <!-- Log -->
  <section id="tab-log" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Log</h1><p class="muted">What the operator did, and what the site did on its own</p></div></header>
-  <article class="bo-card flush"><table class="bo-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Player</th><th>Detail</th></tr></thead><tbody id="logRows"></tbody></table></article>
+  <header class="page-head"><div><h1>Log</h1><p class="muted">What the operator did, and what the site did on its own</p></div></header>
+  <article class="bo-list"><div class="scroll"><table class="bo-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Player</th><th>Detail</th></tr></thead><tbody id="logRows"></tbody></table></div></article>
  </section>
 </main>
+</div>
 
 <dialog id="player" class="bo-dialog" aria-labelledby="pdName">
- <div class="pd-head">
-  <span class="avatar" id="pdAvatar"></span>
-  <div><h2 id="pdName">—</h2><p class="muted small"><span id="pdId"></span> · <a id="pdSteam" class="link" target="_blank" rel="noopener noreferrer">Steam</a> <a id="pdFaceit" class="link" target="_blank" rel="noopener noreferrer" hidden>FACEIT</a></p></div>
-  <button type="button" class="pd-close" id="pdClose" aria-label="Close">×</button>
- </div>
+ <div class="rv-head"><div class="pl-who"><span class="avatar" id="pdAvatar"></span><div><h2 id="pdName">—</h2><p class="muted small"><span id="pdId"></span> <a id="pdSteam" class="link" target="_blank" rel="noopener noreferrer">Steam</a> <a id="pdFaceit" class="link" target="_blank" rel="noopener noreferrer" hidden>FACEIT</a></p></div></div><button type="button" class="rv-close" id="pdClose" aria-label="Close">×</button></div>
  <div id="pdBan" class="flag-note bad" hidden></div>
  <div id="pdFlags"></div>
  <div class="pd-grid">
   <div class="bo-card"><h3>Here</h3><div class="kv" id="pdSite"></div></div>
   <div class="bo-card"><h3>FACEIT vs level average</h3><div id="pdFaceitStats"></div></div>
   <div class="bo-card"><h3>Match history elsewhere</h3><div class="kv" id="pdHistory"></div></div>
-  <div class="bo-card"><h3>Age, limits, bonus</h3><div class="kv" id="pdPromo"></div><p class="small muted" id="pdLinked"></p>
+  <div class="bo-card"><h3>Bonus and links</h3><div class="kv" id="pdPromo"></div><p class="small muted" id="pdLinked"></p>
    <div class="row-actions"><button type="button" class="btn sm" id="pdVoid" hidden>Void bonus</button></div></div>
  </div>
  <div class="pd-actions">
@@ -168,10 +179,19 @@
  </div>
  <p class="small" id="pdMsg" role="status"></p>
  <div class="pd-grid two">
-  <div><h3>Recent matches</h3><table class="bo-table"><tbody id="pdMatches"></tbody></table></div>
-  <div><h3>Balance changes</h3><table class="bo-table"><tbody id="pdLedger"></tbody></table></div>
+  <div><h3>Recent matches</h3><div class="scroll"><table class="bo-table"><tbody id="pdMatches"></tbody></table></div></div>
+  <div><h3>Balance changes</h3><div class="scroll"><table class="bo-table"><tbody id="pdLedger"></tbody></table></div></div>
  </div>
- <h3>Log</h3><table class="bo-table"><tbody id="pdLog"></tbody></table>
+ <h3>Log</h3><div class="scroll"><table class="bo-table"><tbody id="pdLog"></tbody></table></div>
+</dialog>
+<dialog id="ask" class="review-dialog" aria-labelledby="askTitle">
+ <form class="rv" id="askForm">
+  <div class="rv-head"><h2 id="askTitle"></h2><button type="button" class="rv-close" id="askNo" aria-label="Close">×</button></div>
+  <p class="rv-sub" id="askText"></p>
+  <dl class="rv-facts" id="askFacts"></dl>
+  <label class="ask-field" id="askField"><span id="askLabel"></span><input id="askInput" autocomplete="off"></label>
+  <button type="submit" class="rv-go" id="askOk"></button>
+ </form>
 </dialog>
 </body>
 </html>

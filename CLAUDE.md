@@ -32,9 +32,12 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `nowpayments.mjs` | Deposits through NOWPayments: create, webhook, credit, reviews |
 | `crypto/signer.mjs`, `crypto/sweeper.mjs`, `crypto/journal.mjs` | Run on the separate signer machine that holds the keys |
 | `plugin/SpinBracket` | C# plugin for CounterStrikeSharp; the built dll is in `plugin/dist` |
-| `public/app.js`, `public/admin.js`, `public/wallet.js` | Lobby, back office and wallet pages |
-| `public/deposit.js`, `public/deposit.css` | The top up window: every link to `/wallet` opens it, except the menu's Wallet link |
-| `payouts.mjs` | Withdrawal requests for the NOWPayments money; the host sends the coins by hand |
+| `public/style.css`, `public/lobby.css` | Colours, fonts and shared parts of every page; the menu, top bar and dialogs. New pages use these, with no colours of their own |
+| `public/app.js`, `public/admin.js` | Lobby and back office pages |
+| `public/lobby-wallet.js` | The Wallet page in the lobby and the withdraw window (NOWPayments money) |
+| `public/wallet.js` | The `/wallet` page for the own-chain money in `crypto/`; without it, `/wallet` goes to the lobby's Wallet |
+| `public/deposit.js`, `public/deposit.css` | The top up window: every link to `/wallet` opens it, except the menu's Wallet link. Its frame is also the withdraw window's |
+| `payouts.mjs` | Withdrawal requests for the NOWPayments money; the host sends the coins by hand, or releases an automatic payout |
 | `public/qr.js` | Draws the QR code of a payment address |
 | `public/terms.html` | Terms and Conditions at `/terms`. The owner's text for the planned skins and Points model; do not reword it. The draft notice stays until the site works that way (no wheel, no packs) and the brackets are filled in |
 | `public/packs.js`, `public/packs.css` | Pack page with the tear, My skins. No page links to them: packs are off the site for now |
@@ -59,7 +62,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - The web server never holds a private key. The signer does not trust the website: it checks every payout against its own limits and its own journal.
 - Withdrawals are off unless `CRYPTO_WITHDRAWALS_ENABLED=true`.
 - A NOWPayments deposit is credited only after the signature check and `GET /v1/payment/{id}`, once, with the `credited` flag set in the same `tx()`.
-- Withdrawals need a person and a fresh authenticator code.
+- Withdrawals need a person and a fresh authenticator code. An automatic NOWPayments payout also needs the code from NOWPayments: never store that 2FA secret on the server.
 - A real skin leaves only with real payments, an approved KYC, the host's fresh code and the player's own trade link. Never for test points.
 - For anyone but the host, `/admin` and `/api/admin/*` answer with the same 404 as a page that does not exist.
 - Throw `fail(status, message)` for errors the player should see. Any other error becomes "Server error" and is logged without details for the visitor.

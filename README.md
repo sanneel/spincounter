@@ -28,6 +28,6 @@ Node 22.13+; `npm ci`, `npm test`. ადგილობრივად: `LOCAL_
 - DatHost 1v1 მხარდაჭერის შეზღუდვა: https://dathost.com/reference/post_api-0-1-cs2-matches
 
 ## ფონტები
-Barlow Condensed და Inter (OFL, ლათინური), ქართულისთვის ALK Tall Mtavruli (ALK) და BPG Glaho (Besarion Gugushvili), თვითჰოსტინგით `public/fonts`-ში. წყარო: npm `georgian-fonts`; ლიცენზია ეკუთვნის ავტორებს (GPL / OFL / freeware). საჯარო გაშვებამდე გადაამოწმე თითოეული ფონტის პირობები.
+Barlow Condensed და Exo 2 (OFL, ლათინური), ქართულისთვის BPG Glaho (Besarion Gugushvili), თვითჰოსტინგით `public/fonts`-ში. წყარო: npm `georgian-fonts`; ლიცენზია ეკუთვნის ავტორებს (GPL / OFL / freeware). საჯარო გაშვებამდე გადაამოწმე თითოეული ფონტის პირობები.
 
 ახალი დიზაინი: Archivo (OFL, Google Fonts, `public/fonts/archivo-latin-var.woff2`) და BPG Glaho ქართული სახელებისთვის. ბრენდის SVG ასეტები (`public/assets/*.svg`) ჩვენი დახატულია. რუკების ფოტოები `public/assets/maps/` © Valve Corporation (counter-strike.net-ისა და Steam-ის CS2 გვერდიდან); საჯარო გაშვებამდე გადაამოწმე Valve-ის პირობები.

@@ -1,7 +1,7 @@
-/* The top up window (deposit.js). It opens in the lobby and on /wallet, so it brings its own colours. */
+/* The top up window (deposit.js) and the withdraw window (lobby-wallet.js). */
 /* Exo 2 (SIL Open Font License, Google Fonts) */
 @font-face{font-family:"Exo 2";src:url(/fonts/exo2-latin-var.woff2) format("woff2");font-weight:400 800;font-display:swap}
-.dp-dialog{--orange:#ff7029;--hot:#ff8849;--mute:#aaa;--line:#2b2b2b;width:min(1040px,94vw);max-height:calc(100dvh - 32px);box-sizing:border-box;padding:0;border:0;border-radius:24px;background:#1a1a1a;color:#fff;font:500 15px/1.5 "Exo 2",Inter,Arial,sans-serif;overflow:auto}
+.dp-dialog{--orange:#ff7029;--hot:#ff8849;--mute:#aaa;--line:#2b2b2b;width:min(1040px,94vw);max-height:calc(100dvh - 32px);box-sizing:border-box;padding:0;border:0;border-radius:24px;background:#1a1a1a;color:#fff;font:500 15px/1.5 "Exo 2",Arial,sans-serif;overflow:auto}
 .dp-dialog::backdrop{background:#000c}
 .dp-dialog[open]{animation:dp-in .22s cubic-bezier(.2,.9,.3,1)}
 @keyframes dp-in{from{opacity:0;transform:translateY(14px)}}
@@ -10,14 +10,14 @@
 .dp-dialog button{font:inherit;color:inherit;cursor:pointer}
 .dp-dialog :is(button,summary):focus-visible,.dp-coin:has(:focus-visible){outline:2px solid var(--hot);outline-offset:2px}
 .dp-head{display:flex;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--line)}
-.dp-head h2{flex:1;margin:0;font:700 22px/1.2 "Exo 2",Inter,Arial,sans-serif;letter-spacing:-.01em;text-transform:none}
+.dp-head h2{flex:1;margin:0;font:700 22px/1.2 "Exo 2",Arial,sans-serif;letter-spacing:-.01em;text-transform:none}
 .dp-head button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:#bbb}
 .dp-head button:hover{background:#2b2b2b;color:#fff}
-.dp-dialog .dp-close{font:400 28px/1 "Exo 2",Inter,Arial,sans-serif}
+.dp-dialog .dp-close{font:400 28px/1 "Exo 2",Arial,sans-serif}
 .dp-back svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .dp-dialog p{margin:0}
 .dp-dialog i{font-style:normal}
-.dp-dialog h3{margin:0 0 12px;color:#bbb;font:500 14px/1.2 "Exo 2",Inter,Arial,sans-serif;letter-spacing:0}
+.dp-dialog h3{margin:0 0 12px;color:#bbb;font:500 14px/1.2 "Exo 2",Arial,sans-serif;letter-spacing:0}
 .dp-dialog small{color:var(--mute);font-size:13px;font-weight:400}
 .dp-dialog :is(.dp-test,.dp-error){margin:16px 24px;padding:11px 14px;border-radius:12px;background:#3a1a0c;color:#ffc6a5;font-size:14px}
 .dp-dialog .dp-error{margin:0 24px 24px}
@@ -51,7 +51,7 @@
 .dp-amount{display:flex;align-items:center;gap:9px;height:64px;padding:0 16px;border-radius:12px;background:#141414;box-shadow:inset 0 0 0 1.5px var(--orange);cursor:text}
 .dp-amount:focus-within{box-shadow:inset 0 0 0 2px var(--hot),0 0 0 3px #ff702933}
 .dp-amount.bad{box-shadow:inset 0 0 0 2px #e5484d}
-.dp-amount i,.dp-amount input{color:#fff;font:700 26px/1 "Exo 2",Inter,Arial,sans-serif}
+.dp-amount>i,.dp-amount input{color:#fff;font:700 26px/1 "Exo 2",Arial,sans-serif}
 .dp-amount input{flex:1;width:100%;min-width:0;padding:0;border:0;outline:0;background:none;font-variant-numeric:tabular-nums}
 .dp-amount small{flex:none}
 .dp-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
@@ -81,7 +81,7 @@
 .dp-get>span+span{justify-items:end;white-space:nowrap}
 .dp-get strong{font-size:26px;font-weight:700;line-height:1.1}
 .dp-get>span+span small{color:var(--hot)}
-.dp-dialog .dp-go{display:block;width:100%;min-height:54px;padding:0 20px;border:0;border-radius:14px;background:var(--orange);color:#15100e;font:700 18px/1.2 "Exo 2",Inter,Arial,sans-serif}
+.dp-dialog .dp-go{display:block;width:100%;min-height:54px;padding:0 20px;border:0;border-radius:14px;background:var(--orange);color:#15100e;font:700 18px/1.2 "Exo 2",Arial,sans-serif}
 .dp-go i{margin-right:4px}
 .dp-dialog .dp-go:hover:not(:disabled){background:var(--hot)}
 .dp-dialog .dp-go:disabled{background:#3a3a3a;color:#bbb;cursor:default}
@@ -90,13 +90,13 @@
 .dp-dialog:has(.dp-order){width:min(560px,94vw)}
 .dp-order{display:grid;gap:16px;padding:20px 24px 28px}
 .dp-coinline{display:flex;align-items:center;gap:14px}
-.dp-coinline span{display:grid;line-height:1.25}
+.dp-coinline>span{display:grid;line-height:1.25}
 /* the warning already names the coin and the network */
 .dp-order:has(.dp-warn) .dp-coinline{display:none}
 .dp-warn{padding:13px 16px;border-radius:14px;background:var(--orange);color:#15100e;font-weight:700;line-height:1.4}
 .dp-copy{display:grid;gap:7px}
 .dp-copy>div{display:flex;align-items:stretch;border-radius:14px;background:#0d0d0d;overflow:hidden}
-.dp-copy code{flex:1;border:0;border-radius:0;background:none;min-width:0;padding:15px 16px;font:600 16px/1.4 "Exo 2",Inter,Arial,sans-serif;overflow-wrap:anywhere}
+.dp-copy code{flex:1;border:0;border-radius:0;background:none;min-width:0;padding:15px 16px;font:600 16px/1.4 "Exo 2",Arial,sans-serif;overflow-wrap:anywhere}
 .dp-copy button{flex:none;width:104px;border:0;background:#2a2a2a;font-weight:700}
 .dp-copy button:hover{background:#383838}
 .dp-copy button.done{background:#fff;color:#111}
@@ -104,7 +104,7 @@
 .dp-scan svg{flex:none;width:176px;height:176px;border-radius:10px}
 .dp-scan div{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
 .dp-scan b{font-size:18px;line-height:1.2}
-.dp-scan code{flex:none;padding:0;border:0;border-radius:0;background:none;font:500 14px/1.4 "Exo 2",Inter,Arial,sans-serif;overflow-wrap:anywhere}
+.dp-scan code{flex:none;padding:0;border:0;border-radius:0;background:none;font:500 14px/1.4 "Exo 2",Arial,sans-serif;overflow-wrap:anywhere}
 .dp-scan button{min-width:104px;margin-top:auto;padding:10px 16px;border:0;border-radius:10px;background:#2a2a2a;font-weight:700}
 .dp-scan button:hover{background:#383838}
 .dp-scan button.done{background:#fff;color:#111}
@@ -117,7 +117,22 @@
 .dp-status.good{color:var(--hot)}
 .dp-status.bad{color:#ff8a8d}
 .dp-extra{color:var(--hot);font-size:18px;font-weight:700}
-.dp-won{font:700 48px/1 "Exo 2",Inter,Arial,sans-serif}
+.dp-won{font:700 48px/1 "Exo 2",Arial,sans-serif}
+
+/* withdraw: the address picks the coin, so the coins are not buttons; the one it picked lights up */
+.dp-dialog .dp-to{padding-right:8px}
+.dp-dialog .dp-to input{font-size:16px;font-weight:600;text-overflow:ellipsis}
+.dp-to input::placeholder,.dp-amount input::placeholder{color:#777}
+.dp-to button{flex:none;height:46px;padding:0 18px;border:0;border-radius:10px;background:#2a2a2a;font-weight:700}
+.dp-to button:hover{background:#383838}
+.dp-to+.dp-fine{margin-top:10px}
+div.dp-coin{cursor:default;opacity:.75}
+div.dp-coin:hover{background:#1f1f1f}
+.dp-dialog .dp-coin.on{background:linear-gradient(#26211e,#5a2c15);box-shadow:inset 0 0 0 1.5px var(--orange);opacity:1}
+.dp-coin.on small{color:#ddc9be}
+.dp-coinline strong{margin-left:auto;font-size:24px;font-weight:700}
+.dp-dialog .dp-quiet{min-height:44px;border:0;border-radius:14px;background:none;color:#bbb;font-weight:600}
+.dp-dialog .dp-quiet:hover{background:#262626;color:#fff}
 
 @media (max-width:760px){
  /* phones: a sheet from the bottom, small enough to need no scrolling */
@@ -143,7 +158,8 @@
  .dp-card{padding:12px}
  .dp-dialog h3{margin-bottom:8px;font-size:13px}
  .dp-amount{height:48px;padding:0 14px}
- .dp-amount i,.dp-amount input{font-size:20px}
+ .dp-to button{height:36px;padding:0 14px}
+ .dp-amount>i,.dp-amount input{font-size:20px}
  .dp-quick button{height:34px}
  .dp-bonus{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:0 10px;padding:8px 12px}
  .dp-ticket{display:none}

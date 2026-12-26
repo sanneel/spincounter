@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -26,6 +26,7 @@
 <script defer src="/packs.js"></script>
 <script defer src="/qr.js"></script>
 <script defer src="/deposit.js"></script>
+<script defer src="/lobby-wallet.js"></script>
 <script defer src="/alerts.js"></script>
 <script defer src="/app.js"></script>
 </head>
@@ -75,8 +76,8 @@
      <a href="#/profile" data-route="profile">Profile</a>
      <a href="#/matches" data-route="matches">My matches</a>
      <button type="button" id="friendsMenu">Friends</button>
-     <a href="/wallet" id="walletLink" hidden>Wallet</a>
-     <a href="/wallet#withdraw" id="withdrawLink" hidden>Withdraw</a>
+     <a href="#/wallet" id="walletLink" data-route="wallet" hidden>Wallet</a>
+     <button type="button" id="withdrawLink" hidden>Withdraw</button>
      <a href="/admin" id="adminLink" hidden>Back office</a>
      <button type="button" id="logout">Sign out</button>
     </div>
@@ -145,7 +146,7 @@
      <details><summary>What counts as smurfing?</summary><p>Playing on an account below your real level. We compare FACEIT stats with the average for each level and look at how many matches an account has on FACEIT and Leetify. Flagged accounts see a warning; a flagged account that keeps winning here is banned.</p></details>
      <details><summary>Which map do we play?</summary><p>SpinCounter and 1v1 always play on their own map with their own rules. In 5v5 the player who opens the match chooses the map.</p></details>
      <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
-     <details><summary>What is SD?</summary><p>SD (SpinDollar) is SpinCounter's virtual money, shown with the orange <i class="coin-ic" title="SD (SpinDollar)">$</i> coin. While SpinCounter is in testing, SD have no cash value and no payments are processed. Every player starts with $1,000.</p></details>
+     <details><summary>What is SD?</summary><p>SD (SpinDollar) is SpinCounter's virtual money, shown with the orange <i class="coin-ic" title="SD (SpinDollar)">$</i> coin.<span class="sd-test" hidden> While SpinCounter is in testing, SD have no cash value and no payments are processed.</span><span class="sd-live" hidden> 1 SD is 1 USD. You get SD with crypto in Top Up, where the fees are shown before you pay.</span></p></details>
      <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
      <details><summary>How do I know my match is ready?</summary><p>While you sit at a table, the page plays a sound when the table is full and when the server is ready, and the browser tab shows the time left. In the match room you can also turn on browser notifications. Keep the page open: a phone may pause it when you switch to another app.</p></details>
      <details><summary>What can other players see about me?</summary><p>Your Steam name and picture, FACEIT level, matches, wins and the results of your last ten matches. Not your Steam ID or your balance. The leaderboard also shows SD won, and the X Leaderboard your biggest wheel win of the day.</p></details>
@@ -188,7 +189,7 @@
     <p id="rvError" class="error" role="alert" hidden></p>
     <button id="rvGo" type="button" class="rv-go">Play</button>
     <a id="rvLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam to play</a>
-    <p class="fine">SD (SpinDollar) is virtual money with no cash value while we test. Your entry is held when you sit down and comes back if you leave before the start.</p>
+    <p class="fine"><span class="sd-test" hidden>SD (SpinDollar) is virtual money with no cash value while we test. </span>Your entry is held when you sit down and comes back if you leave before the start.</p>
    </form>
   </dialog>
 
@@ -252,15 +253,15 @@
   </section>
  
   <section id="leaderboardView" class="page" hidden>
-   <div class="page-head lb-head">
+   <div class="page-head">
     <div><h1 class="x">Leaderboard</h1><p class="muted" id="lbNote">SD won in finished matches</p></div>
     <div class="lb-filters">
-     <div class="choice seg" id="lbPeriod" role="group" aria-label="Period"></div>
-     <div class="choice kind-tabs" id="lbMode" role="group" aria-label="Mode"></div>
+     <div class="filters" id="lbPeriod" role="group" aria-label="Period"></div>
+     <div class="filters" id="lbMode" role="group" aria-label="Mode"></div>
     </div>
    </div>
    <ol class="podium" id="lbPodium"></ol>
-   <ol class="card lb-list" id="lbList"></ol>
+   <ol class="lb-list" id="lbList"></ol>
   </section>
  
   <section id="promotionsView" class="page promos" hidden>
@@ -273,40 +274,61 @@
 
   <section id="matchesView" class="page" hidden>
    <div class="page-head"><h1 class="x">Your matches</h1><p class="muted" id="matchesSummary"></p></div>
-   <div class="card"><ul class="history" id="historyList"></ul></div>
+   <ul class="history" id="historyList"></ul>
   </section>
  
   <section id="profileView" class="page" hidden>
    <div class="card profile-head">
-    <span class="avatar xl" id="pfAvatar"></span>
-    <div class="pf-who">
-     <h1 id="pfName" class="x">—</h1>
-     <p class="pf-links"><span class="lvl-badge" id="pfLevel" hidden></span><a id="pfSteam" class="link" target="_blank" rel="noopener noreferrer">Steam profile</a></p>
+    <div class="pf-id">
+     <span class="avatar xl" id="pfAvatar"></span>
+     <div class="pf-who">
+      <h1 id="pfName" class="x">—</h1>
+      <p class="pf-links"><span class="badge" id="pfLevel" hidden></span><a id="pfSteam" class="link" target="_blank" rel="noopener noreferrer">Steam profile</a></p>
+     </div>
+    </div>
+    <div class="pf-stats">
+     <div><small>Balance</small><b id="pfBalance">—</b></div>
+     <div><small>Matches</small><b id="pfPlayed">—</b></div>
+     <div><small>Wins</small><b id="pfWins">—</b></div>
+     <div><small>Net result</small><b id="pfNet">—</b></div>
     </div>
    </div>
-   <div class="tiles">
-    <div class="tile"><small>Balance</small><b id="pfBalance">—</b></div>
-    <div class="tile"><small>Matches</small><b id="pfPlayed">—</b></div>
-    <div class="tile"><small>Wins</small><b id="pfWins">—</b></div>
-    <div class="tile"><small>Net result</small><b id="pfNet">—</b></div>
-   </div>
-   <div class="card panel faceit-card" id="pfFaceit" hidden>
-    <div class="panel-head"><h2 class="x">FACEIT</h2><a id="pfFaceitLink" class="link" target="_blank" rel="noopener noreferrer" hidden>FACEIT profile</a></div>
-    <div class="fc-row"><span class="lvl-big" id="pfFaceitLevel">–</span><p class="muted" id="pfFaceitSub"></p></div>
-    <div class="fc-stats" id="pfFaceitStats"></div>
-   </div>
-   <div class="card panel">
-    <div class="panel-head"><h2 class="x">Recent matches</h2><a href="#/matches" class="link">See all</a></div>
-    <ul class="history" id="pfHistory"></ul>
-   </div>
-   <div class="card panel">
-    <h2 class="x">Settings</h2>
-    <div class="setting"><span>Sound alerts</span><button type="button" class="btn" id="setSound" aria-pressed="true">On</button></div>
-    <div class="setting"><span>Browser notifications</span><button type="button" class="btn" id="setNotes" aria-pressed="false">Off</button></div>
-    <div class="setting"><span>Account</span><button type="button" class="btn" id="pfLogout">Sign out</button></div>
+   <div class="pf-cols">
+    <div>
+     <div class="list-head"><h2 class="x">Recent matches</h2><a href="#/matches" class="link">See all</a></div>
+     <ul class="history" id="pfHistory"></ul>
+    </div>
+    <div class="pf-side">
+     <div class="card panel" id="pfFaceit" hidden>
+      <div class="panel-head"><h2 class="x">FACEIT</h2><a id="pfFaceitLink" class="link" target="_blank" rel="noopener noreferrer" hidden>FACEIT profile</a></div>
+      <div class="fc-row"><span class="lvl-big" id="pfFaceitLevel">–</span><p class="muted" id="pfFaceitSub"></p></div>
+      <div class="fc-stats" id="pfFaceitStats"></div>
+     </div>
+     <div class="card panel">
+      <h2 class="x">Settings</h2>
+      <div class="setting"><span>Sound alerts</span><button type="button" class="switch" id="setSound" aria-label="Sound alerts" aria-pressed="true">On</button></div>
+      <div class="setting"><span>Notifications</span><button type="button" class="switch" id="setNotes" aria-label="Browser notifications" aria-pressed="false">Off</button></div>
+      <div class="setting"><span>Account</span><button type="button" class="btn sm" id="pfLogout">Sign out</button></div>
+     </div>
+    </div>
    </div>
   </section>
- 
+
+  <section id="walletView" class="page" hidden>
+   <div class="page-head"><h1 class="x">Wallet</h1></div>
+   <div class="card wl-top">
+    <div><small>Balance</small><div class="wl-sum"><b id="wlBalance">—</b><span id="wlBonus" title="Bonus: pays for SpinCounter entries" hidden></span></div></div>
+    <div class="wl-go"><a class="btn primary" href="/wallet">Top Up</a><button type="button" class="btn" id="wlOut" hidden>Withdraw</button></div>
+   </div>
+   <div class="card wl-offer" id="wlOffer" hidden>
+    <p id="wlLeft"></p>
+    <div class="wl-meter"><i id="wlBar"></i></div>
+    <details><summary>Bonus terms</summary><ul id="wlTerms"></ul></details>
+   </div>
+   <div class="list-head"><h2 class="x">History</h2><div class="filters" id="wlFilter" role="group" aria-label="Show"></div></div>
+   <ul class="history" id="wlRows"></ul>
+  </section>
+
   <section id="tableView" class="room" hidden>
    <div class="alert-ask" id="alertAsk" hidden><span>Get a notification when the table is full and when the server is ready.</span><button type="button" class="btn" id="alertAskYes">Turn on</button><button type="button" class="link" id="alertAskNo">Not now</button></div>
    <div class="stage" id="stage" hidden>
@@ -428,7 +450,7 @@
    </div>
   </section>
  </main>
- <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span class="sd-note"><i class="coin-ic" title="SD (SpinDollar)">$</i>SD = SpinDollar, SpinCounter's virtual money. It has no cash value while we test; no payments are processed.</span><a href="/terms">Terms and Conditions</a><span>Game art © Valve Corporation.</span></div></footer>
+ <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span class="sd-note"><i class="coin-ic" title="SD (SpinDollar)">$</i>SD = SpinDollar, SpinCounter's virtual money.<span class="sd-test" hidden> It has no cash value while we test.</span></span><a href="/terms">Terms and Conditions</a><span>Game art © Valve Corporation.</span></div></footer>
 </div>
 
 <dialog id="playerBox" class="review-dialog" aria-labelledby="plName">

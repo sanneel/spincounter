@@ -32,7 +32,7 @@ Turning this on puts the site in real-money mode, sandbox included: new accounts
 - Start from an empty database. One used with the sandbox is refused.
 - Render's free plan loses the database on every restart, and with it who paid what. Use a paid plan with a disk and `DATABASE_PATH`.
 - Set an alert channel (`ALERT_TELEGRAM_BOT_TOKEN` and `ALERT_TELEGRAM_CHAT_ID`, or `ALERT_WEBHOOK_URL`) to hear about deposits that need a review.
-- Update the FAQ and the footer in `public/index.html`: they say SD has no cash value and no payments are processed.
+- The FAQ, Create table and the footer change by themselves: the "no cash value" text only shows without live payments (`.sd-test`, `.sd-live` in `public/index.html`).
 
 ## What each status does
 
@@ -63,4 +63,25 @@ Off unless `CRYPTO_WITHDRAWALS_ENABLED=true`. They also need `ADMIN_STEAMID` and
 
 One open withdrawal per player and 5 requests in 24 hours. Bonus SD cannot be withdrawn.
 
-The server cannot send the coins itself: that takes the NOWPayments account password, a 2FA code for each payout and a server address on their whitelist.
+### Automatic payouts
+
+Off unless `NOWPAYMENTS_PAYOUT_EMAIL` and `NOWPAYMENTS_PAYOUT_PASSWORD` are both set. With them, steps 3 and 4 above become:
+
+3. After Approve the server prepares the payout and asks for the 6-digit code from NOWPayments, from the 2FA app or their email. Only that code releases the money. It is never stored.
+4. The server asks NOWPayments every 30 seconds how the payout is doing. `finished` marks the withdrawal paid with its transaction ID.
+
+Before turning it on, in the NOWPayments dashboard:
+
+- Put the server's outgoing IP address on the whitelist (Settings, Whitelist). It must be fixed and only yours, which Render's free plan does not give.
+- Ask partners@nowpayments.io to switch off the wallet address whitelist, or payouts to players' addresses are refused.
+- Turn on 2FA with an app.
+- Set "Withdrawal Fee Paid By" to Receiver in Payment Settings, or the network fee is taken from you and not from the amount.
+- Keep money in the coins players ask for. The server does not convert: with too little of a coin it says so, and the host converts under Balance and presses Send.
+
+What keeps a payout from going out twice:
+
+- NOWPayments moves nothing without the code and drops an unconfirmed payout after an hour.
+- While a payout exists, the server makes no second one, does not give the SD back and does not accept "Mark as paid", until NOWPayments itself says `rejected`.
+- `failed` is not final: they may still send it. Ask their support; the withdrawal waits.
+
+Whoever has the password still cannot send money without the 2FA code, but can see the account. Keep it only in the host's environment settings.
