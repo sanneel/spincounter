@@ -32,7 +32,7 @@ Turning this on puts the site in real-money mode, sandbox included: new accounts
 - Start from an empty database. One used with the sandbox is refused.
 - Render's free plan loses the database on every restart, and with it who paid what. Use a paid plan with a disk and `DATABASE_PATH`.
 - Set an alert channel (`ALERT_TELEGRAM_BOT_TOKEN` and `ALERT_TELEGRAM_CHAT_ID`, or `ALERT_WEBHOOK_URL`) to hear about deposits that need a review.
-- Update the FAQ and the footer in `public/index.html`: they say SD has no cash value and no payments are processed.
+- The FAQ, Create table and the footer change by themselves: the "no cash value" text only shows without live payments (`.sd-test`, `.sd-live` in `public/index.html`).
 
 ## What each status does
 

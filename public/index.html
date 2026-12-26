@@ -146,7 +146,7 @@
      <details><summary>What counts as smurfing?</summary><p>Playing on an account below your real level. We compare FACEIT stats with the average for each level and look at how many matches an account has on FACEIT and Leetify. Flagged accounts see a warning; a flagged account that keeps winning here is banned.</p></details>
      <details><summary>Which map do we play?</summary><p>SpinCounter and 1v1 always play on their own map with their own rules. In 5v5 the player who opens the match chooses the map.</p></details>
      <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
-     <details><summary>What is SD?</summary><p>SD (SpinDollar) is SpinCounter's virtual money, shown with the orange <i class="coin-ic" title="SD (SpinDollar)">$</i> coin. While SpinCounter is in testing, SD have no cash value and no payments are processed. Every player starts with $1,000.</p></details>
+     <details><summary>What is SD?</summary><p>SD (SpinDollar) is SpinCounter's virtual money, shown with the orange <i class="coin-ic" title="SD (SpinDollar)">$</i> coin.<span class="sd-test" hidden> While SpinCounter is in testing, SD have no cash value and no payments are processed.</span><span class="sd-live" hidden> 1 SD is 1 USD. You get SD with crypto in Top Up, where the fees are shown before you pay.</span></p></details>
      <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
      <details><summary>How do I know my match is ready?</summary><p>While you sit at a table, the page plays a sound when the table is full and when the server is ready, and the browser tab shows the time left. In the match room you can also turn on browser notifications. Keep the page open: a phone may pause it when you switch to another app.</p></details>
      <details><summary>What can other players see about me?</summary><p>Your Steam name and picture, FACEIT level, matches, wins and the results of your last ten matches. Not your Steam ID or your balance. The leaderboard also shows SD won, and the X Leaderboard your biggest wheel win of the day.</p></details>
@@ -189,7 +189,7 @@
     <p id="rvError" class="error" role="alert" hidden></p>
     <button id="rvGo" type="button" class="rv-go">Play</button>
     <a id="rvLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam to play</a>
-    <p class="fine">SD (SpinDollar) is virtual money with no cash value while we test. Your entry is held when you sit down and comes back if you leave before the start.</p>
+    <p class="fine"><span class="sd-test" hidden>SD (SpinDollar) is virtual money with no cash value while we test. </span>Your entry is held when you sit down and comes back if you leave before the start.</p>
    </form>
   </dialog>
 
@@ -450,7 +450,7 @@
    </div>
   </section>
  </main>
- <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span class="sd-note"><i class="coin-ic" title="SD (SpinDollar)">$</i>SD = SpinDollar, SpinCounter's virtual money.<span id="sdTest" hidden> It has no cash value while we test.</span></span><a href="/terms">Terms and Conditions</a><span>Game art © Valve Corporation.</span></div></footer>
+ <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span class="sd-note"><i class="coin-ic" title="SD (SpinDollar)">$</i>SD = SpinDollar, SpinCounter's virtual money.<span class="sd-test" hidden> It has no cash value while we test.</span></span><a href="/terms">Terms and Conditions</a><span>Game art © Valve Corporation.</span></div></footer>
 </div>
 
 <dialog id="playerBox" class="review-dialog" aria-labelledby="plName">
