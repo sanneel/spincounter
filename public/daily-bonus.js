@@ -99,16 +99,16 @@
   const d=data?.daily,on=ready();
   stages.forEach(b=>{b.disabled=!on;b.classList.toggle("ready",on);b.classList.toggle("locked",!on);});
   action.replaceChildren();drawRules();
-  if(!data||!d?.on){status.textContent="There is no daily bonus right now.";return;}
-  if(!data.signedIn){status.textContent="Sign in and pick a pack of coins every 24 hours.";action.append(btn("Sign in with Steam",null,"/auth/steam"));return;}
-  if(d.needsDeposit){status.textContent="Make your first deposit to unlock a free pick every 24 hours.";action.append(btn("Deposit",null,"/wallet"));return;}
+  if(!data||!d?.on){status.textContent="No daily bonus right now";return;}
+  if(!data.signedIn){status.textContent="";action.append(btn("Sign in with Steam",null,"/auth/steam"));return;}
+  if(d.needsDeposit){status.textContent="Unlocks with your first deposit";action.append(btn("Deposit",null,"/wallet"));return;}
   if(d.nextAt){
    const upd=()=>{const ms=d.nextAt-Date.now();if(ms<=0){d.nextAt=0;draw();dot();return;}status.replaceChildren(el("span","Next pick in "),el("b",left(ms),"db-clock"));};
    upd();tick=setInterval(upd,1000);
    if(d.last)action.append(el("p","Your last pack: "+cents(d.last.cents),"db-note"));
    return;
   }
-  status.textContent="Pick a pack. Only one opens for you.";
+  status.textContent="Pick a pack";
  }
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  async function open(choice){
@@ -135,8 +135,8 @@
    const best=Math.max(...r.packs),beat=r.packs.map((c,i)=>i!==choice&&c>r.cents?i:-1).filter(i=>i>=0);
    if(beat.length){const k=beat.sort((a,b)=>r.packs[b]-r.packs[a])[0];
     status.replaceChildren(el("span","So close! The "+PACKS[k].name.toLowerCase()+" pack had "),el("b",cents(r.packs[k]),"db-won"));}
-   else if(r.cents===best&&r.packs.filter(c=>c===best).length===1)status.replaceChildren(el("b","Best pick! ","db-won"),el("span","You got "+cents(r.cents)+", the top pack today."));
-   action.replaceChildren(el("p","Bonus balance: "+cents(Math.round(data.bonus.balance*100))+". Come back tomorrow and pick again.","db-note"));
+   else if(r.cents===best&&r.packs.filter(c=>c===best).length===1)status.replaceChildren(el("b","Best pick! ","db-won"),el("span","You got "+cents(r.cents)));
+   action.replaceChildren(el("p","Bonus balance: "+cents(Math.round(data.bonus.balance*100)),"db-note"));
   }catch(x){reset();status.textContent=x.message;await load();setTimeout(draw,1500);}
   finally{busy=false;}
  }

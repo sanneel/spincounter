@@ -56,20 +56,20 @@ h3{font-size:17px;font-weight:700}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .card{border:0;border-radius:18px;background:var(--surface)}
 
-/* buttons, in Spoter's manner: calm text, 44px, 12px corners; one solid action, quiet outlined ones */
-.btn{--ease:cubic-bezier(.4,0,.2,1);appearance:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border:1px solid transparent;border-radius:999px;background:var(--k2);color:var(--ink);font:800 14px/1.2 var(--text);letter-spacing:0;text-decoration:none;cursor:pointer;white-space:nowrap;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),transform .1s var(--ease)}
-.btn:hover{background:var(--k3)}
+/* buttons: round, 42px; one solid orange action, quiet dark ones */
+.btn{--ease:cubic-bezier(.4,0,.2,1);appearance:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.4em;min-height:42px;padding:0 19px;border:1px solid transparent;border-radius:999px;background:#262626;color:var(--ink);font:750 15px/1 var(--text);letter-spacing:0;text-decoration:none;cursor:pointer;white-space:nowrap;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),transform .1s var(--ease)}
+.btn:hover{background:#363636}
 .btn:active{transform:scale(.98)}
-.btn.primary{border-color:transparent;background:var(--accent);color:var(--on-accent)}
+.btn.primary{background:var(--accent);color:var(--on-accent);font-weight:850}
 .btn.primary:hover{background:var(--accent-hover)}
 .btn.light{border-color:transparent;background:var(--bone);color:var(--k)}
 .btn.light:hover{background:#fff}
-.btn.big{width:100%;min-height:54px;font-size:17px;border-radius:999px}
-.btn.sm{min-height:40px;padding:0 16px;font-size:14px}
+.btn.big{width:100%;min-height:48px;font-size:17px}
+.btn.sm{min-height:36px;padding:0 15px;font-size:14px}
 .btn.ghost{background:transparent}
 .btn.ghost:hover{background:var(--k3)}
 .btn.danger:hover{border-color:var(--loss);background:var(--loss);color:#fff}
-.btn:disabled,.btn.primary:disabled{border-color:var(--line);background:var(--raised);color:var(--muted);cursor:default;transform:none}
+.btn:disabled,.btn.primary:disabled{background:var(--raised);color:var(--muted);cursor:default;transform:none}
 .btn.icon{width:40px;min-height:40px;padding:0;border-color:transparent;border-radius:50%;background:transparent}
 .btn.icon:hover{border-color:var(--line-strong);background:transparent}
 .btn.icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -106,13 +106,6 @@ h3{font-size:17px;font-weight:700}
 :root[data-theme=light] .opt{background:#fff}
 :root[data-theme=light] .opt[aria-pressed=true]{background:var(--accent-tint)}
 .opt-sub{font-size:12px;font-weight:400;color:var(--muted)}
-.choice.seg{gap:2px;padding:3px;border:1px solid var(--line-strong);border-radius:var(--r);background:var(--k2)}
-.seg .opt{min-height:34px;padding:0 14px;border:0;border-radius:9px;background:none;color:var(--muted);font-size:13px}
-.seg .opt:hover{background:var(--k3);color:var(--ink)}
-.seg .opt[aria-pressed=true]{background:var(--accent);color:var(--on-accent);box-shadow:none}
-:root[data-theme=light] .choice.seg{background:#fff}
-:root[data-theme=light] .seg .opt{background:none}
-:root[data-theme=light] .seg .opt[aria-pressed=true]{background:var(--accent)}
 .field+.field{margin-top:24px}
 .field-label{margin-bottom:8px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 
@@ -126,12 +119,6 @@ h3{font-size:17px;font-weight:700}
 .facts dd{font-weight:700;text-align:right}
 
 /* open matches: cards */
-.kind-tabs .opt{min-height:36px;padding:0 14px;border-radius:999px;background:transparent;color:var(--muted);font-size:13px}
-.kind-tabs .opt:hover{background:var(--k3);color:var(--ink)}
-.kind-tabs .opt[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--page);box-shadow:none}
-:root[data-theme=light] .kind-tabs .opt{background:transparent}
-:root[data-theme=light] .kind-tabs .opt[aria-pressed=true]{background:var(--ink)}
-.kind-tabs{gap:8px}
 .empty{grid-column:1/-1;padding:28px 20px;border:1px dashed var(--line-strong);border-radius:var(--r);color:var(--muted);font-size:14px;text-align:center}
 .empty .link{margin-left:4px}
 
@@ -227,7 +214,8 @@ h3{font-size:17px;font-weight:700}
 .room-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-top:16px;padding:24px}
 .room-title{min-width:0}
 .room-title h1{font-size:clamp(28px,2.6vw,40px)}
-.tv-meta{display:flex;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:14px;font-weight:600}
+.tv-meta{display:flex;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:14px;font-weight:600;align-items:center}
+.tv-meta li:has(.lv-ends){display:flex;align-items:center}
 .tv-meta li+li::before{content:"\00B7";margin:0 8px}
 .room-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:10px}
 .room-tools:empty{display:none}
@@ -320,14 +308,13 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 14
 .flag-note p{margin:4px 0 0;font-size:14px;color:var(--ink-2)}
 .ptag{margin-left:8px;padding:1px 6px;border-radius:4px;background:#3a2f0c;color:var(--warn);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;vertical-align:1px}
 
-/* FACEIT level */
-.lvl{flex:none;display:inline-grid;place-items:center;min-width:20px;height:18px;padding:0 4px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--ink);font-size:11px;font-weight:800;line-height:1}
-/* FACEIT's level steps: 1 grey, 2-3 green, 4-7 yellow, 8-9 orange, 10 red */
-.l1{--lv:#eeeeee}.l2{--lv:#1ce400}.l4{--lv:#ffc800}.l8{--lv:#ff6309}.l10{--lv:#fe1f00}
-.lvl{background:none;box-shadow:inset 0 0 0 1.5px var(--lv);color:var(--lv);border-radius:50%;min-width:20px;height:20px;padding:0}
-.lvl-top{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px 0 12px;border-radius:999px;background:#161616;color:var(--muted);text-decoration:none;font-size:11px;font-weight:700}
-.lvl-top b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--lv);color:var(--lv);font-size:12px;font-weight:800}
-.lvl-big{display:inline-grid;place-items:center;flex:none;width:56px;height:56px;border-radius:50%;box-shadow:inset 0 0 0 3px var(--lv);color:var(--lv);font-size:24px;font-weight:800}
+/* FACEIT level badge (levels.js) */
+.fc-lvl{flex:none;display:inline-block;width:28px;height:28px;vertical-align:middle}
+.lvl-top .fc-lvl{width:30px;height:30px}
+.lvl-top{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 3px 0 12px;border-radius:999px;background:#161616;color:var(--muted);text-decoration:none;font-size:11px;font-weight:700}
+.lvl-top b{display:inline-flex}
+.lvl-big{display:inline-grid;place-items:center;flex:none;width:60px;height:60px;border-radius:50%;background:#131213;color:var(--muted);font-size:24px;font-weight:800}
+.lvl-big .fc-lvl{width:60px;height:60px}
 .fc-row{display:flex;align-items:center;gap:16px;margin-top:12px}
 .fc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
 .fc-stats div{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r)}

@@ -37,7 +37,7 @@ const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length
 // The files in public/ the server sends, and nothing else: path -> [file, content type].
 const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webp:'image/webp',avif:'image/avif',woff2:'font/woff2'};
 const PUBLIC=[
- ...['app','clips','coin','daily-bonus','lobby-promos','promo','promo-terms','theme','wallet','admin'].map(f=>f+'.js'),
+ ...['app','clips','coin','levels','daily-bonus','lobby-promos','promo','promo-terms','theme','wallet','admin'].map(f=>f+'.js'),
  ...['style','coin','lobby','lobby-promos','daily-bonus','promo','wallet','admin'].map(f=>f+'.css'),
  'logo.svg',...['promo/promo-hero','promo/invite','promo/cup','promo/chip-bonus','banners/operator-ember'].map(f=>'assets/'+f+'.avif'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),

@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/lobby-promos.css">
 <link rel="stylesheet" href="/daily-bonus.css">
 <script defer src="/coin.js"></script>
+<script defer src="/levels.js"></script>
 <script defer src="/clips.js"></script>
 <script defer src="/promo.js"></script>
 <script defer src="/promo-terms.js"></script>
@@ -114,12 +115,12 @@
    </section>
 
    <section id="recentSec" class="block" aria-labelledby="recentTitle" hidden>
-    <div class="line"><div><h1 id="recentTitle">Recent results</h1><p class="sub">Finished matches, newest first</p></div></div>
+    <div class="line"><h1 id="recentTitle">Recent results</h1></div>
     <div class="reel-frame"><ul class="feed reel" id="feed"></ul></div>
    </section>
 
    <section id="faq" class="block" aria-labelledby="faqTitle">
-    <div class="line"><div><h1 id="faqTitle">How to play</h1><p class="sub">SD, matches and the game server</p></div></div>
+    <div class="line"><h1 id="faqTitle">How to play</h1></div>
     <div class="card faq">
      <details><summary>How does a SpinCounter match work?</summary><p>Four players meet in two semifinals and a final on SpinCounter's own map. The winner of the final takes the prize.</p></details>
      <details><summary>How is the SpinCounter prize decided?</summary><p>By the wheel. It spins once all four players are ready, and the winner of the final takes what it lands on, a multiple of the entry. These are the real chances:</p><ul class="legend" id="wheelLegend" aria-label="What the wheel pays"></ul><p>Every spin can be checked. When a match opens we show a hash of a secret seed; after the spin the seed is shown. The result is HMAC-SHA256(seed, match id), so it was fixed before anyone sat down.</p></details>
@@ -129,7 +130,8 @@
      <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
      <details><summary>What is SD?</summary><p>SD (SpinDollar) is SpinCounter's virtual money, shown with the orange <i class="coin-ic" title="SD (SpinDollar)">$</i> coin. While SpinCounter is in testing, SD have no cash value and no payments are processed. Every player starts with $1,000.</p></details>
      <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
-     <details><summary>When do I get my entry back?</summary><p>If you leave a match before it starts, if the server fails to start, or if the match is cancelled. A match that runs past the time limit is cancelled and refunded too.</p></details>
+     <details><summary>What does SpinCounter take?</summary><p><span id="faqFee">10%</span> of the pot in 1v1 and 5v5. The prize you see before you join already has it taken off.</p></details>
+     <details><summary>When do I get my entry back?</summary><p>If you leave a match before it starts, if the server fails to start, or if the match is cancelled. A match that runs past the time limit is cancelled and refunded too. If a party leader paid for everyone, refunds and winnings for those seats go to the leader.</p></details>
      <details><summary>What if a player never joins the server?</summary><p>The player who opened the match can cancel it while it runs, and every entry goes back.</p></details>
     </div>
    </section>
@@ -138,34 +140,30 @@
   <dialog id="review" class="review-dialog" aria-labelledby="rvTitle">
    <form method="dialog" class="rv">
     <div class="rv-head"><h2 id="rvTitle">SpinCounter</h2><button class="rv-close" value="close" aria-label="Close">×</button></div>
-    <p class="rv-sub" id="rvSub"></p>
-    <!-- a new table: everything is picked here; the lobby's mode is only the starting point -->
-    <div class="field" id="rvModeField" hidden><div class="field-label">Game mode</div><div class="choice seg rv-modes" id="rvModePick"></div></div>
-    <div class="field" id="stakeField" hidden><div class="field-label">Entry <small>SD</small></div>
-     <div class="stake-row"><div class="choice seg" id="stakePick"></div>
-      <button type="button" class="stake-own" id="stakeOwn" aria-pressed="false" aria-controls="stakeInputBox" title="Your own amount" aria-label="Enter your own amount"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4"/></svg></button></div>
-     <label class="stake-input" id="stakeInputBox" hidden><input id="stakeInput" type="number" inputmode="numeric" step="1" aria-label="Your entry in SD" placeholder="Amount"><span class="coin-ic" title="SD (SpinDollar)">$</span></label>
-     <p class="lv-note" id="stakeNote" hidden></p></div>
-    <!-- 5v5 with a party: everyone in it sits on one team -->
-    <div class="field" id="rvPartyField" hidden><div class="field-label">Your party <small id="rvPartyCount"></small></div><ul class="rv-party" id="rvParty"></ul><div class="choice seg rv-pay" id="rvPayPick" role="group" aria-label="Who pays" hidden></div><p class="lv-note" id="rvPartyNote"></p></div>
-    <div class="field" id="rvMapField" hidden><div class="field-label">Map</div><div class="choice seg" id="rvMapPick"></div></div>
-    <div class="field" id="levelField" hidden><div class="field-label">Who can join</div><div class="choice seg" id="levelPick"></div>
-     <div class="lv-range-pick"><label>Lowest FACEIT level<select id="lvMin"></select></label><label>Highest FACEIT level<select id="lvMax"></select></label></div>
-     <p class="lv-note" id="levelNote"></p></div>
-    <div class="field" id="regionField" hidden><div class="field-label">Server region</div><div class="choice seg" id="regionPick"></div></div>
-    <dl class="rv-facts">
-     <div><dt>Entry</dt><dd id="rvEntry">—</dd></div>
-     <div><dt>Maximum loss</dt><dd id="rvLoss">—</dd></div>
-     <div><dt id="rvPrizeLabel">Prize</dt><dd id="rvPrize">—</dd></div>
-     <div id="rvFeeRow" hidden><dt>Commission</dt><dd id="rvFee">—</dd></div>
-     <div id="rvMapRow"><dt>Map</dt><dd id="rvMap">—</dd></div>
-     <div id="rvLevelsRow" hidden><dt>Levels</dt><dd id="rvLevels">—</dd></div>
-     <div><dt>Players</dt><dd id="rvSeats">—</dd></div>
-    </dl>
-    <p id="rvError" class="error" role="alert" hidden></p>
-    <button id="rvGo" type="button" class="rv-go">Play</button>
-    <a id="rvLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam to play</a>
-    <p class="fine">SD (SpinDollar) is virtual money with no cash value while we test. Your entry is held when you sit down and comes back if you leave before the start.</p>
+    <div class="rv-body">
+     <!-- a new table: everything is picked here; the lobby's mode is only the starting point -->
+     <div class="field" id="rvModeField" hidden><div class="field-label">Game mode</div><div class="rv-tiles pics" id="rvModePick" role="group" aria-label="Game mode"></div></div>
+     <div class="field" id="stakeField" hidden><div class="field-label">Entry</div>
+      <div class="rv-tiles" id="stakePick" role="group" aria-label="Entry in SD"></div>
+      <label class="stake-input" id="stakeInputBox" hidden><input id="stakeInput" type="number" inputmode="numeric" step="1" aria-label="Your entry in SD" placeholder="Amount"><span class="coin-ic" title="SD (SpinDollar)">$</span></label></div>
+     <!-- which FACEIT levels may sit down: tap one level, then another to make a range -->
+     <div class="field" id="levelField" hidden><div class="field-label">FACEIT level <b id="levelNow">Anyone</b><button type="button" id="levelClear" hidden>Clear</button></div>
+      <div class="lv-strip" id="levelStrip" role="group" aria-label="FACEIT levels that can join"></div></div>
+     <div class="field" id="rvMapField" hidden><div class="field-label">Map</div><div class="rv-tiles pics maps3" id="rvMapPick" role="group" aria-label="Map"></div></div>
+     <div class="field" id="regionField" hidden><div class="field-label">Server region</div><div class="rv-tiles wrap" id="regionPick" role="group" aria-label="Server region"></div></div>
+     <!-- 5v5 with a party: everyone in it sits on one team -->
+     <div class="field" id="rvPartyField" hidden><div class="field-label">Your party <small id="rvPartyCount"></small></div><ul class="rv-party" id="rvParty"></ul><div class="rv-tiles rv-pay" id="rvPayPick" role="group" aria-label="Who pays" hidden></div></div>
+    </div>
+    <div class="rv-foot">
+     <div class="rv-sum">
+      <div><span>You pay</span><b id="rvLoss">—</b></div>
+      <div><span>Prize</span><b id="rvPrize">—</b></div>
+     </div>
+     <p class="rv-facts" id="rvFacts"></p>
+     <p id="rvError" class="error" role="alert" hidden></p>
+     <button id="rvGo" type="button" class="rv-go">Play</button>
+     <a id="rvLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam</a>
+    </div>
    </form>
   </dialog>
 
@@ -198,17 +196,16 @@
   <section id="signinView" class="page" hidden>
    <div class="card panel signin">
     <h1 class="x">Sign in to see your profile</h1>
-    <p class="muted">Your matches, wins and balance live on your Steam account.</p>
     <a href="/auth/steam" class="btn primary big">Sign in with Steam</a>
    </div>
   </section>
  
   <section id="leaderboardView" class="page" hidden>
    <div class="page-head lb-head">
-    <div><h1 class="x">Leaderboard</h1><p class="muted" id="lbNote">SD won in finished matches</p></div>
+    <h1 class="x">Leaderboard</h1>
     <div class="lb-filters">
-     <div class="choice seg" id="lbPeriod" role="group" aria-label="Period"></div>
-     <div class="choice kind-tabs" id="lbMode" role="group" aria-label="Mode"></div>
+     <div class="choice" id="lbPeriod" role="group" aria-label="Period"></div>
+     <div class="choice" id="lbMode" role="group" aria-label="Mode"></div>
     </div>
    </div>
    <ol class="podium" id="lbPodium"></ol>
@@ -325,7 +322,6 @@
      <div id="matchBox" hidden>
       <div class="card panel server" id="connection" hidden>
        <div class="panel-head"><h2 class="x">Game server</h2><span class="badge ok">Ready to join</span></div>
-       <p class="muted">Open CS2, then connect with Steam or paste the address into the console (~).</p>
        <div class="connect">
         <code id="ip"></code>
         <button id="copy" class="btn">Copy</button>
@@ -376,7 +372,7 @@
    </div>
   </section>
  </main>
- <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span class="sd-note"><i class="coin-ic" title="SD (SpinDollar)">$</i>SD = SpinDollar, SpinCounter's virtual money. It has no cash value while we test; no payments are processed.</span><span>Game art © Valve Corporation.</span></div></footer>
+ <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span>Game art © Valve Corporation.</span></div></footer>
 </div>
 
 <dialog id="info" class="info-dialog" aria-labelledby="infoTitle"><h2 id="infoTitle"></h2><div id="infoText"></div><button type="button" id="infoClose">Close</button></dialog>
