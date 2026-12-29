@@ -115,9 +115,8 @@
 .dp-status{font-size:17px;font-weight:700}
 .dp-left{float:right;color:var(--hot);font-variant-numeric:tabular-nums}
 .dp-status.good{color:var(--hot)}
+.dp-mid{text-align:center}
 .dp-status.bad{color:#ff8a8d}
-.dp-extra{color:var(--hot);font-size:18px;font-weight:700}
-.dp-won{font:700 48px/1 "Exo 2",Arial,sans-serif}
 
 /* withdraw: the address picks the coin, so the coins are not buttons; the one it picked lights up */
 .dp-dialog .dp-to{padding-right:8px}
@@ -134,6 +133,30 @@ div.dp-coin:hover{background:#1f1f1f}
 .dp-dialog .dp-quiet{min-height:44px;border:0;border-radius:14px;background:none;color:#bbb;font-weight:600}
 .dp-dialog .dp-quiet:hover{background:#262626;color:#fff}
 
+/* the cards in the corner: how a top-up is doing, while the player is somewhere else on the site */
+.dp-notes{--orange:#ff7029;--hot:#ff8849;position:fixed;right:20px;bottom:20px;z-index:6;display:grid;gap:10px;width:min(360px,calc(100vw - 20px));color:#fff;font:500 14px/1.4 "Exo 2",Arial,sans-serif}
+.dp-note{display:flex;align-items:flex-start;gap:12px;padding:14px 10px 14px 14px;border-radius:18px;background:#1f1f1f;box-shadow:0 18px 44px #000c,inset 0 0 0 1px #343434;animation:dp-in .25s cubic-bezier(.2,.9,.3,1)}
+.dp-note.done{background:linear-gradient(#26211e,#5a2c15);box-shadow:0 18px 44px #000c,inset 0 0 0 1.5px var(--orange)}
+.dp-note>div{display:grid;flex:1;justify-items:start;gap:2px;min-width:0}
+.dp-note b{font-size:16px;font-weight:700;line-height:1.3}
+.dp-note small{color:#bbb;font-size:14px}
+.dp-note.done small{color:#f0d3c4}
+.dp-note .dp-left{float:none}
+.dp-note i{font-style:normal}
+.dp-note button{border:0;color:inherit;font:inherit;cursor:pointer}
+.dp-note div button{min-height:38px;margin-top:9px;padding:0 16px;border-radius:10px;background:var(--orange);color:#15100e;font-weight:700}
+.dp-note div button:hover{background:var(--hot)}
+.dp-note .dp-close{display:grid;flex:none;place-items:center;width:32px;height:32px;margin-top:-5px;padding:0;border-radius:50%;background:none;color:#bbb;font-size:24px;line-height:1}
+.dp-note .dp-close:hover{background:#fff2;color:#fff}
+.dp-note button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (max-width:900px){
+ .dp-notes{right:10px;bottom:calc(10px + env(safe-area-inset-bottom))}
+ /* above the lobby's bottom bar */
+ body:has(#tabbar) .dp-notes{bottom:calc(82px + env(safe-area-inset-bottom))}
+}
+
+/* tablets: four coins side by side are too narrow for their names */
+@media (min-width:761px) and (max-width:900px){.dp-coins{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){
  /* phones: a sheet from the bottom, small enough to need no scrolling */
  .dp-dialog,.dp-dialog:has(.dp-order){width:100%;max-width:100%;max-height:100dvh;margin:auto 0 0;border-radius:20px 20px 0 0;font-size:14px}
@@ -187,4 +210,4 @@ div.dp-coin:hover{background:#1f1f1f}
  .dp-status{font-size:15px}
  .dp-dialog :is(.dp-test,.dp-error){margin:8px 16px;padding:7px 12px;font-size:12px}
 }
-@media (prefers-reduced-motion:reduce){.dp-dialog,.dp-dialog *{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.dp-dialog,.dp-dialog *,.dp-note{animation:none!important;transition:none!important}}

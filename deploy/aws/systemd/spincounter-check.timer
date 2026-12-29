@@ -1,0 +1,9 @@
+[Unit]
+Description=Every minute: does SpinCounter answer
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

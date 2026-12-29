@@ -65,7 +65,7 @@ export function startFailure(e){
  return 'The server could not start: '+msg.slice(0,140)+tail;
 }
 
-// Money in memory, for a lobby without a database. store.mjs has the same three moves on disk.
+// Money in memory, for a lobby without a database. store.mjs has the same moves on disk.
 export function memoryLedger(balances){
  const held=new Map();
  const balance=id=>balances.get(id)??START_BALANCE;
@@ -73,6 +73,7 @@ export function memoryLedger(balances){
  return {balance,
   hold(id,table,amount){add(id,-amount);held.set(table+' '+id,amount);},
   release(id,table){const key=table+' '+id;if(held.has(key)){add(id,held.get(key));held.delete(key);}},
+  shrink(id,table,amount){const key=table+' '+id;add(id,held.get(key)-amount);held.set(key,amount);},
   settle(table,payouts){for(const key of held.keys())if(key.startsWith(table+' '))held.delete(key);for(const [id,n] of payouts)add(id,n);},
  };
 }
@@ -260,7 +261,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   for(const p of payers){
    if(out.has(p))continue;
    const n=seats(t).filter(s=>(s.paidBy||s.id)===p).length;
-   ledger.release(p,t.id);if(n)ledger.hold(p,t.id,t.stake*n,{useBonus:false});
+   if(n)ledger.shrink(p,t.id,t.stake*n);else ledger.release(p,t.id);
   }
   return out;
  }

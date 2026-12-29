@@ -1,0 +1,8 @@
+[Unit]
+Description=Tell CloudWatch whether SpinCounter answers
+
+[Service]
+Type=oneshot
+User=spincounter
+EnvironmentFile=/etc/spincounter.conf
+ExecStart=/usr/local/bin/spincounter-check

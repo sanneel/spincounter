@@ -18,7 +18,8 @@
  font:15px/1.5 var(--text);
  font-synthesis-weight:none;
 }
-*{box-sizing:border-box}
+/* Archivo and Barlow have a narrow space: without this the words run together in the bold sizes */
+*{box-sizing:border-box;word-spacing:.08em}
 html{scroll-behavior:smooth;scroll-padding-top:96px}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--page);color:var(--ink);font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-font-smoothing:antialiased}
 [hidden]{display:none!important}

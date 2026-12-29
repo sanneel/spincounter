@@ -21,10 +21,15 @@ async function start(path){
  const post=(p,cookie,payload)=>fetch(base+p,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',cookie:cookie??'','Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
  const state=async cookie=>(await fetch(base+'/api/state',{headers:{cookie}})).json();
  const login=async id=>(await post('/api/test-login',null,{id})).headers.getSetCookie()[0].split(';')[0];
- const stop=async()=>{app.server.closeAllConnections();await new Promise(r=>app.server.close(r));app.store.close();};
- return {post,state,login,stop};
+ return {base,app,post,state,login,stop:app.stop};
 }
 const tick=()=>new Promise(r=>setTimeout(r,60));
+
+test('the health check fails when the database does not answer',async t=>{
+ const {path}=tmp(t),{base,app}=await start(path),health=()=>fetch(base+'/healthz').then(r=>r.status);
+ t.after(()=>app.server.closeAllConnections());t.after(()=>app.server.close());
+ assert.equal(await health(),200);app.store.close();assert.equal(await health(),503);
+});
 
 test('a restart keeps balances and sign-ins, and returns stakes held by tables that ended with it',async t=>{
  const {path,closeLater}=tmp(t);

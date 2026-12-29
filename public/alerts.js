@@ -27,7 +27,7 @@
     end:[[523,0,.18],[392,.2,.3]]
   };
   function play(name){
-    if(!sound||audio?.state!=="running")return;
+    if(!name||!sound||audio?.state!=="running")return;
     for(const [hz,at,len] of TUNES[name]){
       const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at;
       o.type="triangle";o.frequency.value=hz;
@@ -133,5 +133,5 @@
     const plain=()=>setInterval(beat,500);
     try{const w=new Worker("/ticker.js");w.onmessage=beat;w.onerror=()=>{w.terminate();plain();};}catch{plain();}
   }
-  window.spinAlerts={update,ticker,wanted:()=>sound||notesOn()};
+  window.spinAlerts={update,tell,ticker,wanted:()=>sound||notesOn()};
 })();

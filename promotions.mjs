@@ -68,7 +68,7 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
   CREATE TABLE IF NOT EXISTS links(user TEXT NOT NULL,kind TEXT NOT NULL,hash TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(user,kind,hash));
   CREATE INDEX IF NOT EXISTS links_hash ON links(kind,hash);
   -- One running bonus per player; a new grant while one runs is added to it.
-  CREATE TABLE IF NOT EXISTS offers(id INTEGER PRIMARY KEY,user TEXT NOT NULL,kinds TEXT NOT NULL,granted INTEGER NOT NULL,wager_total INTEGER NOT NULL,wager_left INTEGER NOT NULL,cash_cap INTEGER NOT NULL,expires INTEGER NOT NULL,status TEXT NOT NULL,note TEXT,at INTEGER NOT NULL,done_at INTEGER);
+  CREATE TABLE IF NOT EXISTS offers(id INTEGER PRIMARY KEY,user TEXT NOT NULL,kinds TEXT NOT NULL,granted NUMERIC NOT NULL,wager_total NUMERIC NOT NULL,wager_left NUMERIC NOT NULL,cash_cap NUMERIC NOT NULL,expires INTEGER NOT NULL,status TEXT NOT NULL,note TEXT,at INTEGER NOT NULL,done_at INTEGER);
   CREATE INDEX IF NOT EXISTS offers_user ON offers(user,status);
   CREATE TABLE IF NOT EXISTS optins(user TEXT NOT NULL,offer TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(user,offer));
   -- who already had a first-deposit bonus (it is given once per person, linked accounts included)
@@ -86,7 +86,7 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
   CREATE TABLE IF NOT EXISTS daily_drops(id INTEGER PRIMARY KEY,user TEXT NOT NULL,at INTEGER NOT NULL,cents INTEGER NOT NULL,granted INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX IF NOT EXISTS daily_drops_user ON daily_drops(user,at);`);
  // what the two other packs showed (cents, comma separated), added after the table first shipped
- if(!new Set(db.prepare('PRAGMA table_info(daily_drops)').all().map(c=>c.name)).has('others'))db.exec('ALTER TABLE daily_drops ADD COLUMN others TEXT');
+ if(!db.columns('daily_drops').has('others'))db.exec('ALTER TABLE daily_drops ADD COLUMN others TEXT');
  const q={
   addSpin:db.prepare('INSERT INTO wheel_spins(user,deposit,at,expires) VALUES(?,?,?,?)'),
   spinsSince:db.prepare('SELECT COUNT(*) AS n FROM wheel_spins WHERE user=? AND at>=?'),
@@ -98,27 +98,27 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
   lastPack:db.prepare('SELECT at,cents FROM daily_drops WHERE user=? ORDER BY at DESC LIMIT 1'),
   packsRecent:db.prepare('SELECT d.*,p.name FROM daily_drops d LEFT JOIN profiles p ON p.user=d.user ORDER BY d.at DESC LIMIT ?'),
   spinsRecent:db.prepare('SELECT w.*,p.name FROM wheel_spins w LEFT JOIN profiles p ON p.user=w.user ORDER BY w.at DESC LIMIT ?'),
-  link:db.prepare('INSERT OR IGNORE INTO links(user,kind,hash,at) VALUES(?,?,?,?)'),
+  link:db.prepare('INSERT INTO links(user,kind,hash,at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING'),
   linked:db.prepare('SELECT 1 FROM links a JOIN links b ON a.kind=b.kind AND a.hash=b.hash WHERE a.user=? AND b.user=? LIMIT 1'),
   linkedTo:db.prepare('SELECT DISTINCT b.user,b.kind FROM links a JOIN links b ON a.kind=b.kind AND a.hash=b.hash AND b.user<>a.user WHERE a.user=? LIMIT 50'),
   deposits:db.prepare("SELECT COUNT(*) AS n FROM ledger WHERE user=? AND kind='deposit'"),
   offer:db.prepare("SELECT * FROM offers WHERE user=? AND status='active'"),
   addOffer:db.prepare("INSERT INTO offers(user,kinds,granted,wager_total,wager_left,cash_cap,expires,status,at) VALUES(?,?,?,?,?,?,?,'active',?)"),
-  growOffer:db.prepare('UPDATE offers SET kinds=?,granted=ROUND(granted+?,2),wager_total=ROUND(wager_total+?,2),wager_left=ROUND(wager_left+?,2),cash_cap=ROUND(cash_cap+?,2),expires=MAX(expires,?) WHERE id=?'),
-  wager:db.prepare('UPDATE offers SET wager_left=MAX(0,ROUND(wager_left-?,2)) WHERE id=?'),
+  growOffer:db.prepare('UPDATE offers SET kinds=?,granted=ROUND(granted+?,2),wager_total=ROUND(wager_total+?,2),wager_left=ROUND(wager_left+?,2),cash_cap=ROUND(cash_cap+?,2),expires=GREATEST(expires,?) WHERE id=?'),
+  wager:db.prepare('UPDATE offers SET wager_left=GREATEST(0,ROUND(wager_left-?,2)) WHERE id=?'),
   closeOffer:db.prepare('UPDATE offers SET status=?,note=?,done_at=? WHERE id=?'),
   expired:db.prepare("SELECT * FROM offers WHERE status='active' AND expires<?"),
   offersRecent:db.prepare("SELECT o.*,p.name FROM offers o LEFT JOIN profiles p ON p.user=o.user ORDER BY (o.status='active') DESC,o.at DESC LIMIT ?"),
-  optin:db.prepare('INSERT OR IGNORE INTO optins(user,offer,at) VALUES(?,?,?)'),
+  optin:db.prepare('INSERT INTO optins(user,offer,at) VALUES(?,?,?) ON CONFLICT DO NOTHING'),
   optout:db.prepare('DELETE FROM optins WHERE user=? AND offer=?'),
   optedIn:db.prepare('SELECT 1 FROM optins WHERE user=? AND offer=?'),
   hadFirst:db.prepare('SELECT 1 FROM first_bonus WHERE user=?'),
-  markFirst:db.prepare('INSERT OR IGNORE INTO first_bonus(user,at) VALUES(?,?)'),
+  markFirst:db.prepare('INSERT INTO first_bonus(user,at) VALUES(?,?) ON CONFLICT DO NOTHING'),
   code:db.prepare('SELECT code FROM ref_codes WHERE user=?'),
   byCode:db.prepare('SELECT user FROM ref_codes WHERE code=?'),
-  addCode:db.prepare('INSERT OR IGNORE INTO ref_codes(user,code) VALUES(?,?)'),
+  addCode:db.prepare('INSERT INTO ref_codes(user,code) VALUES(?,?) ON CONFLICT DO NOTHING'),
   referral:db.prepare('SELECT * FROM referrals WHERE friend=?'),
-  addReferral:db.prepare('INSERT OR IGNORE INTO referrals(friend,referrer,status,at,note) VALUES(?,?,?,?,?)'),
+  addReferral:db.prepare('INSERT INTO referrals(friend,referrer,status,at,note) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING'),
   setReferral:db.prepare('UPDATE referrals SET status=?,note=? WHERE friend=?'),
   friendBonusGiven:db.prepare('UPDATE referrals SET friend_bonus=1 WHERE friend=?'),
   recentRefs:db.prepare('SELECT COUNT(*) AS n FROM referrals WHERE referrer=? AND at>=?'),

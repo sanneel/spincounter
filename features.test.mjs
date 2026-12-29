@@ -205,3 +205,18 @@ test('the terms are one click away and stay marked as a draft until the site mat
  assert.equal(terms.text.includes('terms-draft'),/\[[^\]]+\]/.test(terms.text)||/wheelLegend|packsHome/.test(home.text));
  assert.doesNotMatch(terms.text,/\sstyle=|\sonclick=|<script>/);
 });
+
+test('paused before an update: nobody starts or joins a match, and it is kept for after the restart',async t=>{
+ const {app,get,post,users}=await site(t);const [host,b,c]=users,table={kind:'classic',format:'1v1',stake:10};
+ assert.equal((await post('/api/tables',b,table)).status,200);
+ const id=(await get('/api/state',b)).body.table.id;
+ assert.equal((await post('/api/admin/pause',b,{on:true})).status,404);
+ assert.equal((await post('/api/admin/pause',host,{on:true})).status,200);
+ assert.equal((await get('/api/admin/overview',host)).body.paused,true);assert.equal(app.store.meta('tables_paused'),'yes');
+ for(const [path,body] of [['/api/tables',table],['/api/play',table],['/api/challenge',{stake:10}],['/api/join',{tableId:id}]]){
+  const r=await post(path,c,body);assert.equal(r.status,503,path);assert.match((await r.json()).error,/paused/);
+ }
+ assert.equal((await post('/api/leave',b,{})).status,200,'leaving still works');
+ assert.equal((await post('/api/admin/pause',host,{on:false})).status,200);
+ assert.equal((await post('/api/tables',c,table)).status,200);
+});

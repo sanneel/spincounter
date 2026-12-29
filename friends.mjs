@@ -10,7 +10,7 @@ export function makeFriends({store,now=()=>Date.now()}){
   CREATE INDEX IF NOT EXISTS friends_b ON friends(b);`);
  const q={
   pair:db.prepare('SELECT asker,state,at FROM friends WHERE a=? AND b=?'),
-  put:db.prepare('INSERT OR REPLACE INTO friends(a,b,asker,state,at) VALUES(?,?,?,?,?)'),
+  put:db.prepare('INSERT INTO friends(a,b,asker,state,at) VALUES(?,?,?,?,?) ON CONFLICT(a,b) DO UPDATE SET asker=excluded.asker,state=excluded.state,at=excluded.at'),
   drop:db.prepare('DELETE FROM friends WHERE a=? AND b=?'),
   of:db.prepare("SELECT CASE WHEN a=? THEN b ELSE a END AS id,asker,state FROM friends WHERE (a=? OR b=?) AND state IN ('friends','asked') ORDER BY at DESC"),
   asked:db.prepare('SELECT COUNT(*) AS n FROM friends WHERE asker=? AND at>=?'),

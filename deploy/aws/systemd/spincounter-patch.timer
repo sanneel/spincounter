@@ -1,0 +1,9 @@
+[Unit]
+Description=System updates once a week
+
+[Timer]
+OnCalendar=Tue 04:45 UTC
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

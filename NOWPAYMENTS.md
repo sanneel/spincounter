@@ -6,9 +6,13 @@ Players deposit BTC, LTC or USDT on Tron (TRC20) or BNB Smart Chain (BEP20) thro
 
 The player pays NOWPayments' fees on top of that amount (`is_fee_paid_by_user`). NOWPayments then always holds the price for 10 minutes and marks the payment `expired` if nothing arrived. The popup counts the time down and hides the address when it is up. Coins seen after that still move the deposit on.
 
+The popup is only needed to copy the address. The player can close it and use the site; it also closes by itself when the payment is seen. A card in the corner then says how the payment is doing: waiting (with a button back to the address), seen, added to the balance, time is up, or being checked by hand. Someone who left the site sees the result on the next visit in the same browser.
+
 The popup shows a fee for every coin: the 1.5% service fee plus `net` in `nowpayments.mjs`, the part that does not grow with the amount. Each new payment is compared with `/v1/estimate`, which leaves the fees out, and corrects that number.
 
 ## Set it up on Render (sandbox first)
+
+On AWS the names and values are the same, and go into Parameter Store: `deploy/aws/README.md`.
 
 1. Make a sandbox account at NOWPayments. In its dashboard, create an API key and an IPN secret. They are separate from the live ones.
 2. In Render, open the service, then **Environment**, and add:
@@ -30,7 +34,7 @@ Turning this on puts the site in real-money mode, sandbox included: new accounts
 
 - Use the live key, the live IPN secret and `https://api.nowpayments.io`, plus `CRYPTO_MAINNET=yes` and `PROVIDER_MODE=matchzy`.
 - Start from an empty database. One used with the sandbox is refused.
-- Render's free plan loses the database on every restart, and with it who paid what. Use a paid plan with a disk and `DATABASE_PATH`.
+- Render's free plan loses the database on every restart, and with it who paid what. Go live on AWS with PostgreSQL instead: `deploy/aws/README.md`.
 - Set an alert channel (`ALERT_TELEGRAM_BOT_TOKEN` and `ALERT_TELEGRAM_CHAT_ID`, or `ALERT_WEBHOOK_URL`) to hear about deposits that need a review.
 - The FAQ, Create table and the footer change by themselves: the "no cash value" text only shows without live payments (`.sd-test`, `.sd-live` in `public/index.html`).
 
@@ -46,7 +50,7 @@ Turning this on puts the site in real-money mode, sandbox included: new accounts
 
 Also flagged: a finished payment whose order, amount or coin is not what was asked for, an overpayment, and a second transfer to an old address. Closing a review only clears the flag. It does not change a balance.
 
-While a player has an unfinished payment open, the site also asks NOWPayments for its status, at most every 10 seconds, so a late or lost webhook does not hold it up. The rules in the table are the same.
+A late or lost webhook does not hold a payment up, because the server also asks NOWPayments itself: at most every 10 seconds while the player has the site open, and on its own for 7 days, every minute at first and then less and less often. The rules in the table are the same.
 
 A webhook with a wrong signature gets 401. If the check with NOWPayments fails, the webhook gets 503 and nothing is credited until it is sent again.
 
@@ -61,7 +65,7 @@ Off unless `CRYPTO_WITHDRAWALS_ENABLED=true`. They also need `ADMIN_STEAMID` and
 3. The host sends the coins from Balance in the NOWPayments dashboard. The balance is kept in USDT on Tron, so another coin has to be converted there first. The network fee comes out of the amount.
 4. The host marks it paid. Saying no instead gives the SD back; do that only when the coins were not sent.
 
-One open withdrawal per player and 5 requests in 24 hours. Bonus SD cannot be withdrawn.
+One open withdrawal per player and 5 requests in 24 hours. Bonus SD cannot be withdrawn. When a withdrawal is approved, accounts that were paid out to the same address become linked: they cannot play against each other (`promotions.mjs`).
 
 ### Automatic payouts
 
@@ -72,7 +76,7 @@ Off unless `NOWPAYMENTS_PAYOUT_EMAIL` and `NOWPAYMENTS_PAYOUT_PASSWORD` are both
 
 Before turning it on, in the NOWPayments dashboard:
 
-- Put the server's outgoing IP address on the whitelist (Settings, Whitelist). It must be fixed and only yours, which Render's free plan does not give.
+- Put the server's outgoing IP address on the whitelist (Settings, Whitelist). It must be fixed and only yours, which Render's free plan does not give. On AWS it is `SiteAddress`, see `deploy/aws/README.md`.
 - Ask partners@nowpayments.io to switch off the wallet address whitelist, or payouts to players' addresses are refused.
 - Turn on 2FA with an app.
 - Set "Withdrawal Fee Paid By" to Receiver in Payment Settings, or the network fee is taken from you and not from the amount.
