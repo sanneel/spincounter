@@ -2,7 +2,7 @@
 (() => {
   const by = id => document.getElementById(id);
   const loginState = new URLSearchParams(location.search).get("login");
-  // Entry presets in the Create table pop-up; the pencil next to them takes any whole amount the server allows.
+  // Entry presets in the Create table pop-up; "Other" next to them takes any whole amount the server allows.
   const STAKES = [10,15,20,50,100];
   // The three modes: SpinCounter (a 1v1 bracket on its own map), 1v1 (always aim_map) and 5v5 (the creator picks the map).
   const MODES = [["spin","1v1","SpinCounter"],["classic","1v1","1v1"],["classic","5v5","5v5"]];
@@ -15,9 +15,7 @@
   const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",provisioning:"Preparing the server…",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
   let state = null, busy = false, pollError = "", refreshing = false, kindFilter = "all";
   let actionError = loginState==="denied" ? "This account does not have access." : loginState==="failed" ? "Sign-in failed. Try again." : "";
-  const pick = {kind:"spin", format:"1v1", stake:10, lvMin:"", lvMax:"", region:"", map:"", pay:"each"};
-  // Quick FACEIT level limits in the create popup; the two lists below them set any range.
-  const LEVEL_PRESETS = [["","Anyone"],["-3","Up to 3"],["-6","Up to 6"],["4-7","4–7"],["8-","8+"]];
+  const pick = {kind:"spin", format:"1v1", stake:10, levels:null, region:"", map:"", pay:"each"};
 
   const set = (id,text) => { by(id).textContent = text; };
   const show = (id,visible) => { by(id).hidden = !visible; };
@@ -30,13 +28,13 @@
   // Money is SD (SpinDollar), written "$10"; coin.js shows the "$" as the orange SD coin.
   // With a wallet switched on, 1 SD = 1 USD in USDC/USDT; in test mode SD have no cash value.
   const money = n => "$"+(Math.round(n*100)/100).toLocaleString("en-US");
-  const levelText = l => "FACEIT "+(l.min===l.max?l.min:l.min+"–"+l.max);
+  const rangeText = l => l.min===l.max?String(l.min):l.min+"–"+l.max;
+  const levelText = l => "FACEIT "+rangeText(l);
   const regionName = code => state.regionNames?.[code]||code.toUpperCase();
   // Can this viewer sit at a table with this level limit?
   const levelOk = t => !t.levels||Boolean(state.me?.faceit&&state.me.faceit.level>=t.levels.min&&state.me.faceit.level<=t.levels.max);
-  // FACEIT's own level steps: 1 grey, 2–3 green, 4–7 yellow, 8–9 orange, 10 red.
-  const lvlStep = level => level>=10?"l10":level>=8?"l8":level>=4?"l4":level>=2?"l2":"l1";
-  const lvlTag = level => el("span",level,"lvl "+lvlStep(level));
+  // the same limit as badges: one, or the two ends of the range
+  const levelBadges = (l,cls) => {const n=el(cls?"em":"span",undefined,"lv-ends"+(cls?" "+cls:""));n.append(faceitLevel(l.min));if(l.max!==l.min)n.append("–",faceitLevel(l.max));return n;};
   const TAG_TEXT = {new:"New account"};
   // A name that opens the player's profile. Bots have no key and stay plain text.
   function nameNode(tag,text,key,className){
@@ -203,6 +201,7 @@
   }
   let oddsKey="";
   function renderOdds(){
+    set("faqFee",(state.commission||0)+"%");
     const key=JSON.stringify(state.wheel);if(key===oddsKey)return;oddsKey=key;
     by("wheelLegend").replaceChildren(...state.wheel.segments.map(c=>{
       const li=el("li");li.append(el("b",times(c.times)),el("span",c.chance+"% of spins · "+money(c.times*10)+" on a "+money(10)+" entry"));
@@ -260,9 +259,9 @@
   // less the house commission (whole SD, rounded down, as tables.mjs does), 5v5 in equal shares.
   const splitPot = (stake,size,rate) => {const pot=stake*size*2,rake=Math.floor(pot*(rate||0)/100);return {pot,rake,prize:pot-rake,each:Math.floor((pot-rake)/size)};};
   function prizeOf(kind,format,stake,rate){
-    if(kind==="spin"){const segs=state.wheel.segments;return {label:"Prize (wheel)",text:money(stake*Math.min(...segs.map(x=>x.times)))+" – "+money(stake*Math.max(...segs.map(x=>x.times)))};}
+    if(kind==="spin"){const segs=state.wheel.segments;return {text:money(stake*Math.min(...segs.map(x=>x.times)))+" – "+money(stake*Math.max(...segs.map(x=>x.times)))};}
     const size=state.formats[format].size,s=splitPot(stake,size,rate);
-    return {label:size>1?"Prize per winner":"Winner takes",amount:s.each,rake:s.rake,rate:rate||0};
+    return {amount:s.each};
   }
   // Create table always opens a new match: the map is the host's pick in 5v5, the format's first map in 1v1.
   const newMap = () => isFive()?pick.map:pick.kind==="classic"?(state.maps?.[pick.format]?.[0]?.name||null):null;
@@ -272,26 +271,23 @@
     const kind=t?t.kind:pick.kind,format=t?t.format:pick.format,stake=t?t.stake:pick.stake;
     const map=t?t.map:newMap();
     set("rvTitle",t?.private?"Challenge":t?cardTitle(t)+(t.no?" #"+t.no:""):"Create table");
-    const seats=seatCount(kind,format);
-    if(t?.private)set("rvSub",t.from.name+" challenges you to a 1v1. It starts when you are both ready.");
-    else if(t)set("rvSub",t.taken+" of "+t.total+" seats taken. The match starts when every seat is taken and everyone is ready.");
-    else set("rvSub",modeName(kind,format)+": it starts when all "+seats+" players are in and ready.");
-    set("rvEntry",money(stake));set("rvLoss",money(stake));
+    set("rvLoss",money(stake));
     const prize=prizeOf(kind,format,stake,t?t.commission:state.commission);
-    set("rvPrizeLabel",prize.label);set("rvPrize",prize.text??money(prize.amount));
-    show("rvFeeRow",kind!=="spin");if(kind!=="spin")set("rvFee",prize.rate+"% of the pot · "+money(prize.rake));
-    show("rvMapRow",Boolean(map));set("rvMap",map||"");
-    set("rvSeats",t?t.taken+" of "+t.total:isBracket(kind,format)?"4 · 2 semifinals and a final":seats+" · "+state.formats[format].size+" per team");
+    set("rvPrize",prize.text??money(prize.amount));
+    // a new 5v5 shows its map in the picker above
+    by("rvFacts").replaceChildren(...[t?.private&&"From "+t.from.name,(t||!isFive())&&map,t?.levels&&levelBadges(t.levels)].filter(Boolean).map(x=>x.nodeType?x:el("span",x)));
     // mode, entry, map, level rule and region only matter to a table you open
     show("rvModeField",!t);show("stakeField",!t);show("rvMapField",!t&&isFive()&&fiveMaps().length>1);
     if(!t){
       choices("rvModePick",MODES.map((m,i)=>[i,m[2]]).filter(([i])=>modeOn(i)),modeIndex(),i=>{[pick.kind,pick.format]=MODES[i];});
+      [...by("rvModePick").children].forEach((b,n)=>{b.dataset.art=MODE_TAB[MODES.map((m,i)=>i).filter(modeOn)[n]];});
       renderStakePick();
-      if(isFive()){if(!fiveMaps().includes(pick.map))pick.map=fiveMaps()[0]||"";choices("rvMapPick",fiveMaps().map(n=>[n,n]),pick.map,v=>{pick.map=v;});}
+      if(isFive()){if(!fiveMaps().includes(pick.map))pick.map=fiveMaps()[0]||"";choices("rvMapPick",fiveMaps().map(n=>[n,n]),pick.map,v=>{pick.map=v;});
+        [...by("rvMapPick").children].forEach((b,i)=>{const photo=PHOTO[fiveMaps()[i]];if(photo)b.style.setProperty("--photo","url(/assets/maps/"+photo+".jpg)");});}
     }
-    show("levelField",!t&&Boolean(me&&state.faceit));show("regionField",!t&&Boolean(me)&&state.regions.length>1);
-    show("rvLevelsRow",Boolean(t?.levels));if(t?.levels)set("rvLevels",levelText(t.levels));
-    if(!t&&me){
+    // signed out too: what a table can be is visible before the Steam sign-in
+    show("levelField",!t&&Boolean(state.faceit));show("regionField",!t&&state.regions.length>1);
+    if(!t){
       renderLevelPick();
       if(pick.region&&!state.regions.includes(pick.region))pick.region="";
       choices("regionPick",[["","Any region"],...state.regions.map(code=>[code,regionName(code)])],pick.region,v=>{pick.region=v;});
@@ -308,12 +304,9 @@
       set("rvPartyCount",party.members.length+" of "+party.max);
       by("rvParty").replaceChildren(...party.members.map(m=>{const li=el("li",undefined,m.me?"me":undefined);li.append(avatarNode(m.label,m.avatar),el("span",m.label));if(m.leader)li.append(el("small","Leader"));return li;}));
       if(leading){
-        choices("rvPayPick",[["each","Each pays",money(stake)+" each"],["leader","I pay for all",money(stake*n)]],pick.pay,v=>{pick.pay=v;});
+        choices("rvPayPick",[["each","Each pays",eachOk?money(stake)+" each":"Low balance"],["leader","I pay for all",money(stake*n)]],pick.pay,v=>{pick.pay=v;});
         by("rvPayPick").children[0].disabled=!eachOk;
       }
-      set("rvPartyNote",!leading?"Only "+party.leaderName+" can pick the party's 5v5 table and who pays."
-        :leaderPays?"You pay all "+n+" entries from your balance. Refunds and winnings for those seats come back to you."+(eachOk?"":" Not everyone in the party can pay "+money(stake)+" alone. Only you can pay.")
-        :"All "+n+" sit on one team. Each pays "+money(stake)+" from their own balance.");
       if(leaderPays)set("rvLoss",money(stake*n));
     }
     show("rvGo",Boolean(me));show("rvLogin",!me);
@@ -329,50 +322,49 @@
     by("rvGo").disabled=busy||seated()||Boolean(t?.reserved)||poor||outside||full||banned||badStake||notLeader||noRoom;
     set("rvGo",banned?"Your account is banned":seated()?"Finish your current match first":t?.reserved?"This challenge is for another player":notLeader?"Your party leader picks the table":badStake?"Entry: "+state.stake.min+" to "+state.stake.max.toLocaleString("en-US")+" SD":poor?(leaderPays?"Not enough balance for "+n+" entries":"Not enough balance"):full?"This match is full":noRoom?"No team has "+need+" free seats":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):squad?(leaderPays?(t?"Join":"Create table")+" · you pay "+money(cost):t?"Join with your party · "+money(stake):"Create table with your party"):(t?(t.private?"Accept · ":"Join · ")+money(stake):"Create table"));
   }
-  // Entry: a preset, or (pencil) any whole amount from state.stake.min to .max.
+  // Entry: a preset, or (Other) any whole amount from state.stake.min to .max.
   const ownStake={on:false,bad:false};
   function renderStakePick(){
-    const lim=state.stake||{min:1,max:1000};
-    choices("stakePick",STAKES.filter(v=>v>=lim.min&&v<=lim.max).map(v=>[v,money(v)]),ownStake.on?null:pick.stake,v=>{pick.stake=v;ownStake.on=false;ownStake.bad=false;});
-    by("stakeOwn").setAttribute("aria-pressed",String(ownStake.on));
+    const lim=state.stake||{min:1,max:1000},input=by("stakeInput");
+    choices("stakePick",[...STAKES.filter(v=>v>=lim.min&&v<=lim.max).map(v=>[v,money(v)]),["own","Other"]],ownStake.on?"own":pick.stake,v=>{
+      ownStake.on=v==="own";ownStake.bad=false;
+      if(ownStake.on)queueMicrotask(()=>{input.value=pick.stake;input.focus();input.select();});
+      else pick.stake=v;
+    });
     show("stakeInputBox",ownStake.on);
-    const input=by("stakeInput");input.min=lim.min;input.max=lim.max;
+    input.min=lim.min;input.max=lim.max;
     if(ownStake.on&&document.activeElement!==input&&!ownStake.bad)input.value=pick.stake;
-    show("stakeNote",ownStake.on);
-    set("stakeNote",(ownStake.bad?"Enter a whole amount from ":"Any whole amount from ")+lim.min+" to "+lim.max.toLocaleString("en-US")+" SD.");
-    by("stakeNote").classList.toggle("bad",ownStake.bad);
+    input.placeholder=lim.min+"–"+lim.max.toLocaleString("en-US");
+    by("stakeInputBox").classList.toggle("bad",ownStake.bad);input.setAttribute("aria-invalid",String(ownStake.bad));
   }
-  by("stakeOwn").addEventListener("click",()=>{
-    ownStake.on=!ownStake.on;ownStake.bad=false;
-    if(!ownStake.on&&!STAKES.includes(pick.stake))pick.stake=STAKES[0];
-    renderReview();if(ownStake.on){const i=by("stakeInput");i.value=pick.stake;i.focus();i.select();}
-  });
   by("stakeInput").addEventListener("input",e=>{
     const lim=state.stake||{min:1,max:1000},v=Number(e.target.value);
     ownStake.bad=!(e.target.value!==""&&Number.isInteger(v)&&v>=lim.min&&v<=lim.max);
     if(!ownStake.bad)pick.stake=v;
     renderReview();
   });
-  // FACEIT level range for a new match: a quick choice, or any lowest and highest level.
-  function renderLevelPick(){
-    const preset=(pick.lvMin||"")+"-"+(pick.lvMax||""),cur=LEVEL_PRESETS.find(([v])=>v===preset||(v===""&&preset==="-"))?.[0];
-    choices("levelPick",LEVEL_PRESETS,cur===undefined?null:cur,v=>{const [lo,hi]=v.split("-");pick.lvMin=lo||"";pick.lvMax=hi||"";});
-    for(const [id,key] of [["lvMin","lvMin"],["lvMax","lvMax"]]){
-      const box=by(id);
-      if(!box.options.length)box.append(new Option("Any",""),...Array.from({length:10},(_,i)=>new Option("Level "+(i+1),String(i+1))));
-      if(box.value!==pick[key])box.value=pick[key];
-    }
-    const r=pickedLevels(),me=state.me;
-    let note="Anyone can join, with or without FACEIT.";
-    if(r){
-      note="Only FACEIT level "+(r.min===r.max?r.min:r.min+"–"+r.max)+" can join.";
-      if(r.min>r.max)note="The lowest level is above the highest.";
-      else if(!levelOk({levels:r}))note+=" You are outside this range, so you cannot open it.";
-    }
-    set("levelNote",note);by("levelNote").classList.toggle("bad",Boolean(r&&(r.min>r.max||!levelOk({levels:r}))));
-    if(me&&!me.faceit)set("levelNote",r?"You need a FACEIT profile to open a match with a level limit.":note);
+  // FACEIT level range for a new match. The first tap picks one level, a second one stretches it to a range,
+  // the next starts over; tapping the only picked level again opens the match to everyone.
+  function pickLevel(n){
+    const r=pick.levels;
+    pick.levels=!r||r.min!==r.max?{min:n,max:n}:n===r.min?null:{min:Math.min(n,r.min),max:Math.max(n,r.max)};
+    renderReview();
   }
-  for(const id of ["lvMin","lvMax"])by(id).addEventListener("change",e=>{pick[id]=e.target.value;renderReview();});
+  function renderLevelPick(){
+    const box=by("levelStrip"),r=pickedLevels(),mine=state.me?.faceit?.level;
+    if(!box.children.length)box.append(...Array.from({length:10},(_,i)=>{
+      const b=el("button");b.type="button";b.append(faceitLevel(i+1));
+      b.addEventListener("click",()=>pickLevel(i+1));return b;
+    }));
+    [...box.children].forEach((b,i)=>{
+      const n=i+1,on=Boolean(r&&n>=r.min&&n<=r.max);
+      b.setAttribute("aria-pressed",String(on));b.setAttribute("aria-label","Level "+n+(n===mine?", your level":""));
+      b.classList.toggle("from",on&&n===r.min);b.classList.toggle("to",on&&n===r.max);b.classList.toggle("mine",n===mine);
+    });
+    box.classList.toggle("limited",Boolean(r));
+    set("levelNow",r?rangeText(r)+" only":"Anyone");show("levelClear",Boolean(r));
+  }
+  by("levelClear").addEventListener("click",()=>{pick.levels=null;renderReview();by("levelStrip").firstChild.focus();});
   function openReview(r){
     if(!state)return;
     review=r;set("rvError","");show("rvError",false);
@@ -421,7 +413,7 @@
     const nm=el("strong",m.label);if(m.me)nm.append(el("span","YOU","you"));
     li.append(avatarNode(m.label,m.avatar),nm);
     const tags=el("span",undefined,"pt-tags");
-    if(m.level)tags.append(lvlTag(m.level));
+    if(m.level)tags.append(faceitLevel(m.level));
     if(m.leader)tags.append(el("small","Leader","pt-lead"));
     if(m.atTable)tags.append(el("small","At a table","pt-busy"));
     li.append(tags);
@@ -441,20 +433,20 @@
       const d=inv.data;
       show("ptJoinInvite",Boolean(me&&d));
       if(d===undefined){set("ptSub","Loading the party…");by("ptInviteList").replaceChildren();return;}
-      if(!d){set("ptSub","This party no longer exists. Ask your friend for a new link.");by("ptInviteList").replaceChildren();return;}
-      set("ptSub",d.leaderName+"'s party · "+d.size+" of "+d.max+". In 5v5 the whole party sits on one team; each player pays their own entry.");
+      if(!d){set("ptSub","This party no longer exists");by("ptInviteList").replaceChildren();return;}
+      set("ptSub",d.leaderName+"'s party · "+d.size+" of "+d.max);
       by("ptInviteList").replaceChildren(...d.members.map(m=>partyRow(m,false)));
       const full=d.size>=d.max;
       by("ptJoinInvite").disabled=busy||full||Boolean(party);
       set("ptJoinInvite",full?"This party is full":party?"Leave your party first":"Join party");
       return;
     }
-    if(!me){set("ptSub","Sign in with Steam to play 5v5 with friends.");return;}
+    if(!me){set("ptSub","");return;}
     if(!party){
-      set("ptSub","Up to "+(state.formats["5v5"]?.size||5)+" players. When the leader creates or joins a 5v5 table, the whole party sits on one team and each player pays their own entry.");
+      set("ptSub","");
       by("ptCreate").disabled=busy;by("ptJoin").disabled=busy;return;
     }
-    set("ptSub",party.leader?"You lead. Create or join a 5v5 table and the whole party sits on your team.":party.leaderName+" leads and picks the 5v5 table. You sit on their team and your entry comes from your balance.");
+    set("ptSub","");
     set("ptCode",party.code);set("ptCount",party.members.length+" of "+party.max);
     // rebuilt only when something changed, so the refresh does not take keyboard focus
     const key=JSON.stringify(party)+busy;
@@ -492,7 +484,7 @@
   by("ptCopy").addEventListener("click",async()=>{
     const c=state?.party?.code;if(!c)return;
     const link=location.origin+"/#/party/"+c;
-    try{await navigator.clipboard.writeText(link);set("ptCopied","Link copied. Friends who open it can join.");}catch{set("ptCopied",link);}
+    try{await navigator.clipboard.writeText(link);set("ptCopied","Link copied");}catch{set("ptCopied",link);}
   });
   // An invite link, #/party/CODE: the code is kept for an hour so it survives the Steam sign-in, then shown once.
   function takePartyHash(){
@@ -729,7 +721,6 @@
     choices("lbMode",[["all","All"],["spin","SpinCounter"],["1v1","1v1"],["5v5","5v5"]],lb.mode,v=>{lb.mode=v;});
     const data=lbData[lb.period+"|"+lb.mode],key=JSON.stringify([lb,data]);
     if(key===lbKey)return;lbKey=key;
-    set("lbNote",(lb.period==="week"?"The last 7 days":"All time")+" · ranked by SD won in finished matches");
     if(!data){by("lbPodium").replaceChildren();by("lbList").replaceChildren(el("li","Loading…","empty"));return;}
     const rows=data.rows;
     by("lbPodium").replaceChildren(...rows.slice(0,3).map(x=>{
@@ -792,7 +783,7 @@
     const f=me.faceit,st=f?.stats;
     set("pfFaceitSub",f?(f.nickname?f.nickname+" · ":"")+(f.elo?f.elo+" ELO":"")+(st?" · "+st.matches+" matches":""):me.faceitStatus==="none"?"No CS2 FACEIT profile is linked to this Steam account.":"Checking FACEIT…");
     const link=by("pfFaceitLink");show("pfFaceitLink",Boolean(f?.url));if(f?.url)link.href=f.url;
-    const big=by("pfFaceitLevel");big.className="lvl-big "+(f?lvlStep(f.level):"l1");set("pfFaceitLevel",f?f.level:"–");
+    const big=by("pfFaceitLevel");big.replaceChildren(f?faceitLevel(f.level):"–");
     by("pfFaceitStats").replaceChildren(...[["K/D",st?.kd?.toFixed(2)],["Win rate",st?.winRate!=null?st.winRate+"%":null],["Headshots",st?.hs!=null?st.hs+"%":null],["ADR",st?.adr!=null?Math.round(st.adr):null]].map(([k,v])=>{const d=el("div");d.append(el("small",k),el("b",v??"—"));return d;}));
   }
   // A warning, a tag or a ban, told to the player it is about.
@@ -823,7 +814,7 @@
     const f=p.friend;
     show("plAdd",Boolean(f)&&f!=="friends");set("plAdd",{none:"Add friend",asked:"Accept friend request",sent:"Request sent"}[f]||"");by("plAdd").disabled=f==="sent";
     show("plChallenge",f==="friends"&&!seated());show("plRemove",f==="friends");show("plLogin",!state.me);
-    by("plTags").replaceChildren(...[p.level&&lvlTag(p.level),p.level&&el("span","FACEIT level "+p.level),p.tag&&el("span",TAG_TEXT[p.tag]||p.tag,"ptag")].filter(Boolean));
+    by("plTags").replaceChildren(...[p.level&&faceitLevel(p.level),p.level&&el("span","FACEIT level "+p.level),p.tag&&el("span",TAG_TEXT[p.tag]||p.tag,"ptag")].filter(Boolean));
     set("plPlayed",p.played);set("plWins",p.wins);set("plRate",p.played?Math.round(100*p.wins/p.played)+"%":"—");
     by("plList").replaceChildren(...(p.matches.length?p.matches.map(m=>{
       const li=el("li");
@@ -870,10 +861,10 @@
       const poor=funds(t.kind)<t.stake,outside=!levelOk(t);
       b.disabled=busy||Boolean(state.table)||t.taken>=t.total||poor||outside;
       if(poor)b.textContent="Low balance";
-      else if(outside)b.textContent="Level "+(t.levels.min===t.levels.max?t.levels.min:t.levels.min+"–"+t.levels.max);
+      else if(outside)b.textContent="Level "+rangeText(t.levels);
     }
     if(t.reserved){b.disabled=true;b.textContent="For another player";}
-    b.setAttribute("aria-label",b.textContent+": "+cardTitle(t)+", "+money(t.stake));
+    b.setAttribute("aria-label",b.textContent+": "+cardTitle(t)+", "+money(t.stake)+(t.levels?", "+levelText(t.levels):""));
     // signed out too: the review then offers Steam sign-in
     b.addEventListener("click",()=>openReview({table:t}));
     return b;
@@ -885,6 +876,7 @@
     art.setAttribute("aria-hidden","true");
     if(photo)art.style.backgroundImage="url(/assets/maps/"+photo+".jpg)";
     if(t.no)art.append(el("b","#"+t.no));
+    if(t.levels)art.append(levelBadges(t.levels,"lv-range"+(state.me&&!levelOk(t)?" out":"")));
     if(spin){art.append(el("i",undefined,"mark"));if(t.top)art.append(el("span","Up to "+times(t.top),"x-tag"));}
     else if(duel){
       const seated=(t.teams||[]).map(team=>team[0]?.label||"");
@@ -902,7 +894,6 @@
     const body=el("div",undefined,"cardbody"),line=el("div",undefined,"line");
     line.append(el("h3",cardTitle(t)),el("span",money(t.stake),"price"));
     if(t.private&&!t.mine)body.append(el("p",t.from.name+" challenges you","card-from"));
-    if(t.levels){const lv=el("div",undefined,"card-lv");lv.append(el("span",levelText(t.levels),"lv-range"+(state.me&&!levelOk(t)?" out":"")));body.append(lv);}
     const progress=el("div",undefined,"progress"),bar=el("div"),fill=el("i");
     fill.style.width=Math.round(100*t.taken/t.total)+"%";bar.append(fill);
     progress.append(t.taken+"/"+t.total+" seats",bar);
@@ -930,17 +921,14 @@
     else{
       const li=el("li",undefined,"noresults");
       if(term||kindFilter!=="all"){
-        li.append(term?"No matches found for “"+by("search").value.trim()+"”.":"No "+LOBBY_TABS.find(([v])=>v===kindFilter)[1]+" matches are open right now.");
+        li.append(term?"No matches found for “"+by("search").value.trim()+"”.":"No "+LOBBY_TABS.find(([v])=>v===kindFilter)[1]+" matches.");
         const clear=el("button","Clear filters");clear.type="button";clear.dataset.action="reset";li.append(clear);
-      }else li.append("No one is waiting right now. Press Create table to open a match.");
+      }else li.append("No open matches");
       by("rows").replaceChildren(li);
     }
-    if(total>all.length)by("rows").append(el("li","Showing the "+all.length+" matches closest to starting, out of "+total+".","noresults"));
+    if(total>all.length)by("rows").append(el("li",all.length+" of "+total+" matches","noresults"));
   }
-  function pickedLevels(){
-    if(!state.faceit||(!pick.lvMin&&!pick.lvMax))return null;
-    return {min:Number(pick.lvMin||1),max:Number(pick.lvMax||10)};
-  }
+  const pickedLevels = () => state.faceit?pick.levels:null;
 
   /* ---------- the SpinCounter room: semifinal 01 | prize and wheel | semifinal 02 ---------- */
   // A player without a Steam picture gets an agent, always the same one for the same name.
@@ -962,7 +950,7 @@
     row.append(stageFace(s));
     const who=el("div",undefined,"who"),name=nameNode("b",s.me?"You":s.label,s.key);if(s.me)name.title=s.label;
     who.append(name);
-    if(s.level||s.tag){const tags=el("span",undefined,"tags");if(s.level)tags.append(lvlTag(s.level));if(s.tag)tags.append(el("span",TAG_TEXT[s.tag]||s.tag,"ptag"));who.append(tags);}
+    if(s.level||s.tag){const tags=el("span",undefined,"tags");if(s.level)tags.append(faceitLevel(s.level));if(s.tag)tags.append(el("span",TAG_TEXT[s.tag]||s.tag,"ptag"));who.append(tags);}
     row.append(who);
     let st;
     if(result==="won")st=el("em","Won","ok");
@@ -1000,13 +988,14 @@
     if(m&&(m.state==="done"||MATCH_CHIP[m.state]))box.append(el("span",m.state==="done"?(m.score||"Done"):MATCH_CHIP[m.state]+scoreNow(m),"st-chip"+(m.state==="live"?" live":"")));
   }
   function renderStage(t){
-    const landed=renderWheel(t),open=t.phase==="open";
+    renderWheel(t);const open=t.phase==="open";
     // after the spin the odds step aside, so the game server panel sits right under the room
     by("stage").classList.toggle("open",open);
     set("stNo","Match #"+(t.no||t.id.slice(0,6).toUpperCase()));
     show("stCopy",open);if(!open)set("stCopied","");
     show("stLeave",open);by("stLeave").disabled=busy;
-    by("stMeta").replaceChildren(...[t.map||"aim_map",t.total+" players",money(t.stake)+" entry",t.levels&&levelText(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map((x,i)=>{
+    by("stMeta").replaceChildren(...[t.map||"aim_map",money(t.stake)+" entry",t.levels&&levelBadges(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map((x,i)=>{
+      if(x.nodeType)return x;
       const n=el("span",x);
       if(!i){const ic=svgEl("svg",{viewBox:"0 0 24 24",class:"ic","aria-hidden":"true"});ic.append(svgEl("path",{d:"M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"}));n.prepend(ic);}
       return n;
@@ -1022,18 +1011,10 @@
       set("stReadyText",seat?.ready?"You're ready":"Ready");
       by("stLoss").replaceChildren("Max loss ",el("b",money(t.stake)));
     }else renderFinal(t);
-    let note;
-    if(open){
-      const left=t.readyLeft!==null&&t.readyLeft!==undefined;
-      note=t.notice||(left?(seat&&!seat.ready?"Press Ready within "+t.readyLeft+" s or you lose your seat.":"Players not ready in "+t.readyLeft+" s lose their seat.")
-        :missing?missing+(missing===1?" more player":" more players")+" needed. The wheel spins when all "+t.total+" are ready."
-        :"The wheel spins when all "+t.total+" players are ready. The winner of the final takes the prize it lands on.");
-      by("wheelNote").classList.toggle("warn",Boolean(left&&seat&&!seat.ready));
-    }else{
-      by("wheelNote").classList.remove("warn");
-      note=landed?"Prize "+times(t.wheel.result.times)+" the entry. The winner of the final takes "+money(t.stake*t.wheel.result.times)+".":"Every player is ready. The wheel decides the prize.";
-    }
-    set("wheelNote",note);
+    // only what needs an answer: why the room changed, or the ready countdown
+    const left=open&&t.readyLeft!=null;
+    set("wheelNote",!open?"":t.notice||(!left?"":seat&&!seat.ready?"Press Ready within "+t.readyLeft+" s or you lose your seat.":"Players not ready in "+t.readyLeft+" s lose their seat."));
+    by("wheelNote").classList.toggle("warn",Boolean(left&&seat&&!seat.ready));
   }
 
   /* ---------- table view ---------- */
@@ -1051,7 +1032,7 @@
     }
     n.append(avatarNode(s.label,s.avatar));
     const name=nameNode("strong",s.label,s.key,"rname");if(s.me)name.append(el("span","YOU","you"));
-    if(s.level)n.append(lvlTag(s.level));
+    if(s.level)n.append(faceitLevel(s.level));
     if(s.tag)name.append(el("span",TAG_TEXT[s.tag]||s.tag,"ptag"));
     n.append(name,el("span",s.ready?"Ready":"Waiting","rstate"+(s.ready?" ready":"")));
     return n;
@@ -1062,7 +1043,7 @@
     if(spin)renderStage(t);
     set("tvLabel",modeName(t.kind,t.format)+(t.private?" challenge":""));
     show("shareTable",t.phase==="open"&&!t.private);if(t.phase!=="open")set("shareFeedback","");
-    by("tvMeta").replaceChildren(...[money(t.stake)+" entry",t.taken+" of "+t.total+" players",t.map&&"Map: "+t.map,t.levels&&levelText(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map(x=>el("li",x)));
+    by("tvMeta").replaceChildren(...[money(t.stake)+" entry",t.taken+" of "+t.total+" players",t.map&&"Map: "+t.map,t.levels&&levelBadges(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map(x=>{const n=el("li",x.nodeType?undefined:x);if(x.nodeType)n.append(x);return n;}));
     const cur=t.current;
     let status=PHASE_TEXT[t.phase]||"";
     if(["waiting","playing"].includes(t.phase)){
@@ -1087,24 +1068,24 @@
     for(const side of [0,1])fill(by(side?"rosterB":"rosterA"),[t.teams[side],t.size,seatRights(t)],()=>Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i],t)));
     if(t.kind==="spin"){
       set("potLabel","Prize");
-      if(t.wheel?.result&&by("stage").classList.contains("landed")){set("potValue",money(t.prize));set("potNote",times(t.wheel.result.times)+" the entry. The winner of the final takes it.");}
-      else{set("potValue",t.wheel?.result?"…":"Up to "+money(t.stake*t.top));set("potNote",t.wheel?.result?"The wheel is spinning.":"Decided by the wheel when everyone is ready.");}
+      if(t.wheel?.result&&by("stage").classList.contains("landed")){set("potValue",money(t.prize));set("potNote","");}
+      else{set("potValue",t.wheel?.result?"…":"Up to "+money(t.stake*t.top));set("potNote","");}
     }else{
       // the pot less the house commission, fixed when the table opened
-      const s=splitPot(t.stake,t.size,t.commission),fee=t.commission?t.commission+"% commission taken. ":"";
+      const s=splitPot(t.stake,t.size,t.commission);
       set("potLabel","Prize");set("potValue",money(s.prize));
-      set("potNote",t.size>1?fee+money(s.each)+" to each winner":fee+"The winner takes it");
+      set("potNote",t.size>1?money(s.each)+" each":"");
     }
     const seat=t.teams.flat().find(s=>s.me),seated=t.teams.flat(),readyN=seated.filter(s=>s.ready).length;
     show("waitPanel",t.phase==="open");
     if(t.phase==="open"){
       const missing=t.total-t.taken;
       const calling=Boolean(t.private&&missing);
-      set("waitTitle",calling?(t.invited?"Waiting for "+t.invited:"Send this link to your friend"):missing?"Waiting for players":"Waiting for everyone to be ready");
+      set("waitTitle",calling?(t.invited?"Waiting for "+t.invited:"Send this link to your friend"):missing?"Waiting for players":"Ready up");
       show("inviteLink",calling);
       if(calling){set("inviteUrl",location.origin+"/#/table/"+t.id);show("inviteShare",Boolean(navigator.share));}else set("inviteNote","");
       if(calling)set("readyCount",t.invited?"They see your challenge on the site. You can also send them this link, which only works for them.":"The first player who opens it and accepts plays against you.");
-      else set("readyCount",(missing?t.taken+" of "+t.total+" seats taken. "+missing+(missing===1?" more player":" more players")+" needed. ":"")+readyN+" of "+t.total+" ready.");
+      else set("readyCount",missing?t.taken+"/"+t.total+" players":readyN+"/"+t.total+" ready");
       // once every seat is taken, the ready check counts down
       show("readyTimer",t.readyLeft!==null&&t.readyLeft!==undefined);
       if(t.readyLeft!==null&&t.readyLeft!==undefined)set("readyTimer",(seat&&!seat.ready?"Press Ready within ":"Players not ready in ")+t.readyLeft+" s"+(seat&&!seat.ready?" or you lose your seat.":" lose their seat."));
@@ -1195,7 +1176,7 @@
     if(me&&state.faceit)set("faceitValue",me.faceit?"Level "+me.faceit.level+(me.faceit.elo?" · "+me.faceit.elo+" ELO":""):"Not linked");
     // the FACEIT level next to the balance, for everyone signed in
     const lvTop=by("lvTop");show("lvTop",Boolean(me?.faceit));
-    if(me?.faceit){lvTop.className="lvl-top "+lvlStep(me.faceit.level);set("lvTopN",me.faceit.level);lvTop.title="FACEIT level "+me.faceit.level+(me.faceit.elo?", "+me.faceit.elo+" ELO":"");}
+    if(me?.faceit){by("lvTopN").replaceChildren(faceitLevel(me.faceit.level));lvTop.title="FACEIT level "+me.faceit.level+(me.faceit.elo?", "+me.faceit.elo+" ELO":"");}
     renderFlag(me);
     show("balanceBox",Boolean(me));show("loginTop",!me);if(!me)closeMenu();
     if(me){set("balance",money(me.balance));show("balanceBonus",me.bonus>0);set("balanceBonus","+"+money(me.bonus||0).slice(1)+" bonus");set("meName",me.name||"Player");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
@@ -1283,8 +1264,8 @@
     try{await navigator.clipboard.writeText(link);set(out,done);}
     catch{set(out,link);}
   }
-  by("shareTable").addEventListener("click",()=>copyTableLink("shareFeedback","Link copied. Anyone with it can join this match."));
-  by("inviteCopy").addEventListener("click",()=>copyTableLink("inviteNote","Link copied."));
+  by("shareTable").addEventListener("click",()=>copyTableLink("shareFeedback","Link copied"));
+  by("inviteCopy").addEventListener("click",()=>copyTableLink("inviteNote","Link copied"));
   by("inviteShare").addEventListener("click",()=>{const t=state?.table;if(t)navigator.share({title:"SpinCounter",text:"1v1 me for "+t.stake+" SD on SpinCounter",url:location.origin+"/#/table/"+t.id}).catch(()=>{});});
   by("stCopy").addEventListener("click",()=>copyTableLink("stCopied","Copied"));
   by("stReady").addEventListener("click",()=>act("ready"));
@@ -1296,7 +1277,7 @@
   by("connect").addEventListener("click",e=>{if(state?.mode!=="mock")return;e.preventDefault();set("copyFeedback","Simulation: Steam was not opened.");});
   by("copy").addEventListener("click",async()=>{
     const a=state?.table?.current?.address||state?.table?.server?.address;if(!validAddress(a))return;
-    try{await navigator.clipboard.writeText("connect "+a);set("copyFeedback","Copied: connect "+a+". Open the console (~) in CS2 and paste it.");}catch{set("copyFeedback","Could not copy. Select the text and copy it yourself.");}
+    try{await navigator.clipboard.writeText("connect "+a);set("copyFeedback","Copied. Paste it in the CS2 console (~).");}catch{set("copyFeedback","Could not copy. Select the text and copy it yourself.");}
   });
   by("pfLogout").addEventListener("click",async()=>{await act("logout");profile=null;location.hash="#/";});
   window.addEventListener("hashchange",e=>{

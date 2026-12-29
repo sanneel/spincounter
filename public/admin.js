@@ -10,8 +10,7 @@
   const pct = (n,d=1) => (Number.isFinite(n)?n.toFixed(d):"—")+"%";
   const when = at => at?new Date(at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—";
   const ago = at => {if(!at)return "—";const s=(Date.now()-at)/1000;return s<60?"just now":s<3600?Math.floor(s/60)+" min ago":s<86400?Math.floor(s/3600)+" h ago":Math.floor(s/86400)+" d ago";};
-  const lvlStep = l => l>=10?"l10":l>=8?"l8":l>=4?"l4":l>=2?"l2":"l1";
-  const lvl = l => l?el("span",l,"lvl "+lvlStep(l)):el("span","—","muted");
+  const lvl = l => l?faceitLevel(l):el("span","—","muted");
   const MODE = (kind,format) => kind==="spin"?"SpinCounter":format==="1v1"?"1v1":format==="5v5"?"5v5":format;
   const PHASE = {open:"Waiting for players",waiting:"In queue",playing:"Playing",complete:"Finished",error:"Stopped"};
 
