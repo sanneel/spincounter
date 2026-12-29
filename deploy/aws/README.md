@@ -34,6 +34,7 @@
    - აუცილებელი: `ADMIN_STEAMID`, `ADMIN_TOTP_SECRET` (`node admin-totp.mjs`).
    - შეტყობინებები: `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`.
    - თამაშის სერვერები: `MATCHZY.md`. გადახდები: `NOWPAYMENTS.md`.
+   - Render-იდან გადმოტანა: Render → Environment → Export → Copy env vars, შემდეგ `powershell -ExecutionPolicy Bypass -File deploy\aws\copy-settings.ps1`. ჩანს მხოლოდ სახელები. გადახდები და თამაშის სერვერები მხოლოდ `-Live`-ით გადმოდის, როცა დომენი აქ გადმოდის და Render გაჩერებულია.
    - **არ** დაამატოთ `APP_ORIGIN`, `PORT`, `DATABASE_URL`, `DATABASE_PATH`, `TRUST_PROXY`: მათ სერვერი თვითონ აყენებს.
 6. **კოდის ატვირთვა.** იტვირთება ბოლო commit:
 
