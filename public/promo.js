@@ -5,15 +5,15 @@
 (()=>{
  const offers=[
   {name:'Ignition', operator:true, duration:7000, color:'#ff681d'},
-  {name:'Tiger',    art:'/assets/banners/duo1.webp', half:'top',    color:'#ff8a26'},
-  {name:'Frost',    art:'/assets/banners/duo1.webp', half:'bottom', color:'#6caaff'},
-  {name:'Phantom',  art:'/assets/banners/duo2.webp', half:'top',    color:'#c999ff'},
-  {name:'Champion', art:'/assets/banners/duo2.webp', half:'bottom', color:'#ffbf48'},
-  {name:'Inferno',  art:'/assets/banners/duo3.webp', half:'top',    color:'#ff5636'},
-  {name:'Arctic',   art:'/assets/banners/duo3.webp', half:'bottom', color:'#ff9c4a'}
+  {name:'Tiger',    art:'/assets/banners/duo1.avif', half:'top',    color:'#ff8a26'},
+  {name:'Frost',    art:'/assets/banners/duo1.avif', half:'bottom', color:'#6caaff'},
+  {name:'Phantom',  art:'/assets/banners/duo2.avif', half:'top',    color:'#c999ff'},
+  {name:'Champion', art:'/assets/banners/duo2.avif', half:'bottom', color:'#ffbf48'},
+  {name:'Inferno',  art:'/assets/banners/duo3.avif', half:'top',    color:'#ff5636'},
+  {name:'Arctic',   art:'/assets/banners/duo3.avif', half:'bottom', color:'#ff9c4a'}
  ];
  const matches=[
-  {name:'Teams', art:'/assets/promo/cup.jpg', half:'full', color:'#ffbf48', mode:2,
+  {name:'Teams', art:'/assets/promo/cup.avif', half:'full', color:'#ffbf48', mode:2,
    tag:'5v5', lead:'Bring your squad and play', emphasis:'5v5', headline:'team matches', action:'Play 5v5', terms:'How it works',
    details:'Two teams of five on a CS2 server. The player who opens the match picks the map and the entry. The winning team shares the prize equally. The entry, the prize and the commission are shown before you join.'},
   {name:'Duel', duel:true, color:'#ff681d', mode:1,
@@ -41,14 +41,14 @@
    <div class="op-wheel">
     <svg class="op-live-wheel" viewBox="-132 -134 264 264" width="100%" height="100%"></svg>
    </div>
-   <img class="op-portrait" alt="" fetchpriority="high" src="/assets/banners/operator-ember.webp">
+   <img class="op-portrait" alt="" fetchpriority="high" src="/assets/banners/operator-ember.avif">
   </div>`;
  }
  const duelArt=()=>`<div class="op-scene" aria-hidden="true"><div class="op-panel"></div><img class="duel-t" alt="" src="/hero-t.webp"><img class="duel-ct" alt="" src="/hero-ct.webp"></div>`;
 
  function mountSlider(root,records,{start=0,auto=true}={}){
   const slides=records.map(record=>({...defaults,...record}));
-  if(!slides.length)return null;
+  if(!slides.length)return;
   root.classList.add('sc-slider');
   root.setAttribute('role','region');
   root.setAttribute('aria-label','SpinCounter promotions');
@@ -156,7 +156,6 @@
   document.addEventListener('visibilitychange',schedule);
   reduce.addEventListener('change',()=>{if(reduce.matches){paused=true;schedule();}});
   show(start);
-  return {show,get index(){return current;},details:()=>showDetails(slides[current])};
  }
 
  const root=document.getElementById('banner');

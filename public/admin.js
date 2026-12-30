@@ -10,8 +10,7 @@
   const pct = (n,d=1) => (Number.isFinite(n)?n.toFixed(d):"—")+"%";
   const when = at => at?new Date(at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—";
   const ago = at => {if(!at)return "—";const s=(Date.now()-at)/1000;return s<60?"just now":s<3600?Math.floor(s/60)+" min ago":s<86400?Math.floor(s/3600)+" h ago":Math.floor(s/86400)+" d ago";};
-  const lvlStep = l => l>=10?"l10":l>=8?"l8":l>=4?"l4":l>=2?"l2":"l1";
-  const lvl = l => l?el("span",l,"lvl "+lvlStep(l)):el("span","—","muted");
+  const lvl = l => l?faceitLevel(l):el("span","—","muted");
   const MODE = (kind,format) => kind==="spin"?"SpinCounter":format==="1v1"?"1v1":format==="5v5"?"5v5":format;
   const PHASE = {open:"Waiting for players",waiting:"In queue",playing:"Playing",complete:"Finished",error:"Stopped"};
 
@@ -455,6 +454,23 @@
     }catch(e){failNote(e);}
   }
 
+  /* ---------- speed ---------- */
+  // telemetry.mjs: per route and per outside service; the event loop is blocked while the server
+  // does synchronous work (database, JSON), and every player waits for that.
+  async function loadSpeed(){
+    try{
+      const s=await get("/api/admin/speed"),ms=x=>(Math.round(x*10)/10)+" ms";
+      const rows=list=>list.length?list.map(r=>{const tr=el("tr");tr.append(el("td",r.name),el("td",String(r.count),"num"),el("td",ms(r.p50),"num"),el("td",ms(r.p95),"num"+(r.p95>=500?" bad":"")),el("td",ms(r.max),"num"),el("td",String(r.errors),"num"+(r.errors?" bad":"")));return tr;})
+        :[Object.assign(el("tr"),{innerHTML:'<td class="muted" colspan="6">Nothing yet</td>'})];
+      by("spRoutes").replaceChildren(...rows(s.routes));by("spCalls").replaceChildren(...rows(s.calls));
+      const loop=s.eventLoop;
+      kv("spServer",[["Up since",when(s.since)],["Memory",s.memoryMB+" MB"],["Event loop delay, median",ms(loop.p50)],["99%",ms(loop.p99),loop.p99>=50?"bad":""],["Longest block",ms(loop.max),loop.max>=100?"bad":""],
+        ["OpenTelemetry",s.export?(s.export.error?"Failing":"On, "+s.export.sent+" spans"):"Off"]]);
+      by("spOtel").textContent=s.export?(s.export.error?"Sending to "+s.export.to+" fails: "+s.export.error:"Sending traces to "+s.export.to+"."):"To send traces to Grafana, Honeycomb, Jaeger or another OpenTelemetry service, set OTEL_EXPORTER_OTLP_ENDPOINT (and OTEL_EXPORTER_OTLP_HEADERS for its key).";
+      kv("spSlow",s.slow.length?s.slow.slice(0,8).map(x=>[x.route+" · "+when(x.at),x.ms+" ms"]):[["None over 500 ms",""]]);
+    }catch(e){failNote(e);}
+  }
+
   /* ---------- unlock (authenticator code) ---------- */
   function setLocked(on){
     locked=on;show("unlock",on);document.body.classList.toggle("locked",on);if(on&&askBox.open)closeAsk(null);if(on)dlg.close();
@@ -474,7 +490,7 @@
     overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",live:"M12 10a2 2 0 110 4 2 2 0 010-4 M7 7a7 7 0 000 10m10-10a7 7 0 010 10 M4 4a11 11 0 000 16M20 4a11 11 0 010 16",
     out:"M12 16V3m-5 5 5-5 5 5 M4 15v6h16v-6",in:"M12 3v13m-5-5 5 5 5-5 M4 15v6h16v-6",promo:"M3 10l17-6v16L3 14z M6 15l2 6h4l-2-5",skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",wallet:"M3 6h16v14H3z M19 10h2v6h-6v-6h4",
     team:"M12 5a3 3 0 110 6 3 3 0 010-6M6 20v-2a6 4 0 0112 0v2 M5 5a3 3 0 000 6m14-6a3 3 0 010 6",watch:"M2 12q10-14 20 0-10 14-20 0z M12 9a3 3 0 110 6 3 3 0 010-6",shield:"M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5",
-    spin:"M12 3a9 9 0 110 18 9 9 0 010-18z M12 0v7m0 10v7M0 12h7m10 0h7",log:"M5 3h14v18H5z M9 8h6M9 12h6M9 16h4",lock:"M5 11h14v10H5z M8 11V7a4 4 0 018 0v4",back:"M20 12H4m7 7-7-7 7-7"
+    spin:"M12 3a9 9 0 110 18 9 9 0 010-18z M12 0v7m0 10v7M0 12h7m10 0h7",speed:"M4 18a9 9 0 1116 0 M12 14l4-5",log:"M5 3h14v18H5z M9 8h6M9 12h6M9 16h4",lock:"M5 11h14v10H5z M8 11V7a4 4 0 018 0v4",back:"M20 12H4m7 7-7-7 7-7"
   };
   for(const n of document.querySelectorAll("[data-icon]"))n.insertAdjacentHTML("afterbegin",'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+ICONS[n.dataset.icon]+'"/></svg>');
   // phones: the menu slides in over the page
@@ -493,6 +509,7 @@
     if(tab==="deposits")loadDeposits();
     if(tab==="withdrawals")loadWithdrawals();
     if(tab==="log")loadLog();
+    if(tab==="speed")loadSpeed();
     if(tab==="promo")loadPromo();
     render();
   }
@@ -513,7 +530,7 @@
   }
   window.addEventListener("hashchange",route);
   // Overview and Live refresh on their own; editors do not, so typing is never overwritten.
-  setInterval(()=>{if(!locked&&!document.hidden&&(tab==="overview"||tab==="live"))refresh();},5000);
+  setInterval(()=>{if(!locked&&!document.hidden&&(tab==="overview"||tab==="live"))refresh();if(!locked&&!document.hidden&&tab==="speed")loadSpeed();},5000);
   setInterval(()=>{if(!locked&&!document.hidden&&tab==="withdrawals")loadWithdrawals();},15000);
   refresh().then(route);
 })();

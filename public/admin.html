@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/admin.css">
 <link rel="stylesheet" href="/coin.css">
 <script defer src="/coin.js"></script>
+<script defer src="/levels.js"></script>
 <script defer src="/admin.js"></script>
 </head>
 <body class="bo">
@@ -39,6 +40,7 @@
  <nav aria-label="Site">
   <small>Site</small>
   <a href="#wheel" data-tab="wheel" data-icon="spin">Wheel</a>
+  <a href="#speed" data-tab="speed" data-icon="speed">Speed</a>
   <a href="#log" data-tab="log" data-icon="log">Log</a>
  </nav>
  <nav class="support" aria-label="Leave">
@@ -155,6 +157,15 @@
  <section id="tab-log" class="bo-tab" hidden>
   <header class="page-head"><div><h1>Log</h1><p class="muted">What the operator did, and what the site did on its own</p></div></header>
   <article class="bo-list"><div class="scroll"><table class="bo-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Player</th><th>Detail</th></tr></thead><tbody id="logRows"></tbody></table></div></article>
+ </section>
+ <section id="tab-speed" class="bo-tab" hidden>
+  <header class="bo-head"><div><h1>Speed</h1><p class="muted">How long the server takes, slowest routes first (milliseconds, since the last restart)</p></div></header>
+  <div class="bo-grid">
+   <article class="bo-card"><h2>Server</h2><div class="kv" id="spServer"></div><p class="muted small" id="spOtel"></p></article>
+   <article class="bo-card"><h2>Slowest recent requests</h2><div class="kv" id="spSlow"></div></article>
+  </div>
+  <article class="bo-card flush"><table class="bo-table"><thead><tr><th>Route</th><th class="num">Requests</th><th class="num">Median</th><th class="num">95%</th><th class="num">Slowest</th><th class="num">Errors</th></tr></thead><tbody id="spRoutes"></tbody></table></article>
+  <article class="bo-card flush"><table class="bo-table"><thead><tr><th>Outside service</th><th class="num">Calls</th><th class="num">Median</th><th class="num">95%</th><th class="num">Slowest</th><th class="num">Failed</th></tr></thead><tbody id="spCalls"></tbody></table></article>
  </section>
 </main>
 </div>
