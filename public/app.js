@@ -237,12 +237,6 @@
     }
   }
 
-  function renderQuick(){
-    const t=quickTable();
-    set("quickNote",t?money(t.stake)+" entry · "+t.taken+"/"+t.total+" players":"Start one, bring a friend");
-    by("quickPlay").disabled=busy;
-  }
-
   /* ---------- review: what you put in and what you can win, before you sit down ---------- */
   const reviewBox=by("review");
   let review=null;
@@ -308,8 +302,6 @@
     const badStake=!t&&ownStake.bad;
     const notLeader=squad&&!party.leader,need=squad?party.members.length:1;
     const noRoom=Boolean(squad&&t&&t.teams&&!t.teams.some(x=>t.size-x.length>=need));
-    review.next=Boolean(review.quick&&(!listed||full));
-    if(review.next){by("rvGo").disabled=busy;set("rvGo","This table is taken. Find another");return;}
     by("rvGo").disabled=busy||seated()||Boolean(t?.reserved)||poor||outside||full||banned||badStake||notLeader||noRoom;
     set("rvGo",banned?"Your account is banned":seated()?"Finish your current match first":t?.reserved?"This challenge is for another player":notLeader?"Your party leader picks the table":badStake?"Entry: "+state.stake.min+" to "+state.stake.max.toLocaleString("en-US")+" SD":poor?(leaderPays?"Not enough balance for "+n+" entries":"Not enough balance"):full?"This match is full":noRoom?"No team has "+need+" free seats":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):squad?(leaderPays?(t?"Join":"Create table")+" · you pay "+money(cost):t?"Join with your party · "+money(stake):"Create table with your party"):(t?(t.private?"Accept · ":"Join · ")+money(stake):"Create table"));
   }
@@ -363,26 +355,11 @@
     renderReview();
     if(!reviewBox.open)reviewBox.showModal();
   }
-  // Quick Play: the table in the chosen mode that needs the fewest players, the cheaper one first,
-  // among those the viewer can pay for and is allowed to join.
-  function quickTable(skip){
-    const me=state.me,squad=me&&isFive()&&state.party?.leader?state.party.members.length:1;
-    return (state.tables||[]).filter(t=>t.kind===pick.kind&&t.format===pick.format&&t.taken<t.total&&!t.mine&&!skip?.has(t.id)
-      &&(!me||(funds(t.kind)>=t.stake&&levelOk(t)))&&(squad<2||!t.teams||t.teams.some(x=>t.size-x.length>=squad)))
-      .sort((a,b)=>(a.total-a.taken)-(b.total-b.taken)||a.stake-b.stake)[0]||null;
-  }
-  function openQuick(skip=new Set(),why=""){
-    const t=quickTable(skip);
-    openReview(t?{table:t,quick:true,skip}:{play:true});
-    const note=t?why&&why+" Here is another table.":why?why+" No other table is open, so you can create one.":"";
-    if(note){set("rvError",note);show("rvError",true);}
-  }
   reviewBox.addEventListener("close",()=>{review=null;});
   reviewBox.addEventListener("click",e=>{if(e.target===reviewBox)reviewBox.close();});
   by("rvGo").addEventListener("click",async()=>{
     if(!review||!state)return;
-    const t=review.table,{quick,skip}=review;
-    if(review.next){openQuick(skip.add(t.id));return;}
+    const t=review.table;
     // who pays for a party at 5v5; the server ignores it anywhere else
     const pay=state.party?.leader&&state.party.members.length>1?pick.pay:undefined;
     if(t)await act("join",{tableId:t.id,pay});
@@ -391,7 +368,6 @@
       await act("tables",{kind:pick.kind,format:pick.format,stake:pick.stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined,pay});
     }
     if(state&&seated()){if(reviewBox.open)reviewBox.close();if(routeName()!=="play")location.hash="#/";}
-    else if(actionError&&quick&&review){const why=actionError.replace(/\.?$/,".");actionError="";render();openQuick(skip.add(t.id),why);}
     else if(actionError){set("rvError",actionError);show("rvError",true);}
   });
 
@@ -1187,7 +1163,7 @@
     show("home",play&&!t);show("tableView",play&&Boolean(t));
     show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","packs"].includes(route));show("packView",route==="packs");show("skinsView",Boolean(me)&&route==="skins");show("walletView",Boolean(me)&&route==="wallet");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
-      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderQuick();renderLists();renderFeed();loadXBoard();renderBannerWheel();}
+      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();loadXBoard();renderBannerWheel();}
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
     }else if(me&&["profile","matches"].includes(route)){renderAccount(route);loadProfile();}
@@ -1401,8 +1377,7 @@
     if(d.map!==undefined&&n.closest("#mapPick")){pick.map=d.map;render();return;}
     if(d.filter!==undefined){kindFilter=d.filter;render();}
   });
-  by("qPlay").addEventListener("click",()=>openReview({play:true}));
-  by("quickPlay").addEventListener("click",()=>{if(state)openQuick();});
+  by("createBtn").addEventListener("click",()=>openReview({play:true}));
   // the mode cards play their clip on hover too
   document.querySelectorAll("#config .modes [data-mode]").forEach(b=>window.spinClips?.attach(b,["mode-spincounter","mode-1v1","mode-5v5"][Number(b.dataset.mode)]));
   // Search narrows the open matches; Enter jumps to them.
