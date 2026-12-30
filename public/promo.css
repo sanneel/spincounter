@@ -5,10 +5,11 @@
 .sc-slider button{cursor:pointer;appearance:none;border:0;background:none;color:inherit;font:inherit;margin:0;padding:0;transform:none;height:auto}
 .sc-slider button:focus-visible,.sc-slider:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .sc-stage{position:relative;overflow:hidden;height:clamp(228px,22.4cqw,385px);border-radius:inherit}
-.sc-slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s;isolation:isolate;
+.sc-slide{--tone:#ffbf48;position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s;isolation:isolate;
  background:radial-gradient(ellipse 54% 135% at 6% 98%,color-mix(in srgb,var(--tone) 23%,#080808),transparent 98%),#010101}
 .sc-slide.active{opacity:1;visibility:visible;z-index:1}
 .sc-image{position:absolute;right:0;top:0;height:100%;aspect-ratio:2;max-width:57%;background:var(--art) center var(--side) / 100% var(--size) no-repeat;mask-image:linear-gradient(90deg,transparent,#000 18%);filter:saturate(1.1);z-index:-1}
+.sc-art{position:absolute;inset:0;width:100%;height:100%}
 .sc-copy{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 0 0 4.1%}
 .sc-tag{display:none}
 .sc-lead{font:700 1.73cqw Club,sans-serif;margin:0;letter-spacing:-.01em;color:#fff6ed}
@@ -24,7 +25,7 @@
 .sc-bottom .sc-terms{font:650 clamp(12px,1.1cqw,17px) Club,sans-serif;color:#ebd5ca;text-decoration:none}
 .sc-bottom .sc-terms:hover{text-decoration:underline;text-underline-offset:4px}
 .sc-ui{display:flex;position:absolute;bottom:11px;right:50%;transform:translateX(50%);z-index:3;align-items:center;gap:2px;padding:0 5px;border-radius:100px;background:#080808ab}
-.sc-ui button{display:grid;place-items:center;width:18px;height:30px}
+.sc-ui button{display:grid;place-items:center;width:24px;height:30px}
 .sc-ui button:not(.sc-dot){width:28px}
 .sc-ui button:hover{color:#ff7622}
 .sc-ui svg{width:15px;height:15px}
@@ -115,8 +116,8 @@
 }
 @container main (max-width:720px){
  #banner:has(.sc-operator.active) .sc-ui{right:64%;gap:0;bottom:0}
- #banner:has(.sc-operator.active) .sc-ui button{width:16px;height:25px}
- #banner:has(.sc-operator.active) .sc-ui button:not(.sc-dot){width:22px}
+ #banner:has(.sc-operator.active) .sc-ui button{height:25px}
+ #banner:has(.sc-operator.active) .sc-ui button:not(.sc-dot){width:24px}
  #banner .sc-operator .sc-copy{padding-bottom:4cqw}
 }
 @media(max-width:640px){
@@ -128,6 +129,6 @@
  #banner .sc-operator .sc-title span{font-size:4.45cqw}
  #banner .sc-operator .sc-copy{padding-bottom:7cqw}
  #banner:has(.sc-operator.active) .sc-ui{right:50%;gap:4px}
- #banner:has(.sc-operator.active) .sc-ui button{width:18px;height:8.8cqw}
+ #banner:has(.sc-operator.active) .sc-ui button{height:8.8cqw}
  #banner:has(.sc-operator.active) .sc-ui button:not(.sc-dot){width:28px}
 }

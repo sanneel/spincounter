@@ -9,14 +9,8 @@
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/archivo-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/coin.css">
-<link rel="stylesheet" href="/promo.css">
-<link rel="stylesheet" href="/lobby.css">
-<link rel="stylesheet" href="/lobby-promos.css">
-<link rel="stylesheet" href="/daily-bonus.css">
-<link rel="stylesheet" href="/packs.css">
-<link rel="stylesheet" href="/deposit.css">
+<!-- all of the lobby's style sheets in one request (LOBBY_CSS in server.mjs) -->
+<link rel="stylesheet" href="/site.css">
 <script defer src="/coin.js"></script>
 <script defer src="/levels.js"></script>
 <script defer src="/clips.js"></script>
@@ -92,7 +86,8 @@
   <div id="flagNote" class="flag-note" role="status" hidden><strong id="flagTitle"></strong><p id="flagText"></p></div>
 
   <div id="home">
-   <div id="banner"></div>
+   <!-- the first slide is here so it shows with the page; promo.js takes it over and writes the same texts -->
+   <div id="banner" class="sc-slider"><div class="sc-stage"><div class="sc-slide active"><div class="sc-image"><img class="sc-art" alt="" width="1540" height="770" fetchpriority="high" sizes="(max-width:640px) 75vw, 50vw" srcset="/assets/promo/cup-800.avif 800w, /assets/promo/cup.avif 1540w" src="/assets/promo/cup.avif"></div><div class="sc-copy"><div class="sc-tag">5v5</div><div class="sc-lead">Bring your squad and play</div><div class="sc-title"><strong>5v5</strong><span>team <br>matches</span></div><div class="sc-bottom"><button type="button" class="sc-cta">Play 5v5 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="sc-terms">How it works</button></div></div></div></div></div>
 
    <!-- someone who opened a shared match link sees that match first -->
    <section id="invite" class="invite" aria-labelledby="inviteTitle" hidden>
