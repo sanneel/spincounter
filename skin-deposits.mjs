@@ -4,10 +4,11 @@
 //
 // Every status comes from asking CSBoard about the sale. A webhook only says when to ask.
 import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
-import {MIN_USD,MAX_USD,PER_DAY} from './nowpayments.mjs';
+import {MAX_USD,PER_DAY} from './nowpayments.mjs';
 import {parseTradeUrl} from './packs.mjs';
 
 export const MAX_ITEMS=50;
+const MIN_USD=1; // CSBoard's own smallest price for a skin, and one whole SD. Crypto starts higher (nowpayments.mjs)
 const MINUTE=60e3,HOUR=60*MINUTE,DAY=24*HOUR;
 // Quotes: CSBoard allows 10 a minute for the whole site. A quote with little time left is not shown again.
 const QUOTES_PER_MIN=9,QUOTE_LEFT=20e3;
@@ -51,9 +52,10 @@ export function hookSigned(raw,header,secret,at=Date.now()){
  return timingSafeEqual(Buffer.from(signHook(raw,secret,m[1]),'hex'),Buffer.from(m[2],'hex'));
 }
 
-// Picture and rarity colour of the player's skins, by market name, from their public Steam inventory. CSBoard
-// has neither. Steam often refuses a server that asks a lot, so what was seen once is kept for everybody.
-const looks=new Map();
+// Picture and rarity colour of the player's skins, by market name: a quote has neither. First from their public Steam
+// inventory, which Steam often refuses to a server, then from what is for sale on CSBoard. What was seen once is kept for everybody.
+const looks=new Map(),blank=new Map(); // blank: when CSBoard had no picture of it
+const PICTURES=200,PICTURES_AT_ONCE=20,PICTURES_MS=5000;
 async function look(user,fetcher){
  try{
   const r=await fetcher(`https://steamcommunity.com/inventory/${user}/730/2?l=english&count=1000`,{redirect:'error',signal:AbortSignal.timeout(5000)});
@@ -64,6 +66,18 @@ async function look(user,fetcher){
    if(typeof d.market_hash_name==='string'&&/^[\w-]{20,600}$/.test(d.icon_url||''))looks.set(d.market_hash_name.slice(0,200),{image:'https://community.fastly.steamstatic.com/economy/image/'+d.icon_url+'/256fx192f',color:/^[0-9a-f]{6}$/i.test(color||'')?color:null});
   }
  }catch{}
+}
+
+// The dearest skins first. A player waits a few seconds at most; what comes later is there the next time.
+async function fill(items,seller,at,log){
+ const left=[...new Set([...items].sort((a,b)=>b.cents-a.cents).map(i=>i.name))].filter(n=>!looks.has(n)&&!(at-blank.get(n)<HOUR)).slice(0,PICTURES);
+ if(!left.length||!seller.picture)return;
+ if(blank.size>5000)blank.clear();
+ let failed=null,timer;
+ const all=Promise.all(Array.from({length:PICTURES_AT_ONCE},async()=>{
+  for(let n;!failed&&(n=left.shift())!==undefined;)try{const p=await seller.picture(n);if(p)looks.set(n,p);else blank.set(n,at);}catch(e){failed??=e;}
+ })).then(()=>{if(failed)log.error('[skins] pictures',String(failed?.message||failed).slice(0,120));});
+ await Promise.race([all,new Promise(r=>{timer=setTimeout(r,PICTURES_MS);})]);clearTimeout(timer);
 }
 
 export function makeSkinDeposits({store,config,seller,fetcher=fetch,notify=async()=>{},onDeposit=()=>{},log=console,now=()=>Date.now()}){
@@ -115,6 +129,7 @@ export function makeSkinDeposits({store,config,seller,fetcher=fetch,notify=async
    state=s;
   }catch(e){
    log.error('[skins] status',String(e?.message||e).slice(0,120));
+   askedAt-=STATUS_MS-MINUTE; // no answer: ask again in a minute
    if(e.refused)state={...state,open:false,why:'CSBoard refused the key: '+e.reason};
   }
  }
@@ -144,6 +159,7 @@ export function makeSkinDeposits({store,config,seller,fetcher=fetch,notify=async
   let got;
   try{[got]=await Promise.all([seller.quote(url),config.test?null:look(user,fetcher)]);}catch(e){throw refusal(e,'quote');}
   q.setUrl.run(user,url);
+  if(!config.test)await fill(got.items,seller,at,log);
   const x={url,expires:got.expires,items:got.items.map(i=>({image:null,color:null,...looks.get(i.name),...i})).sort((a,b)=>b.cents-a.cents)};
   for(const [k,v] of quotes)if(v.expires<at)quotes.delete(k);
   quotes.set(user,x);return x;

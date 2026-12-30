@@ -4,6 +4,10 @@ const BASE='https://csboard.com/v1', PRICE_GAP_MS=65e3;
 const refuse=message=>Object.assign(new Error(message),{refused:true});
 const cents=usd=>Math.round(usd*100);
 
+// where the skins' pictures are; the page's Content-Security-Policy (server.mjs) allows the same places
+const PICTURE=/^https:\/\/(?:cdn\.cs2c\.app|community\.(?:(?:akamai|cloudflare|fastly)\.)?steamstatic\.com)\/[\w./%-]+$/;
+const RARITY={'Consumer Grade':'b0c3d9','Base Grade':'b0c3d9','Industrial Grade':'5e98d9','Mil-Spec Grade':'4b69ff','High Grade':'4b69ff',Distinguished:'4b69ff',Restricted:'8847ff',Remarkable:'8847ff',Exceptional:'8847ff',
+ Classified:'d32ce6',Exotic:'d32ce6',Superior:'d32ce6',Covert:'eb4b4b',Extraordinary:'eb4b4b',Master:'eb4b4b',Contraband:'e4ae39'};
 const AVATAR=/^https:\/\/avatars\.(?:akamai\.|fastly\.|cloudflare\.)?steamstatic\.com\/[\w./-]+$/;
 const SALE=['pending','offer_sent','received','completed','cancelled','failed'];
 // CSBoard's answer about one sale, or an error when it does not look like one
@@ -90,6 +94,13 @@ export function makeCsboard({key=null,fetcher=fetch}={}){
    const expires=Date.parse(data?.expires_at);
    if(!Array.isArray(data?.items)||!expires)throw new Error('unexpected quote');
    return {expires,items:data.items.filter(i=>typeof i.asset_id==='string'&&i.asset_id&&typeof i.market_hash_name==='string'&&i.price_usd>0).map(i=>({id:i.asset_id,name:i.market_hash_name,cents:cents(i.price_usd),float:i.float??null}))};
+  },
+  // Picture and rarity colour of a skin, from what is for sale on CSBoard: a quote has neither. null = none for sale.
+  async picture(name){
+   const {status,data}=await call('/listings?'+new URLSearchParams({name,limit:'5'}));
+   if(status!==200||!Array.isArray(data?.items))throw new Error('HTTP '+status);
+   const i=data.items.find(i=>i.market_hash_name===name&&PICTURE.test(i.image||''));
+   return i?{image:i.image,color:RARITY[i.rarity]||null}:null;
   },
   async sell({ref,tradeUrl,items,minCents}){
    return sale(clear(await call('/sell/orders',{method:'POST',body:{trade_url:tradeUrl,asset_ids:items,app_id:730,split:false,min_total_usd:minCents/100,external_id:ref}})));
