@@ -49,7 +49,7 @@ const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8'
 const PUBLIC=[
  ...['app','alerts','clips','coin','deposit','levels','lobby-wallet','daily-bonus','lobby-promos','packs','promo','promo-terms','qr','ticker','wallet','admin'].map(f=>f+'.js'),
  ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','admin'].map(f=>f+'.css'),
- 'logo.svg','hero-ct.webp','hero-t.webp',...['promo/promo-hero','promo/invite','promo/cup','promo/chip-bonus','banners/operator-ember'].map(f=>'assets/'+f+'.avif'),
+ 'logo.svg','hero-ct.webp','hero-t.webp',...['promo/promo-hero','promo/invite','promo/cup','promo/cup-800','promo/chip-bonus','banners/operator-ember'].map(f=>'assets/'+f+'.avif'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
  ...['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>'assets/agents/'+f+'.avif'),
  ...['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>'assets/maps/'+f+'.avif'),
@@ -62,6 +62,9 @@ for(const p of PACKS_RAW){
  assets['/assets/packs/'+p.id+'.webp']=['assets/packs/'+p.id+'.webp','image/webp'];
  for(const s of p.skins)assets[s.image]=[s.image.slice(1),'image/webp'];
 }
+// The lobby's style sheets as one file, in the order they build on each other.
+const LOBBY_CSS=['style','coin','promo','lobby','lobby-promos','daily-bonus','packs','deposit'].map(f=>f+'.css');
+assets['/site.css']=[LOBBY_CSS,TYPES.css];
 
 const PRIVATE_V4=/^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
 export function isPrivateIp(ip){
@@ -350,7 +353,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     res.setHeader('X-Robots-Tag','noindex, nofollow');
     if(p.startsWith('/api/admin/')&&p!=='/api/admin/unlock'&&p!=='/api/admin/lock'&&!unlocked(req))throw fail(401,'Enter your authenticator code to unlock the back office');
    }
-   if(method==='GET'&&assets[p]){const [file,type]=assets[p];if(files.serve(req,res,file,type,{owner:file.startsWith('admin.')}))return;return reply(res,404,{error:'not found'});}
+   if(method==='GET'&&assets[p]){const [file,type]=assets[p];if(files.serve(req,res,file,type,{owner:p.startsWith('/admin')}))return;return reply(res,404,{error:'not found'});}
    if((method==='GET'||method==='HEAD')&&p.startsWith('/assets/clips/')){if(clips.serve(req,res,p))return;return reply(res,404,{error:'not found'});}
    if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
    // A referral link: remember the code for 30 days, then the lobby.

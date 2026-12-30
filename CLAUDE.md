@@ -17,7 +17,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | File | What it does |
 | --- | --- |
 | `server.mjs` | HTTP routes, Steam sign-in, sessions, admin access, static files, settings from the environment |
-| `static.mjs` | Files in `public/`: compressed once, links stamped with `?v=<hash>`, cached for a year |
+| `static.mjs` | Sends the files in `public/`: compressed once, `?v=<hash>` added to every link so browsers keep them for a year |
 | `telemetry.mjs` | Times every route and outside call; the back office's Speed tab and OpenTelemetry |
 | `tables.mjs` | Tables, seats, ready check, server queue, brackets, settlement, parties |
 | `store.mjs` | SQLite: balances, holds, ledger, bonus, sessions, results, bans, player reports, admin log |
@@ -69,7 +69,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - The content security policy blocks inline scripts, inline styles and `onclick=` style attributes. Put them in the js and css files.
 - Escape or use `textContent` for anything that comes from a player, Steam or FACEIT.
 - Never send a player someone else's SteamID, balance or party codes. Use `keyOf(id)` from `playerkey.mjs`; profiles (`/api/player/:key`) show no money.
-- A new file in `public/` is served only after it is added to `PUBLIC` (pages: `assets`) in `server.mjs`.
+- A new file in `public/` is served only after it is added to `PUBLIC` (pages: `assets`) in `server.mjs`. A new style sheet for the lobby goes in `LOBBY_CSS` there: the lobby loads them all as `/site.css`.
 - Webhooks are checked with a separate token per match. Keep the exact roster and score checks.
 - Secrets live in the Render dashboard or on the signer machine. Never in the code, the docs, the tests or a log line.
 

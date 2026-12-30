@@ -11,7 +11,8 @@
   const MODE_TAB = ["spin","1v1","5v5"];
   const inTab = (t,tab) => tab==="all"||(tab==="spin"?t.kind==="spin":t.kind==="classic"&&t.format===tab);
   // Map photos shipped with the site, by map name. Other maps get a plain plate.
-  const PHOTO = {"Dust II":"dust2","Mirage":"mirage","Inferno":"inferno","Nuke":"nuke","Ancient":"ancient","Anubis":"anubis"};
+  // Full paths, so static.mjs can add the version that lets browsers keep the pictures for a year.
+  const PHOTO = {"Dust II":"/assets/maps/dust2.avif","Mirage":"/assets/maps/mirage.avif","Inferno":"/assets/maps/inferno.avif","Nuke":"/assets/maps/nuke.avif","Ancient":"/assets/maps/ancient.avif","Anubis":"/assets/maps/anubis.avif"};
   const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
   let state = null, busy = false, pollError = "", kindFilter = "all";
   let actionError = loginState==="denied" ? "This account does not have access." : loginState==="failed" ? "Sign-in failed. Try again." : "";
@@ -239,8 +240,8 @@
         for(const n of names){
           const b=el("button",n);b.type="button";b.dataset.map=n;
           if(PHOTO[n]){
-            b.style.setProperty("--photo","url(/assets/maps/"+PHOTO[n]+".avif)");
-            window.spinClips?.attach(b,"map-"+PHOTO[n]);
+            b.style.setProperty("--photo","url("+PHOTO[n]+")");
+            window.spinClips?.attach(b,"map-"+mapSlug(n));
           }
           box.append(b);
         }
@@ -286,7 +287,7 @@
       [...by("rvModePick").children].forEach((b,n)=>{b.dataset.art=MODE_TAB[MODES.map((m,i)=>i).filter(modeOn)[n]];});
       renderStakePick();
       if(isFive()){if(!fiveMaps().includes(pick.map))pick.map=fiveMaps()[0]||"";choices("rvMapPick",fiveMaps().map(n=>[n,n]),pick.map,v=>{pick.map=v;});
-        [...by("rvMapPick").children].forEach((b,i)=>{const photo=PHOTO[fiveMaps()[i]];if(photo)b.style.setProperty("--photo","url(/assets/maps/"+photo+".avif)");});}
+        [...by("rvMapPick").children].forEach((b,i)=>{const photo=PHOTO[fiveMaps()[i]];if(photo)b.style.setProperty("--photo","url("+photo+")");});}
     }
     // signed out too: what a table can be is visible before the Steam sign-in
     show("levelField",!t&&Boolean(state.faceit));show("regionField",!t&&state.regions.length>1);
@@ -877,7 +878,7 @@
     const spin=t.kind==="spin",photo=!spin&&PHOTO[t.map],duel=!spin&&!photo&&t.format==="1v1";
     const art=el("div",undefined,"art "+(spin?"spin":duel?"duel":"map"));
     art.setAttribute("aria-hidden","true");
-    if(photo)art.style.backgroundImage="url(/assets/maps/"+photo+".avif)";
+    if(photo)art.style.backgroundImage="url("+photo+")";
     if(t.no)art.append(el("b","#"+t.no));
     if(t.levels)art.append(levelBadges(t.levels,"lv-range"+(state.me&&!levelOk(t)?" out":"")));
     if(spin){art.append(el("i",undefined,"mark"));if(t.top)art.append(el("span","Up to "+times(t.top),"x-tag"));}
@@ -935,11 +936,11 @@
 
   /* ---------- the SpinCounter room: semifinal 01 | prize and wheel | semifinal 02 ---------- */
   // A player without a Steam picture gets an agent, always the same one for the same name.
-  const AGENTS=["darryl_royale","ava","ksk","chemhaz","blueberries","gendarm_b","sas_g"];
+  const AGENTS=["/assets/agents/darryl_royale.avif","/assets/agents/ava.avif","/assets/agents/ksk.avif","/assets/agents/chemhaz.avif","/assets/agents/blueberries.avif","/assets/agents/gendarm_b.avif","/assets/agents/sas_g.avif"];
   function stageFace(s){
     const f=el("span",undefined,"face"),img=document.createElement("img");img.alt="";
     if(steamAvatar(s.avatar)){img.src=s.avatar;img.referrerPolicy="no-referrer";}
-    else{img.src="/assets/agents/"+AGENTS[[...String(s.label)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%AGENTS.length]+".avif";f.classList.add("agent");}
+    else{img.src=AGENTS[[...String(s.label)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%AGENTS.length];f.classList.add("agent");}
     f.append(img);return f;
   }
   const check=()=>{const n=svgEl("svg",{viewBox:"0 0 24 24",class:"ic","aria-hidden":"true"});n.append(svgEl("path",{d:"M5 12l5 5 10-11"}));return n;};

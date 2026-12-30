@@ -128,6 +128,8 @@ body{background:#050505;color:#fafafa}
 .filters button,.lb-filters .opt{appearance:none;cursor:pointer;height:32px;min-height:0;border:0;background:none;padding:0 13px;border-radius:40px;color:#cfcfcf;font:750 13px/1 Club,sans-serif;white-space:nowrap;transition:background-color .15s,color .15s}
 .filters button:hover,.lb-filters .opt:hover{background:#363636}
 .filters button[aria-pressed=true],.lb-filters .opt[aria-pressed=true]{background:#fff;color:#111;box-shadow:none}
+/* until the first list arrives, what comes below waits off screen instead of jumping down */
+#rows:empty{min-height:100vh}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0;padding:0;list-style:none}
 .mcard{min-width:0;border-radius:18px;background:#161616;overflow:hidden}
 .mcard.mine{box-shadow:inset 0 0 0 2px var(--orange)}
