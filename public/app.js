@@ -11,9 +11,10 @@
   const MODE_TAB = ["spin","1v1","5v5"];
   const inTab = (t,tab) => tab==="all"||(tab==="spin"?t.kind==="spin":t.kind==="classic"&&t.format===tab);
   // Map photos shipped with the site, by map name. Other maps get a plain plate.
-  const PHOTO = {"Dust II":"dust2","Mirage":"mirage","Inferno":"inferno","Nuke":"nuke","Ancient":"ancient","Anubis":"anubis"};
-  const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",provisioning:"Preparing the server…",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
-  let state = null, busy = false, pollError = "", refreshing = false, kindFilter = "all";
+  // Full paths, so static.mjs can add the version that lets browsers keep the pictures for a year.
+  const PHOTO = {"Dust II":"/assets/maps/dust2.avif","Mirage":"/assets/maps/mirage.avif","Inferno":"/assets/maps/inferno.avif","Nuke":"/assets/maps/nuke.avif","Ancient":"/assets/maps/ancient.avif","Anubis":"/assets/maps/anubis.avif"};
+  const PHASE_TEXT = {open:"Waiting for players",waiting:"In queue, waiting for a server",playing:"Match in progress",complete:"Match finished",error:"Match stopped"};
+  let state = null, busy = false, pollError = "", kindFilter = "all";
   let actionError = loginState==="denied" ? "This account does not have access." : loginState==="failed" ? "Sign-in failed. Try again." : "";
   const pick = {kind:"spin", format:"1v1", stake:10, levels:null, region:"", map:"", pay:"each"};
 
@@ -28,6 +29,7 @@
   // Money is SD (SpinDollar), written "$10"; coin.js shows the "$" as the orange SD coin.
   // With a wallet switched on, 1 SD = 1 USD in USDC/USDT; in test mode SD have no cash value.
   const money = n => "$"+(Math.round(n*100)/100).toLocaleString("en-US");
+  // "4–7", or "5" for a single level
   const rangeText = l => l.min===l.max?String(l.min):l.min+"–"+l.max;
   const levelText = l => "FACEIT "+rangeText(l);
   const regionName = code => state.regionNames?.[code]||code.toUpperCase();
@@ -65,9 +67,11 @@
       b.onclick=()=>{onPick(items[i][0]);render();};
     });
   }
+  // Only Steam's own picture hosts are shown (the page's Content-Security-Policy allows no others).
+  const steamAvatar = url => typeof url==="string"&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(url);
   function avatarNode(name,url){
     const a=el("span",undefined,"avatar");
-    if(typeof url==="string"&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(url)){
+    if(steamAvatar(url)){
       const img=document.createElement("img");img.alt="";img.src=url;img.referrerPolicy="no-referrer";a.append(img);
     }else a.textContent=name?String(name).trim().charAt(0).toUpperCase():"";
     return a;
@@ -199,16 +203,6 @@
     set("stPrize",landed?money(t.stake*w.result.times):"Spinning…");
     return landed;
   }
-  let oddsKey="";
-  function renderOdds(){
-    set("faqFee",(state.commission||0)+"%");
-    const key=JSON.stringify(state.wheel);if(key===oddsKey)return;oddsKey=key;
-    by("wheelLegend").replaceChildren(...state.wheel.segments.map(c=>{
-      const li=el("li");li.append(el("b",times(c.times)),el("span",c.chance+"% of spins · "+money(c.times*10)+" on a "+money(10)+" entry"));
-      return li;
-    }));
-  }
-
   /* ---------- game setup: mode cards, entry chips and the Play button ---------- */
   const isBracket = (kind,format) => (state.kinds[kind].bracket||[]).includes(format);
   const seatCount = (kind,format) => isBracket(kind,format)?4:state.formats[format].size*2;
@@ -236,8 +230,8 @@
         for(const n of names){
           const b=el("button",n);b.type="button";b.dataset.map=n;
           if(PHOTO[n]){
-            b.style.setProperty("--photo","url(/assets/maps/"+PHOTO[n]+".jpg)");
-            window.spinClips?.attach(b,"map-"+PHOTO[n]);
+            b.style.setProperty("--photo","url("+PHOTO[n]+")");
+            window.spinClips?.attach(b,"map-"+mapSlug(n));
           }
           box.append(b);
         }
@@ -283,7 +277,7 @@
       [...by("rvModePick").children].forEach((b,n)=>{b.dataset.art=MODE_TAB[MODES.map((m,i)=>i).filter(modeOn)[n]];});
       renderStakePick();
       if(isFive()){if(!fiveMaps().includes(pick.map))pick.map=fiveMaps()[0]||"";choices("rvMapPick",fiveMaps().map(n=>[n,n]),pick.map,v=>{pick.map=v;});
-        [...by("rvMapPick").children].forEach((b,i)=>{const photo=PHOTO[fiveMaps()[i]];if(photo)b.style.setProperty("--photo","url(/assets/maps/"+photo+".jpg)");});}
+        [...by("rvMapPick").children].forEach((b,i)=>{const photo=PHOTO[fiveMaps()[i]];if(photo)b.style.setProperty("--photo","url("+photo+")");});}
     }
     // signed out too: what a table can be is visible before the Steam sign-in
     show("levelField",!t&&Boolean(state.faceit));show("regionField",!t&&state.regions.length>1);
@@ -874,7 +868,7 @@
     const spin=t.kind==="spin",photo=!spin&&PHOTO[t.map],duel=!spin&&!photo&&t.format==="1v1";
     const art=el("div",undefined,"art "+(spin?"spin":duel?"duel":"map"));
     art.setAttribute("aria-hidden","true");
-    if(photo)art.style.backgroundImage="url(/assets/maps/"+photo+".jpg)";
+    if(photo)art.style.backgroundImage="url("+photo+")";
     if(t.no)art.append(el("b","#"+t.no));
     if(t.levels)art.append(levelBadges(t.levels,"lv-range"+(state.me&&!levelOk(t)?" out":"")));
     if(spin){art.append(el("i",undefined,"mark"));if(t.top)art.append(el("span","Up to "+times(t.top),"x-tag"));}
@@ -932,11 +926,11 @@
 
   /* ---------- the SpinCounter room: semifinal 01 | prize and wheel | semifinal 02 ---------- */
   // A player without a Steam picture gets an agent, always the same one for the same name.
-  const AGENTS=["darryl_royale","ava","ksk","chemhaz","blueberries","gendarm_b","sas_g"];
+  const AGENTS=["/assets/agents/darryl_royale.avif","/assets/agents/ava.avif","/assets/agents/ksk.avif","/assets/agents/chemhaz.avif","/assets/agents/blueberries.avif","/assets/agents/gendarm_b.avif","/assets/agents/sas_g.avif"];
   function stageFace(s){
     const f=el("span",undefined,"face"),img=document.createElement("img");img.alt="";
-    if(typeof s.avatar==="string"&&/^https:\/\/avatars\.[a-z.]*steamstatic\.com\//.test(s.avatar)){img.src=s.avatar;img.referrerPolicy="no-referrer";}
-    else{img.src="/assets/agents/"+AGENTS[[...String(s.label)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%AGENTS.length]+".png";f.classList.add("agent");}
+    if(steamAvatar(s.avatar)){img.src=s.avatar;img.referrerPolicy="no-referrer";}
+    else{img.src=AGENTS[[...String(s.label)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%AGENTS.length];f.classList.add("agent");}
     f.append(img);return f;
   }
   const check=()=>{const n=svgEl("svg",{viewBox:"0 0 24 24",class:"ic","aria-hidden":"true"});n.append(svgEl("path",{d:"M5 12l5 5 10-11"}));return n;};
@@ -1087,8 +1081,8 @@
       if(calling)set("readyCount",t.invited?"They see your challenge on the site. You can also send them this link, which only works for them.":"The first player who opens it and accepts plays against you.");
       else set("readyCount",missing?t.taken+"/"+t.total+" players":readyN+"/"+t.total+" ready");
       // once every seat is taken, the ready check counts down
-      show("readyTimer",t.readyLeft!==null&&t.readyLeft!==undefined);
-      if(t.readyLeft!==null&&t.readyLeft!==undefined)set("readyTimer",(seat&&!seat.ready?"Press Ready within ":"Players not ready in ")+t.readyLeft+" s"+(seat&&!seat.ready?" or you lose your seat.":" lose their seat."));
+      show("readyTimer",t.readyLeft!=null);
+      if(t.readyLeft!=null)set("readyTimer",(seat&&!seat.ready?"Press Ready within ":"Players not ready in ")+t.readyLeft+" s"+(seat&&!seat.ready?" or you lose your seat.":" lose their seat."));
       show("tvNotice",Boolean(t.notice));if(t.notice)set("tvNotice",t.notice);
     }else show("tvNotice",false);
     show("ready",t.phase==="open"&&seat&&!seat.ready);
@@ -1138,7 +1132,7 @@
       b.textContent=(side?side.map(p=>p.label).join(" + "):"Side")+" wins";
     });
   }
-  const MATCH_STATE={queued:"In queue",waiting:"Waiting",starting:"Starting",live:"Live",done:"Finished"};
+  const MATCH_STATE={...MATCH_CHIP,done:"Finished"};
   function renderBracket(t){
     const list=t.matches||[];
     show("bracketCard",t.bracket&&list.length>0);
@@ -1196,7 +1190,6 @@
     show("home",play&&!t);show("tableView",play&&Boolean(t));
     show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","packs"].includes(route));show("packView",route==="packs");show("skinsView",Boolean(me)&&route==="skins");show("walletView",Boolean(me)&&route==="wallet");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
-      renderOdds();
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderQuick();renderLists();renderFeed();loadXBoard();renderBannerWheel();}
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
@@ -1211,10 +1204,16 @@
     const err=actionError||pollError;show("error",Boolean(err));if(err)set("error",err);
   }
   // The server answers "304 Not Modified" while nothing has changed.
-  let etag="",failures=0;
+  // One request at a time: a read asked for while one is running (a poll and an action at once)
+  // waits for it and then asks once more, so the action's result is never missed or fetched twice.
+  let etag="",failures=0,reading=null,again=false;
   window.spinRefresh=()=>read();
-  async function read(){
-    if(refreshing)return;refreshing=true;
+  function read(){
+    if(reading){again=true;return reading;}
+    reading=(async()=>{do{again=false;await readOnce();}while(again);reading=null;})();
+    return reading;
+  }
+  async function readOnce(){
     try{
       const r=await fetch("/api/state",{credentials:"same-origin",cache:"no-store",headers:etag?{"If-None-Match":etag}:{}});
       if(r.status===304){pollError="";failures=0;return;}
@@ -1226,7 +1225,7 @@
       window.spinClips?.set(state.clips);
       if(friendsBox.open)loadFriends();
     }catch{failures++;pollError=state?"Connection interrupted. Retrying…":"Cannot reach the server. Retrying…";}
-    finally{refreshing=false;render();}
+    finally{render();}
   }
   async function act(route,payload){
     if(busy)return;busy=true;actionError="";ownUntil=Date.now()+5000;render();
@@ -1272,7 +1271,6 @@
   by("stLeave").addEventListener("click",()=>act("leave"));
   by("dismiss").addEventListener("click",()=>act("dismiss"));
   by("cancel").addEventListener("click",()=>{if(confirm("Cancel the match? The server stops and everyone gets their entry back."))act("cancel");});
-  by("logout").addEventListener("click",()=>act("logout"));
   by("sim").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>act("mock-result",{team:Number(b.dataset.team)})));
   by("connect").addEventListener("click",e=>{if(state?.mode!=="mock")return;e.preventDefault();set("copyFeedback","Simulation: Steam was not opened.");});
   by("copy").addEventListener("click",async()=>{
@@ -1303,7 +1301,6 @@
     spin:"M12 3a9 9 0 110 18 9 9 0 010-18z M12 0v7m0 10v7M0 12h7m10 0h7M11 12h2",
     duel:"M3 3l4 1 12 12-3 3L4 7z M14 21l7-7m-3 4 4 4 M14 8l4-4 4-1-1 4-4 4 M3 14l7 7m-4-3-4 4m4-6 3-3",
     team:"M12 5a3 3 0 110 6 3 3 0 010-6M6 20v-2a6 4 0 0112 0v2 M5 5a3 3 0 000 6m14-6a3 3 0 010 6 M5 14q-4 0-4 5m18-5q4 0 4 5",
-    help:"M12 2a10 10 0 110 20 10 10 0 010-20 M9 9a3 3 0 116 0c0 3-3 2-3 5 M12 17v.3",
     shield:"M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5",
     fold:"M3 4h18v16H3z M9 4v16 M16 9l-3 3 3 3",hamb:"M3 5h18M3 12h18M3 19h18",plus:"M4 12h16M12 4v16"
   };
@@ -1378,7 +1375,12 @@
   }
   const ACTIONS={
     daily(){window.spinDaily?.open();},
-    help(){toLobby(()=>by("faq").scrollIntoView({behavior:"smooth"}));},
+    fair(){
+      if(!state)return;
+      info("Provably fair","The wheel decides the SpinCounter prize. It spins once all four players are ready, and the winner of the final takes the entry times what it lands on.\n\n"
+        +state.wheel.segments.map(c=>times(c.times)+" on "+c.chance+"% of spins").join("\n")
+        +"\n\nEvery spin can be checked. When a match opens we show a hash of a secret seed; after the spin the seed is shown. The result is HMAC-SHA256(seed, match id), so it was fixed before anyone sat down.");
+    },
     safer(){info("Responsible play","18+ only. Set a time and a spending limit before you play, and never chase losses."+(!state?.wallet||state.wallet.testnet?"\n\nSpinCounter runs on test SD (SpinDollar), which have no cash value.":""));},
     reset(){by("search").value="";kindFilter="all";render();}
   };

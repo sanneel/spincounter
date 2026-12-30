@@ -169,6 +169,7 @@
   async show(route,me){
    const key=route+location.hash,moved=key!==shown||me!==who;shown=key;who=me;
    if(moved){skinsNote="";sending=null;}
+   if(route!=="packs"&&route!=="skins")return;
    if(!off&&(!data||moved||Date.now()-at>60e3)&&!busy){const first=!data;if(first)draw();await load();draw();skins();if(first)window.spinRefresh?.();}
   },
  };

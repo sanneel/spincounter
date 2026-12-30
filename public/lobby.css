@@ -97,7 +97,7 @@ body{background:#050505;color:#fafafa}
 .squad img{position:absolute;left:75%;top:-5%;height:217%;transform:translateX(-50%);filter:drop-shadow(1px 0 4px #12121244)}
 /* where she stands in the hover clip (mode-1v1.mp4), so the picture and the clip line up */
 [data-mode="1"] .squad img{left:61%;top:-12%;height:210%}
-#config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.png) center/cover no-repeat;z-index:-3}
+#config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.avif) center/cover no-repeat;z-index:-3}
 
 /* Quick Play: joins the fullest table after a look at the entry; the note says which one */
 #config>.deck{align-self:end;min-width:0}
@@ -131,6 +131,8 @@ body{background:#050505;color:#fafafa}
 .filters button,.lb-filters .opt{appearance:none;cursor:pointer;height:32px;min-height:0;border:0;background:none;padding:0 13px;border-radius:40px;color:#cfcfcf;font:750 13px/1 Club,sans-serif;white-space:nowrap;transition:background-color .15s,color .15s}
 .filters button:hover,.lb-filters .opt:hover{background:#363636}
 .filters button[aria-pressed=true],.lb-filters .opt[aria-pressed=true]{background:#fff;color:#111;box-shadow:none}
+/* until the first list arrives, what comes below waits off screen instead of jumping down */
+#rows:empty{min-height:100vh}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0;padding:0;list-style:none}
 .mcard{min-width:0;border-radius:18px;background:#161616;overflow:hidden}
 .mcard.mine{box-shadow:inset 0 0 0 2px var(--orange)}
@@ -157,7 +159,7 @@ body{background:#050505;color:#fafafa}
 
 /* recent results and questions sit under the matches */
 .block{margin-top:24px}
-.canvas .feed .win-card,.canvas .faq{border:0;border-radius:18px;background:#161616}
+.canvas .feed .win-card{border:0;border-radius:18px;background:#161616}
 .canvas .chip{border-radius:999px;background:#303030;color:#fafafa}
 
 /* dialogs */
@@ -210,9 +212,9 @@ body{background:#050505;color:#fafafa}
 .rv-tiles.pics .opt:hover:not(:disabled){background:linear-gradient(145deg,#3d3d3d,#222);filter:brightness(1.2)}
 .rv-tiles.pics .opt[aria-pressed=true],.rv-tiles.pics .opt[aria-pressed=true]:hover{background:radial-gradient(ellipse at 70% 27%,#ffaa51,#f66a1b 38%,#b43d09);color:#fff;box-shadow:inset 0 0 0 2px var(--orange);filter:none}
 .rv-tiles.pics .opt[aria-pressed=true]:after{background:linear-gradient(0deg,#441606ed,transparent 76%);box-shadow:inset 0 0 0 2px var(--orange);border-radius:inherit}
-.rv-tiles [data-art=spin]{--photo:url(/assets/agents/darryl_royale.png);--at:92% 4%/54% auto}
-.rv-tiles [data-art="1v1"]{--photo:url(/assets/agents/ava.png);--at:92% 2%/54% auto}
-.rv-tiles [data-art="5v5"]{--photo:url(/assets/agents/squad.png)}
+.rv-tiles [data-art=spin]{--photo:url(/assets/agents/darryl_royale.avif);--at:92% 4%/54% auto}
+.rv-tiles [data-art="1v1"]{--photo:url(/assets/agents/ava.avif);--at:92% 2%/54% auto}
+.rv-tiles [data-art="5v5"]{--photo:url(/assets/agents/squad.avif)}
 .rv-tiles.maps3 .opt{height:62px;padding-bottom:8px;font-size:18px}
 .rv-tiles.maps3 .opt[aria-pressed=true]:after{background:linear-gradient(0deg,#441606ed,#ff70291f)}
 /* the ten FACEIT levels in FACEIT's own colours; the picked range is one lit bar */
@@ -552,11 +554,6 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 
 /* footer */
 .canvas>footer{margin:0;padding:0 var(--pad);border:0}
-.canvas .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding:24px 0;border-top:1px solid #1e1e1e;color:#888;font:500 12px Club,sans-serif}
-.canvas .foot a{color:inherit;text-underline-offset:3px}
-.canvas .foot a:hover{color:#fff}
-.canvas .foot-brand{display:flex;align-items:center;gap:8px;color:#fafafa;font:var(--display);font-size:18px;text-transform:uppercase}
-.canvas .foot-brand .mark{width:20px}
 
 /* X Leaderboard: today's biggest wheel wins */
 #xbRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:0;padding:0;list-style:none}
@@ -758,7 +755,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 /* touch: small text links get a finger-sized area, the text stays where it is */
 @media(max-width:900px){
  .accountbar .brand{padding:12px 0}
- .canvas .foot a{padding:8px 0}
+ .canvas .foot nav :is(a,button){padding:8px 0}
  .stage-back,.stage-copy,.stage-leave{min-height:36px}
  .stage .fair summary,.dp-bonus summary,.db-rules>summary{padding:8px 0}
  #banner .sc-terms{padding:10px 0}

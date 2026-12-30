@@ -136,7 +136,8 @@ form.rules{grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
 .code-input::placeholder{color:#444}
 .signin .code-input{margin-bottom:10px}
 #ask .rv-go{margin-top:18px}
-.rv-go.bad{background:var(--loss)}
+.rv-go.bad{background:var(--loss);color:#160b04}
+#askText{overflow-wrap:anywhere}
 
 /* one player */
 .bo-dialog{width:min(1040px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:26px;border:0;border-radius:22px;background:var(--surface);color:var(--ink);overflow:auto}
@@ -169,3 +170,12 @@ form.rules{grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
  .bo-dialog{padding:18px}
  .bo-table td{padding:8px 12px}
 }
+
+/* Partners */
+.pa-tools{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pa-tools input,.pay input{width:104px;height:36px;padding:0 10px}
+.bo-table .link{white-space:normal;overflow-wrap:anywhere}
+.bo-dialog.pay{width:min(520px,calc(100vw - 32px))}
+.pay code{display:block;min-height:0;margin:14px 0 18px;padding:12px 14px;font:600 14px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.pay input[type=text]{width:100%}
+.pay .rules{grid-template-columns:1fr}
