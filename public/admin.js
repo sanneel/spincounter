@@ -274,6 +274,57 @@
   }
   by("rulesSave").onclick=async()=>{try{await post("/api/admin/risk",{config:rulesDraft});set("rulesMsg","Saved.");rulesDraft=null;await refresh();}catch(e){set("rulesMsg",e.message);}};
 
+  /* ---------- partners ---------- */
+  const usdt=c=>(c/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const outLink=(href,text)=>{const a=el("a",text,"link");a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;};
+  const td=(...nodes)=>{const c=el("td");c.append(...nodes);return c;};
+  const button=(text,cls,run)=>{const b=el("button",text,"btn sm "+cls);b.type="button";b.onclick=async()=>{b.disabled=true;await run();b.disabled=false;};return b;};
+  const field=(value,label,step)=>{const i=Object.assign(document.createElement("input"),{type:"number",min:"0",step,value});i.setAttribute("aria-label",label);return i;};
+  const emptyRow=(cols,text)=>{const tr=el("tr"),c=el("td",text,"muted empty");c.colSpan=cols;tr.append(c);return tr;};
+  let pa=null,paying=null;
+  const cents=v=>Math.round(Number(v)*100);
+  async function paAct(path,payload){try{pa=await post("/api/admin/partners/"+path,payload);renderPartners();refresh();return true;}catch(e){failNote(e);return false;}}
+  function paChannels(p){const c=el("td");p.channels.forEach(x=>{const d=el("div");d.append(outLink(x.url,x.platform+" "+x.name));c.append(d);});return c;}
+  function paVideo(v){
+    const tr=el("tr"),views=field(v.status==="review"?"":v.views,"Views","1"),tools=el("div",undefined,"pa-tools");
+    const save=button(v.status==="review"?"Count":"Count again","",()=>views.value.trim()?paAct("count",{id:v.id,views:views.value}):views.focus());
+    tools.append(views,save);
+    if(v.status!=="declined")tools.append(button("Decline","danger",()=>{const note=prompt("Why? The partner sees this.");if(note!==null)return paAct("decline-video",{id:v.id,note});}));
+    const link=td(outLink(v.url,v.url.replace(/^https:\/\/(www\.)?/,"").replace(/\/$/,"")));if(v.note)link.append(el("div","Declined: "+v.note,"small neg"));
+    tr.append(link,td(playerLink(v.user,v.name)),el("td",when(v.status==="review"?v.added:v.counted)));
+    if(v.status!=="review")tr.append(el("td",usdt(v.earned),"num"));
+    tr.append(td(tools));return tr;
+  }
+  function renderPartners(){
+    if(!pa)return;
+    const apps=pa.partners.filter(p=>p.status==="pending"),list=pa.partners.filter(p=>p.status==="approved"||p.status==="paused");
+    by("paApps").replaceChildren(...(apps.length?apps.map(p=>{
+      const tr=el("tr"),rate=field("","Rate, USDT per 1,000 views","0.01"),tools=el("div",undefined,"pa-tools");
+      tools.append(rate,button("Approve","",()=>rate.value.trim()?paAct("decide",{user:p.user,status:"approved",rate:cents(rate.value)}):rate.focus()),
+        button("Decline","danger",()=>{const note=prompt("Why? The applicant sees this.");if(note!==null)return paAct("decide",{user:p.user,status:"declined",note});}));
+      tr.append(td(playerLink(p.user,p.name)),paChannels(p),el("td",p.contact),el("td",when(p.applied)),td(tools));return tr;}):[emptyRow(5,"No applications waiting")]));
+    const review=pa.videos.filter(v=>v.status==="review"),done=pa.videos.filter(v=>v.status!=="review");
+    by("paReview").replaceChildren(...(review.length?review.map(paVideo):[emptyRow(4,"No videos waiting")]));
+    by("paDone").replaceChildren(...(done.length?done.map(paVideo):[emptyRow(5,"None yet")]));
+    by("paList").replaceChildren(...(list.length?list.map(p=>{
+      const tr=el("tr"),rate=field((p.rate/100).toFixed(2),"Rate, USDT per 1,000 views","0.01"),tools=el("div",undefined,"pa-tools"),more=el("div",undefined,"pa-tools");
+      const paused=p.status==="paused";
+      tools.append(rate,button("Save","",()=>paAct("decide",{user:p.user,status:"approved",rate:cents(rate.value)})));
+      if(paused)rate.disabled=tools.lastChild.disabled=true;
+      if(p.balance>0){const b=button("Pay","",()=>openPay(p));b.disabled=!p.address;b.title=p.address||"No payout address yet";more.append(b);}
+      more.append(paused?button("Resume","",()=>paAct("decide",{user:p.user,status:"approved",rate:p.rate})):button("Pause","danger",()=>{const note=prompt("Why? The partner sees this.");if(note!==null)return paAct("decide",{user:p.user,status:"paused",note});}));
+      const who=td(playerLink(p.user,p.name));if(paused)who.append(el("div","Paused","small neg"));
+      tr.append(who,paChannels(p),el("td",p.contact),el("td",p.views.toLocaleString("en-US"),"num"),el("td",usdt(p.paid),"num"),el("td",usdt(p.balance),"num strong"),td(tools),td(more));return tr;}):[emptyRow(8,"No partners yet")]));
+    if(!by("paProgram").contains(document.activeElement)){by("paMinViews").value=pa.program.minViews;by("paMinPayout").value=(pa.program.minPayout/100).toFixed(2);}
+  }
+  function openPay(p){paying=p;set("paPayTitle","Pay "+(p.name||p.user));set("paPayAddr",p.address);by("paPayAmount").value=(p.balance/100).toFixed(2);by("paPayTx").value="";show("paPayErr",false);by("paPay").showModal();}
+  by("paPayClose").onclick=()=>by("paPay").close();
+  by("paPayForm").onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;
+    try{pa=await post("/api/admin/partners/pay",{user:paying.user,cents:cents(by("paPayAmount").value),address:paying.address,tx:by("paPayTx").value.trim()});by("paPay").close();renderPartners();}
+    catch(err){set("paPayErr",err.message);show("paPayErr",true);}finally{e.submitter.disabled=false;}};
+  by("paSave").onclick=async()=>set("paMsg",await paAct("program",{minViews:by("paMinViews").value,minPayout:cents(by("paMinPayout").value)})?"Saved.":"");
+  async function loadPartners(){try{pa=await get("/api/admin/partners");renderPartners();}catch(e){failNote(e);}}
+
   /* ---------- promotions ---------- */
   let promo=null,promoDraft=null;
   const PROMO_FIELDS=[
@@ -401,6 +452,7 @@
     if(tab==="log")loadLog();
     if(tab==="speed")loadSpeed();
     if(tab==="promo")loadPromo();
+    if(tab==="partners")loadPartners();
     render();
   }
   function render(){
@@ -409,6 +461,7 @@
     const live=data.lobby.tables.filter(t=>["open","waiting","playing"].includes(t.phase)).length;
     show("navLive",live>0);set("navLive",live);
     const watch=data.flags.flagged;show("navWatch",watch>0);set("navWatch",watch);
+    show("navPartners",data.partnersWaiting>0);set("navPartners",data.partnersWaiting);
     show("navWallet",data.crypto);
     if(tab==="overview")renderOverview();
     else if(tab==="live")renderLive();

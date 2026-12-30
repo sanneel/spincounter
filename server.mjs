@@ -1,7 +1,7 @@
 import {createServer} from 'node:http';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {gzipSync,brotliCompressSync,constants as zlib} from 'node:zlib';
-import {readFileSync} from 'node:fs';
+import {readFileSync,statSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DEFAULT_WHEEL,parseWheel,wheelMath} from './wheel.mjs';
@@ -17,8 +17,9 @@ import {makeFaceit,fixtureFaceit} from './faceit.mjs';
 import {parseServers,REGION_NAMES} from './servers.mjs';
 import {openStore} from './store.mjs';
 import {makePromotions,parsePromo} from './promotions.mjs';
+import {makePartners,parseProgram} from './partners.mjs';
 import {makeDemo} from './demo.mjs';
-import {makeClips} from './clips.mjs';
+import {makeClips,sendFile} from './clips.mjs';
 import {makeStatic} from './static.mjs';
 import {makeTelemetry} from './telemetry.mjs';
 import {parseSecret,verify as verifyCode} from './totp.mjs';
@@ -37,15 +38,24 @@ const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length
 // The files in public/ the server sends, and nothing else: path -> [file, content type].
 const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webp:'image/webp',avif:'image/avif',woff2:'font/woff2'};
 const PUBLIC=[
- ...['app','clips','coin','levels','daily-bonus','lobby-promos','promo','promo-terms','theme','wallet','admin'].map(f=>f+'.js'),
- ...['style','coin','lobby','lobby-promos','daily-bonus','promo','wallet','admin'].map(f=>f+'.css'),
+ ...['app','clips','coin','levels','daily-bonus','lobby-promos','promo','promo-terms','theme','wallet','partners','partners-dashboard','admin'].map(f=>f+'.js'),
+ ...['style','coin','lobby','lobby-promos','daily-bonus','promo','wallet','partners','partners-dashboard','admin'].map(f=>f+'.css'),
  'logo.svg',...['promo/promo-hero','promo/invite','promo/cup','promo/chip-bonus','banners/operator-ember'].map(f=>'assets/'+f+'.avif'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
  ...['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>'assets/agents/'+f+'.avif'),
+ ...['poster-1v1'].map(f=>'assets/partners/'+f+'.avif'),
  ...['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>'assets/maps/'+f+'.avif'),
  ...['archivo-latin-var','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-600-normal','barlow-condensed-latin-700-normal','inter-latin-400-normal','inter-latin-600-normal'].map(f=>'fonts/'+f+'.woff2'),
 ];
-const assets=Object.fromEntries([['/','index.html'],['/wallet','wallet.html'],['/admin','admin.html'],...PUBLIC.map(f=>['/'+f,f])].map(([p,f])=>[p,[f,TYPES[f.split('.').pop()]]]));
+const assets=Object.fromEntries([['/','index.html'],['/wallet','wallet.html'],['/partners','partners.html'],['/partners/dashboard','partners-dashboard.html'],['/admin','admin.html'],...PUBLIC.map(f=>['/'+f,f])].map(([p,f])=>[p,[f,TYPES[f.split('.').pop()]]]));
+
+// The banner partners put in their videos (the 1v1 duel): a preview for the page, and the files to download
+// (.mov with a transparent background, .mp4 on green). Made from promo/banner.
+const PARTNER_FILES=new Map(),PARTNER_BANNERS=[['1v1','1v1',4.1]].map(([id,name,seconds])=>{
+ const add=(file,type,download)=>{const url=new URL('./public/assets/partners/'+file,import.meta.url);let size=0;try{size=statSync(url).size;}catch{return null}
+  const path='/assets/partners/'+file;PARTNER_FILES.set(path,{url,size,type,download});return {url:path,size};};
+ return {id,name,seconds,preview:add('preview-'+id+'.mp4','video/mp4'),mov:add('spincounter-'+id+'.mov','video/quicktime',true),mp4:add('spincounter-'+id+'.mp4','video/mp4',true)};
+});
 
 // Network-free stand-in for local tests: the server is "ready" at once, results come from /api/mock-result.
 // GAME_SERVERS shapes the fake pool too; without it there are two servers that take any format.
@@ -127,6 +137,9 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  // The house's share of a 1v1 or 5v5 pot, in whole percent (tables.mjs): also set in the back office.
  const parseCommission=raw=>{const n=Number(raw?.percent);if(!Number.isInteger(n)||n<0||n>COMMISSION_MAX)throw Object.assign(new Error('Commission must be a whole percent from 0 to '+COMMISSION_MAX),{code:400});return n;};
  let commission=readMeta('commission',parseCommission,COMMISSION_DEFAULT);
+ // The partner program (partners.mjs): the smallest view count and payout are set in the back office.
+ let program=readMeta('partners',parseProgram,parseProgram({}));
+ const partners=makePartners({store,fetcher,program:()=>program});
  const wheelPublic=()=>({segments:wheel.segments.map(x=>({times:x.times,chance:x.weight/100})),top:wheelMath(wheel).top});
  // Bans and flags, kept in memory for every request and in the database for restarts.
  const bans=new Map(store.bans().map(b=>[b.user,b]));
@@ -265,7 +278,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  // Route names for the timings: IDs and codes taken out, so the numbers add up per route.
  function routeName(req){
   const p=String(req.url||'').split('?')[0];
-  const name=assets[p]?'static':p.startsWith('/assets/clips/')?'/assets/clips/:file':/^\/api\/table\/[^/]+$/.test(p)?'/api/table/:id'
+  const name=assets[p]?'static':p.startsWith('/assets/clips/')?'/assets/clips/:file':p.startsWith('/assets/partners/')?'/assets/partners/:file':/^\/api\/table\/[^/]+$/.test(p)?'/api/table/:id'
    :/^\/api\/party\/[^/]+$/.test(p)?'/api/party/:code':/^\/r\/[^/]+$/.test(p)?'/r/:code':/^\/api\/matchzy\/config\//.test(p)?'/api/matchzy/config/:id'
    :/^\/(api|auth)\/[\w/-]{1,60}$/.test(p)||p==='/healthz'||p==='/promotions'?p:'(other)';
   return req.method+' '+name;
@@ -283,6 +296,12 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    }
    if(method==='GET'&&assets[p]){const [file,type]=assets[p];if(files.serve(req,res,file,type,{owner:file.startsWith('admin.')}))return;return reply(res,404,{error:'not found'});}
    if((method==='GET'||method==='HEAD')&&p.startsWith('/assets/clips/')){if(clips.serve(req,res,p))return;return reply(res,404,{error:'not found'});}
+   if((method==='GET'||method==='HEAD')&&PARTNER_FILES.has(p)){
+    const f=PARTNER_FILES.get(p);if(f.download)res.setHeader('Content-Disposition','attachment; filename="'+p.split('/').pop()+'"');
+    return sendFile(req,res,f);
+   }
+   if(method==='GET'&&p==='/api/partners')return reply(res,200,{program,banners:PARTNER_BANNERS,me:id?{...person(id),status:partners.status(id)}:null});
+   if(method==='GET'&&p==='/api/partners/me'){if(!id)throw fail(401,'Sign in with Steam first');return reply(res,200,{me:person(id),program,...partners.view(id)});}
    if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
    // A referral link: remember the code for 30 days, then the lobby.
    const refLink=p.match(/^\/r\/([A-Za-z0-9]{4,12})$/);
@@ -326,7 +345,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     if(p==='/api/admin/overview'){
      const day=24*3600e3,at=Date.now(),periods={today:at-at%day,week:at-7*day,month:at-30*day,all:0};
      return reply(res,200,{periods:Object.fromEntries(Object.entries(periods).map(([k,since])=>[k,store.overview(since)])),
-      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),lobby:lobby.adminView(),mode,crypto:Boolean(crypto),
+      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),lobby:lobby.adminView(),partnersWaiting:partners.waiting(),mode,crypto:Boolean(crypto),
       sources:{faceit:faceit?(env.FACEIT_API_KEY?'live':'fixture'):'off',leetify:leetify?(env.LEETIFY_API_KEY?'live':'fixture'):'off'},
       averages:avg(),baseline:BASELINE,codeRequired:!codeFree,unlockMinutes:unlockMin});
     }
@@ -341,6 +360,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
       ban:bans.get(user)||null,table:lobby.tableOf(user),history:store.history(user,20).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,times:r.times,at:r.finishedAt})),
       ledger:store.ledgerFor(user,30),bonusLedger:store.bonusFor(user,20),promo:promotions.playerAdmin(user),log:store.logs(30,user)});
     }
+    if(p==='/api/admin/partners')return reply(res,200,partners.adminView());
     if(p==='/api/admin/log')return reply(res,200,{log:store.logs(200)});
     if(p==='/api/admin/speed')return reply(res,200,telemetry.view());
     if(p==='/api/admin/promo')return reply(res,200,{...promotions.adminView(),edge:wheelMath(wheel).edge,codeRequired:!codeFree});
@@ -358,7 +378,9 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    }
    if(method==='GET'&&p==='/auth/steam'){
     capMap(authFlows,MAX_AUTH_FLOWS);const state=random(),token=random();const callback=`${origin}/auth/steam/callback?state=${state}`;
-    authFlows.set(state,{token,callback,expires:Date.now()+8*60e3});
+    // next: the page to return to; only the partner pages ask for one
+    const next=['/partners','/partners/dashboard'].includes(params.get('next'))?params.get('next'):'/';
+    authFlows.set(state,{token,callback,next,expires:Date.now()+8*60e3});
     const steam=new URL(STEAM); for(const [k,v] of Object.entries({ns:NS,mode:'checkid_setup',return_to:callback,realm:origin+'/',claimed_id:NS+'/identifier_select',identity:NS+'/identifier_select'}))steam.searchParams.set('openid.'+k,v);
     res.setHeader('Set-Cookie',setCookie('sc_openid',token,480));return redirect(res,steam.toString());
    }
@@ -377,9 +399,9 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      const checked=await fetcher(STEAM,{method:'POST',body:verify,redirect:'error',signal:AbortSignal.timeout(8000)});
      if(!checked.ok||!(await checked.text()).split(/\r?\n/).includes('is_valid:true')||nonces.has(nonce))throw Error();
      capMap(nonces,MAX_NONCES);nonces.set(nonce,{expires:Date.now()+10*60e3});
-     if(!open&&!allowed.has(match[1]))return redirect(res,'/?login=denied');
-     login(req,res,match[1]);void loadProfile(match[1]);void checkPlayer(match[1]).catch(()=>{});return redirect(res,'/');
-    }catch{return redirect(res,'/?login=failed')}
+     if(!open&&!allowed.has(match[1]))return redirect(res,flow.next+'?login=denied');
+     login(req,res,match[1]);void loadProfile(match[1]);void checkPlayer(match[1]).catch(()=>{});return redirect(res,flow.next);
+    }catch{return redirect(res,(flow?.next||'/')+'?login=failed')}
    }
    const configRoute=p.match(/^\/api\/matchzy\/config\/(\d{1,18})\.json$/);
    if(method==='GET'&&configRoute){
@@ -406,6 +428,24 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      return reply(res,200,{ok:true,minutes:unlockMin});
     }
     if(p==='/api/admin/lock'){unlocks.delete(sessionKey(req));return reply(res,200,{ok:true});}
+    // Partner program: apply, add videos, payout address
+    if(p.startsWith('/api/partners/')){
+     const b=await body(req);
+     const out=p==='/api/partners/apply'?partners.apply(id,b):p==='/api/partners/video'?await partners.addVideo(id,b.url):p==='/api/partners/video/remove'?partners.removeVideo(id,b.id):p==='/api/partners/address'?partners.setAddress(id,b.address):null;
+     if(!out)throw fail(404,'not found');
+     return reply(res,200,{me:person(id),program,...out});
+    }
+    if(p.startsWith('/api/admin/partners/')){
+     if(id!==admin)throw fail(403,'Host only');
+     const b=await body(req);
+     if(p==='/api/admin/partners/decide')partners.decide(id,String(b.user||''),b);
+     else if(p==='/api/admin/partners/count')partners.count(id,b.id,b.views);
+     else if(p==='/api/admin/partners/decline-video')partners.declineVideo(id,b.id,b.note);
+     else if(p==='/api/admin/partners/pay')partners.pay(id,String(b.user||''),b);
+     else if(p==='/api/admin/partners/program'){const next=parseProgram(b);store.setMeta('partners',JSON.stringify(next));program=next;store.log(id,'partner-program',null,JSON.stringify(next));}
+     else throw fail(404,'not found');
+     return reply(res,200,partners.adminView());
+    }
     // Offers: deposit wheel spin, daily pack
     if(p==='/api/promo/spin')return reply(res,200,promotions.spin(id));
     if(p==='/api/promo/daily')return reply(res,200,promotions.openPack(id,(await body(req)).choice));

@@ -41,7 +41,6 @@
   <button type="button" data-icon="team" data-side-mode="2">5v5</button>
  </nav>
  <nav class="support" aria-label="Help">
-  <button type="button" data-icon="help" data-action="help">How to play</button>
   <button type="button" data-icon="shield" data-action="safer">Responsible play</button>
  </nav>
  <button type="button" class="fold" data-icon="fold" aria-label="Collapse menu"><span>Collapse menu</span></button>
@@ -117,23 +116,6 @@
    <section id="recentSec" class="block" aria-labelledby="recentTitle" hidden>
     <div class="line"><h1 id="recentTitle">Recent results</h1></div>
     <div class="reel-frame"><ul class="feed reel" id="feed"></ul></div>
-   </section>
-
-   <section id="faq" class="block" aria-labelledby="faqTitle">
-    <div class="line"><h1 id="faqTitle">How to play</h1></div>
-    <div class="card faq">
-     <details><summary>How does a SpinCounter match work?</summary><p>Four players meet in two semifinals and a final on SpinCounter's own map. The winner of the final takes the prize.</p></details>
-     <details><summary>How is the SpinCounter prize decided?</summary><p>By the wheel. It spins once all four players are ready, and the winner of the final takes what it lands on, a multiple of the entry. These are the real chances:</p><ul class="legend" id="wheelLegend" aria-label="What the wheel pays"></ul><p>Every spin can be checked. When a match opens we show a hash of a secret seed; after the spin the seed is shown. The result is HMAC-SHA256(seed, match id), so it was fixed before anyone sat down.</p></details>
-     <details><summary>What do the FACEIT level limits do?</summary><p>Whoever opens a match can let in only some FACEIT levels, for example up to level 6. Players outside the range cannot join. Your level comes from FACEIT and is shown next to your balance.</p></details>
-     <details><summary>What counts as smurfing?</summary><p>Playing on an account below your real level. We compare FACEIT stats with the average for each level and look at how many matches an account has on FACEIT and Leetify. Flagged accounts see a warning; a flagged account that keeps winning here is banned.</p></details>
-     <details><summary>Which map do we play?</summary><p>SpinCounter and 1v1 always play on their own map with their own rules. In 5v5 the player who opens the match chooses the map.</p></details>
-     <details><summary>Is signing in with Steam safe?</summary><p>You sign in on Steam's own page. SpinCounter only receives your public Steam ID, name and avatar, never your password.</p></details>
-     <details><summary>What is SD?</summary><p>SD (SpinDollar) is SpinCounter's virtual money, shown with the orange <i class="coin-ic" title="SD (SpinDollar)">$</i> coin. While SpinCounter is in testing, SD have no cash value and no payments are processed. Every player starts with $1,000.</p></details>
-     <details><summary>How do I join the game server?</summary><p>When your match starts, the match room shows the server. Press Connect with Steam, or copy the address and paste it into the CS2 console (~).</p></details>
-     <details><summary>What does SpinCounter take?</summary><p><span id="faqFee">10%</span> of the pot in 1v1 and 5v5. The prize you see before you join already has it taken off.</p></details>
-     <details><summary>When do I get my entry back?</summary><p>If you leave a match before it starts, if the server fails to start, or if the match is cancelled. A match that runs past the time limit is cancelled and refunded too. If a party leader paid for everyone, refunds and winnings for those seats go to the leader.</p></details>
-     <details><summary>What if a player never joins the server?</summary><p>The player who opened the match can cancel it while it runs, and every entry goes back.</p></details>
-    </div>
    </section>
   </div>
 
@@ -372,7 +354,28 @@
    </div>
   </section>
  </main>
- <footer><div class="foot"><span class="foot-brand"><i class="mark" aria-hidden="true"></i>SpinCounter</span><span>Game art © Valve Corporation.</span></div></footer>
+ <footer>
+  <div class="foot">
+   <a class="foot-brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a>
+   <nav aria-label="Modes"><h2>Modes</h2>
+    <button type="button" data-side-mode="0">SpinCounter</button>
+    <button type="button" data-side-mode="1">1v1</button>
+    <button type="button" data-side-mode="2">5v5</button>
+   </nav>
+   <nav aria-label="Lobby"><h2>Lobby</h2>
+    <a href="#/">Tables</a>
+    <a href="#/promotions">Promotions</a>
+    <a href="#/leaderboard">Leaderboard</a>
+    <button type="button" data-action="daily">Daily Bonus</button>
+   </nav>
+   <nav aria-label="Help"><h2>Help</h2>
+    <button type="button" data-action="fair">Provably fair</button>
+    <button type="button" data-action="safer">Responsible play</button>
+    <a href="/partners">Short-form partner program</a>
+   </nav>
+  </div>
+  <p class="foot-end"><span>© SpinCounter</span><span>Game art © Valve Corporation.</span></p>
+ </footer>
 </div>
 
 <dialog id="info" class="info-dialog" aria-labelledby="infoTitle"><h2 id="infoTitle"></h2><div id="infoText"></div><button type="button" id="infoClose">Close</button></dialog>

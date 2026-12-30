@@ -154,3 +154,12 @@ body.locked .bo-side nav{display:none}
 .unlock-form input:focus{outline:2px solid var(--accent);outline-offset:1px}
 .bo-card .pad{padding:16px 18px 0;margin:0}
 .bo-card.flush h2.pad{font-size:16px}
+
+/* Partners */
+.pa-tools{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pa-tools input,.pay input{width:104px;height:36px;padding:0 10px;border:1px solid var(--line-strong);border-radius:10px;background:var(--k);color:var(--ink);font:600 14px var(--text)}
+.bo-table .link{white-space:normal;overflow-wrap:anywhere}
+.bo-dialog.pay{width:min(520px,calc(100vw - 32px))}
+.pay code{display:block;min-height:0;margin:14px 0 18px;padding:12px 14px;font:600 14px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.pay input[type=text]{width:100%}
+.pay .rules{grid-template-columns:1fr}

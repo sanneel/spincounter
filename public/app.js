@@ -192,15 +192,6 @@
     set("stPrize",landed?money(t.stake*w.result.times):"Spinning…");
     return landed;
   }
-  let oddsKey="";
-  function renderOdds(){
-    set("faqFee",(state.commission||0)+"%");
-    const key=JSON.stringify(state.wheel);if(key===oddsKey)return;oddsKey=key;
-    by("wheelLegend").replaceChildren(...state.wheel.segments.map(c=>{
-      const li=el("li");li.append(el("b",times(c.times)),el("span",c.chance+"% of spins · "+money(c.times*10)+" on a "+money(10)+" entry"));
-      return li;
-    }));
-  }
 
   /* ---------- game setup: mode cards, entry chips and the Play button ---------- */
   const isBracket = (kind,format) => (state.kinds[kind].bracket||[]).includes(format);
@@ -969,7 +960,6 @@
     show("home",play&&!t);show("tableView",play&&Boolean(t));
     show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&route!=="leaderboard"&&route!=="promotions");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
-      renderOdds();
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();renderBannerWheel();}
       if(reviewBox.open)renderReview();
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
@@ -1071,7 +1061,6 @@
     spin:"M12 3a9 9 0 110 18 9 9 0 010-18z M12 0v7m0 10v7M0 12h7m10 0h7M11 12h2",
     duel:"M3 3l4 1 12 12-3 3L4 7z M14 21l7-7m-3 4 4 4 M14 8l4-4 4-1-1 4-4 4 M3 14l7 7m-4-3-4 4m4-6 3-3",
     team:"M12 5a3 3 0 110 6 3 3 0 010-6M6 20v-2a6 4 0 0112 0v2 M5 5a3 3 0 000 6m14-6a3 3 0 010 6 M5 14q-4 0-4 5m18-5q4 0 4 5",
-    help:"M12 2a10 10 0 110 20 10 10 0 010-20 M9 9a3 3 0 116 0c0 3-3 2-3 5 M12 17v.3",
     shield:"M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5",
     fold:"M3 4h18v16H3z M9 4v16 M16 9l-3 3 3 3",hamb:"M3 5h18M3 12h18M3 19h18",plus:"M4 12h16M12 4v16"
   };
@@ -1138,7 +1127,12 @@
   }
   const ACTIONS={
     daily(){window.spinDaily?.open();},
-    help(){toLobby(()=>by("faq").scrollIntoView({behavior:"smooth"}));},
+    fair(){
+      if(!state)return;
+      info("Provably fair","The wheel decides the SpinCounter prize. It spins once all four players are ready, and the winner of the final takes the entry times what it lands on.\n\n"
+        +state.wheel.segments.map(c=>times(c.times)+" on "+c.chance+"% of spins").join("\n")
+        +"\n\nEvery spin can be checked. When a match opens we show a hash of a secret seed; after the spin the seed is shown. The result is HMAC-SHA256(seed, match id), so it was fixed before anyone sat down.");
+    },
     safer(){info("Responsible play","18+ only. Set a time and a spending limit before you play, and never chase losses.\n\nSpinCounter runs on test SD (SpinDollar), which have no cash value.");},
     reset(){by("search").value="";kindFilter="all";render();}
   };
