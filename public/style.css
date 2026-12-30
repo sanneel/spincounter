@@ -278,7 +278,7 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 16
 
 
 /* the SpinCounter wheel */
-.wheel-rot{transform-origin:0 0}
+.wheel-rot,.wtext{transform-origin:0 0}
 .odds{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0;padding:0;list-style:none}
 .odds li{display:inline-flex;align-items:baseline;gap:6px;min-height:30px;padding:4px 11px;border-radius:999px;background:var(--raised);font-size:13px;color:var(--muted)}
 .odds li b{color:var(--ink)}

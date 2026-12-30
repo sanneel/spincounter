@@ -100,6 +100,7 @@
 .duel-ct{width:43%;left:12%;top:7%}
 @media(prefers-reduced-motion:no-preference){
  .active .op-dial{animation:op-turn 7s infinite}
+ .active .op-live-wheel .wtext{--turn:-360deg;animation:op-turn 7s infinite} /* the numbers stay upright */
  .active .op-portrait{animation:op-breathe 7s ease-in-out infinite}
  .sc-slider:has(dialog[open]) .op-scene *{animation-play-state:paused}
 }

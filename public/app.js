@@ -110,20 +110,21 @@
     grad(p+"Gloss",{x1:"0",y1:"0",x2:"0",y2:"1"},[[0,"#fff",.2],[.45,"#fff",0],[1,"#000",.18]]);
     const ids=new Map();
     for(const [t,c] of colors){const id=p+"C"+t;ids.set(t,id);grad(id,{cx:0,cy:0,r:R,gradientUnits:"userSpaceOnUse"},[[0,c[1]],[.42,c[1]],[1,c[0]]],"radialGradient");}
-    const big=few?(n<=4?27:24):14,small=few?9:7,ry=few?-74:-80;
+    const big=few?(n<=4?27:24):14,small=few?9:7,ry=few?-76:-82;
     faces.forEach((t,i)=>{
       const a0=(i/n)*2*Math.PI-Math.PI/2,a1=((i+1)/n)*2*Math.PI-Math.PI/2,mid=(i+0.5)/n*360,c=colors.get(t);
       const face=svgEl("g",{class:"face"+(c[2]?" dark":"")});face.dataset.i=i;
       face.append(svgEl("path",{d:"M0 0L"+(R*Math.cos(a0)).toFixed(2)+" "+(R*Math.sin(a0)).toFixed(2)+"A"+R+" "+R+" 0 0 1 "+(R*Math.cos(a1)).toFixed(2)+" "+(R*Math.sin(a1)).toFixed(2)+"Z",class:"wslice",fill:"url(#"+ids.get(t)+")"}));
-      const at="rotate("+mid.toFixed(2)+")";
       const label=shortAmount(stake*t),size=label.length>=5?Math.round(big*0.8):big;
-      const amount=svgEl("text",{x:0,y:ry,transform:at,class:"wlab","font-size":size});amount.textContent=label;
+      // the label's place on the slice; inside it the label turns against the wheel (turnWheel), so it is always upright
+      const at=svgEl("g",{transform:"rotate("+mid.toFixed(2)+") translate(0 "+(ry+8)+") rotate("+(-mid).toFixed(2)+")"}),lab=svgEl("g",{class:"wtext"});
+      const amount=svgEl("text",{x:0,y:-8,class:"wlab","font-size":size});amount.textContent=label;
       // the SD coin under the amount
-      const cy=ry+size*0.72+2-small*0.35,u=svgEl("g",{transform:at,class:"wunit"});
+      const cy=size*0.72-6-small*0.35,u=svgEl("g",{class:"wunit"});
       u.append(svgEl("circle",{cx:0,cy,r:small*0.85,fill:"#ff7029",stroke:"#a63a06","stroke-width":.6}));
       const d=svgEl("text",{x:0,y:cy+.3,"font-size":small,fill:"#fff","text-anchor":"middle","font-weight":900});d.textContent="$";u.append(d);
-      for(const x of [amount,u]){x.dataset.mid=mid;x.dataset.pivot=ry+8;}
-      face.append(amount,u,svgEl("circle",{cy:-101,r:1.3,transform:"rotate("+mid.toFixed(2)+")",class:"wstud"}));
+      lab.append(amount,u);at.append(lab);
+      face.append(at,svgEl("circle",{cy:-101,r:1.3,transform:"rotate("+mid.toFixed(2)+")",class:"wstud"}));
       g.append(face);
     });
     const hub=svgEl("g",{class:"wheel-hub"});
@@ -136,15 +137,12 @@
       svgEl("circle",{r:110,fill:"#101010",stroke:"#ff7627","stroke-width":1}),
       g,svgEl("circle",{r:R,fill:"url(#"+p+"Gloss)",class:"gloss"}),hub,
       svgEl("path",{class:"pin",d:"M-11 -124Q-12 -128 -8 -128H8Q12 -128 11 -124L0 -100Z"}));
-    orientLabels(svg,0);
     return g;
   }
-  // Labels that sit on the lower half of the wheel (after it turned by `turn` degrees) are flipped,
-  // so they never read upside down; the winning slice, at the top, always reads upright.
-  function orientLabels(svg,turn){
-    for(const x of svg.querySelectorAll(".wlab,.wunit")){
-      const mid=Number(x.dataset.mid),at=((mid+turn)%360+360)%360;
-      x.setAttribute("transform","rotate("+mid.toFixed(2)+")"+(at>90&&at<270?" rotate(180 0 "+x.dataset.pivot+")":""));
+  // Turns the wheel, and every label back by as much in the same time: the numbers stay upright, also while it spins.
+  function turnWheel(svg,deg,transition="none"){
+    for(const x of svg.querySelectorAll(".wheel-rot,.wtext")){
+      x.style.transition=transition;x.style.transform="rotate("+(x.classList.contains("wtext")?-deg:deg)+"deg)";
     }
   }
   // Which face the wheel stops on: one of the faces with the result, the same one on every screen.
@@ -182,7 +180,7 @@
     show("wheelSeedRow",Boolean(w.result));if(w.result)set("wheelSeed",w.result.seed);
     if(!w.result){
       stage.classList.remove("landed");
-      g.style.transition="none";g.style.transform="";svg.querySelectorAll(".hit").forEach(x=>x.classList.remove("hit"));orientLabels(svg,0);
+      turnWheel(svg,0);svg.querySelectorAll(".hit").forEach(x=>x.classList.remove("hit"));
       set("stPrizeLabel","Match prize");set("stPrize",moneyRange(t.stake*Math.min(...list),t.stake*top));
       return false;
     }
@@ -191,12 +189,11 @@
       wheelSpun=t.id;
       // a spin seen late (reload) is shown where it stopped
       const fresh=Date.now()-w.result.at<6000&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
-      g.style.transition="none";g.style.transform="rotate(0deg)";g.getBoundingClientRect();
-      g.style.transition=fresh?"transform 5.2s cubic-bezier(.12,.72,.08,1)":"none";
-      g.style.transform="rotate("+(turn-360*(fresh?6:0))+"deg)";
+      turnWheel(svg,0);g.getBoundingClientRect();
+      turnWheel(svg,turn-360*(fresh?6:0),fresh?"transform 5.2s cubic-bezier(.12,.72,.08,1)":"none");
       stage.classList.toggle("landed",!fresh);
-      if(fresh)setTimeout(()=>{if(wheelSpun!==t.id)return;stage.classList.add("landed");orientLabels(svg,turn);g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");render();},5300);
-      else{orientLabels(svg,turn);g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");}
+      if(fresh)setTimeout(()=>{if(wheelSpun!==t.id)return;stage.classList.add("landed");g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");render();},5300);
+      else g.querySelector('[data-i="'+i+'"]')?.classList.add("hit");
     }
     const landed=stage.classList.contains("landed");
     set("stPrizeLabel",landed?"The wheel landed on "+times(w.result.times):"The wheel is spinning");

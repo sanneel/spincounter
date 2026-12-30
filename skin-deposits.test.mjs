@@ -25,6 +25,7 @@ function fakeCsb(clock={at:Date.now()}){
    csb.calls.push({path,method:o.method||'GET',body,auth:o.headers?.authorization});
    if(csb.down)throw new TypeError('fetch failed');
    if(path==='/sell/status')return json(200,{enabled:true,access:'invite_only',selling_enabled_for_key:csb.canSell!==false,margin:null,min_item_usd:1,max_items_per_order:250,max_active_orders:null,hold_days_estimate:8});
+   if(path.startsWith('/listings?')){const name=new URLSearchParams(path.split('?')[1]).get('name'),i=csb.shop?.[name];return json(200,{items:i?[{market_hash_name:name,...i}]:[]});}
    if(csb.refuse)return json(csb.refuse[0],{code:csb.refuse[1],detail:'no'});
    if(path==='/sell/quotes')return json(200,{expires_at:new Date(clock.at+120e3).toISOString(),items:ITEMS.map(([asset_id,market_hash_name,price_usd])=>({asset_id,app_id:730,market_hash_name,price_usd,float:.2,phase:null,icon_url:null,offer_group:'a'}))});
    if(path==='/sell/orders'&&o.method==='POST'){
@@ -59,6 +60,15 @@ async function alone(t,over={}){
  return {clock,csb,store,skins,notes,bonus,start,row,credits,balance:(u=PLAYER)=>store.ledger.balance(u),go:async ms=>{clock.at+=ms;await skins.follow();}};
 }
 const code=n=>e=>e.code===n;
+
+test('CSBoard not answering when the site starts: asked again in a minute, not in five',async t=>{
+ const clock={at:Date.now()},csb=fakeCsb(clock),store=openStore(':memory:',{log:quiet,startBalance:0});t.after(()=>store.close());
+ const skins=makeSkinDeposits({store,config:{test:false,secret:SECRET},seller:makeCsboard({key:KEY,fetcher:csb.fetch}),fetcher:csb.fetch,notify:async()=>{},onDeposit:()=>{},log:quiet,now:()=>clock.at});
+ csb.down=true;await skins.refresh();assert.equal(skins.state().open,false);
+ csb.down=false;clock.at+=30e3;await skins.follow();assert.equal(skins.state().open,false);
+ clock.at+=30e3;await skins.follow();assert.equal(skins.state().open,true);
+ csb.calls.length=0;clock.at+=60e3;await skins.follow();assert.equal(csb.calls.length,0,'an answer holds for five minutes');
+});
 
 test('a sale: exact request, nothing during the hold, credited once after it, with the bonus',async t=>{
  const x=await alone(t),d=await x.start();
@@ -134,7 +144,6 @@ test('the page decides neither the prices nor whose skins they are',async t=>{
  await assert.rejects(x.skins.create(OTHER,['1']),code(409),'prices shown to somebody else');
  for(const bad of [null,[],'1',['1','1'],Array.from({length:51},(_,i)=>String(i))])await assert.rejects(x.skins.create(PLAYER,bad),code(400));
  await assert.rejects(x.skins.create(PLAYER,['1','99']),code(409));
- await assert.rejects(x.skins.create(PLAYER,['3']),code(400),'under the minimum');
  await assert.rejects(x.skins.create(PLAYER,['4']),code(400),'over the maximum');
  x.clock.at+=121e3;await assert.rejects(x.skins.create(PLAYER,['1']),code(409),'old prices');
  assert.equal(x.csb.sales.size,0);
@@ -234,7 +243,7 @@ async function site(t,env={},over={}){
 test('on the site: sign-in, the player\'s own list, the webhook and the back office',async t=>{
  const {csb,app,base,call}=await site(t),P='/api/deposits/skins/';
  assert.equal((await call('nobody',P+'quote',{})).status,401);
- assert.deepEqual((await call(PLAYER,'/api/deposits')).body.skins,{min:10,max:5000,maxItems:50,holdDays:8,link:false});
+ assert.deepEqual((await call(PLAYER,'/api/deposits')).body.skins,{min:1,max:5000,maxItems:50,holdDays:8,link:false});
  const q=await call(PLAYER,P+'quote',{tradeUrl:link(PLAYER)});
  assert.equal(q.status,200);assert.deepEqual(q.body.items.map(i=>i.id),['4','2','1','3'],'dearest first');assert.ok(q.body.left>60e3);
  assert.equal((await call(PLAYER,'/api/deposits')).body.skins.link,true);
@@ -278,6 +287,27 @@ test('pictures come from Steam when it answers, and only from its picture server
  assert.match(readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),/img-src [^;]*https:\/\/community\.fastly\.steamstatic\.com[ ;]/);
 });
 
+test('the smallest top-up with skins is 1 USD',async t=>{
+ const x=await alone(t),real=x.csb.fetch,quoted=async(url,o)=>{const r=await real(url,o);return String(url).endsWith('/sell/quotes')?{...r,json:async()=>({expires_at:new Date(x.clock.at+120e3).toISOString(),items:[{asset_id:ITEMS[0][0],market_hash_name:'A',price_usd:.99},{asset_id:ITEMS[2][0],market_hash_name:'B',price_usd:ITEMS[2][2]}]})}:r;};
+ const skins=makeSkinDeposits({store:x.store,config:{test:false,secret:SECRET},seller:makeCsboard({key:KEY,fetcher:quoted}),fetcher:quoted,log:quiet,now:()=>x.clock.at});await skins.refresh();
+ await skins.quote(PLAYER,link(PLAYER));
+ await assert.rejects(skins.create(PLAYER,[ITEMS[0][0]]),/worth 1 to 5000 USD/);
+ assert.equal((await skins.create(PLAYER,[ITEMS[2][0]])).units,1,'1.50 USD is 1 SD');
+});
+
+test('pictures come from CSBoard when Steam refuses, and are asked for once',async t=>{
+ const items=[['p1','AK-47 | Slate (Field-Tested)'],['p2','AWP | Atheris (Field-Tested)'],['p3','P90 | Nostalgia (Field-Tested)']],image='https://cdn.cs2c.app/images/econ/default_generated/ak.png';
+ const x=await alone(t),real=x.csb.fetch,quoted=async(url,o)=>{const r=await real(url,o);return String(url).endsWith('/sell/quotes')?{...r,json:async()=>({expires_at:new Date(x.clock.at+120e3).toISOString(),items:items.map(([asset_id,market_hash_name])=>({asset_id,market_hash_name,price_usd:20}))})}:r;};
+ const skins=makeSkinDeposits({store:x.store,config:{test:false,secret:SECRET},seller:makeCsboard({key:KEY,fetcher:quoted}),fetcher:quoted,log:quiet,now:()=>x.clock.at});await skins.refresh();
+ x.csb.shop={[items[0][1]]:{image,rarity:'Restricted'},[items[1][1]]:{image:'https://evil.example/a.png',rarity:'Covert'}};
+ const see=async()=>Object.fromEntries((await skins.quote(PLAYER,link(PLAYER))).items.map(i=>[i.id,[i.image,i.color]])),asked=()=>x.csb.calls.filter(c=>c.path.startsWith('/listings')).length;
+ const want={p1:[image,'8847ff'],p2:[null,null],p3:[null,null]};
+ assert.deepEqual(await see(),want);assert.equal(asked(),3);
+ x.clock.at+=2*60e3;assert.deepEqual(await see(),want);assert.equal(asked(),3,'known, or known to have none');
+ const csp=readFileSync(new URL('./server.mjs',import.meta.url),'utf8').match(/img-src [^;]*/)[0];
+ for(const host of ['cdn.cs2c.app','community.akamai.steamstatic.com','community.cloudflare.steamstatic.com','community.steamstatic.com'])assert.ok((csp+' ').includes(' https://'+host+' '),host);
+});
+
 test('one player cannot use up the price lists of the others, not even with new trade links',async t=>{
  const x=await alone(t),asked=()=>x.csb.calls.filter(c=>c.path==='/sell/quotes').length;
  for(let i=0;i<6;i++)await x.skins.quote(PLAYER,link(PLAYER,'token00'+i));
@@ -292,7 +322,7 @@ test('players see skins only while CSBoard lets this key sell; sales under way g
  assert.equal(x.skins.info(PLAYER),null);assert.match(x.skins.state().why,/has not turned on instant sell/);
  await assert.rejects(x.skins.quote(PLAYER),code(503));await assert.rejects(x.skins.create(PLAYER,['1']),code(503));
  pay(x.csb,'sale1');await x.go(60e3);assert.equal(x.balance(),31);assert.equal(x.row(d.id).credited,1);
- x.csb.canSell=true;await x.go(5*60e3);assert.equal(x.skins.info(PLAYER).min,10);
+ x.csb.canSell=true;await x.go(5*60e3);assert.equal(x.skins.info(PLAYER).min,1);
  x.csb.down=true;await x.go(5*60e3);assert.ok(x.skins.info(PLAYER),'no answer is not a no');
 });
 

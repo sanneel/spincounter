@@ -8,7 +8,7 @@ Off unless `SKIN_DEPOSITS=yes`. Even then players see it only while CSBoard says
 
 1. The player pastes their Steam trade link once. It must belong to the account they signed in with.
 2. The window lists the skins CSBoard buys, with the exact price for each. Prices last about 2 minutes.
-3. The player chooses skins worth 10 to 5000 USD, up to 50 at a time. CSBoard's bot sends one Steam trade offer. The window shows its number and the bot's name, so a fake offer can be told apart. Until the player accepts, they can cancel it.
+3. The player chooses skins worth 1 to 5000 USD, up to 50 at a time. CSBoard's bot sends one Steam trade offer. The window shows its number and the bot's name, so a fake offer can be told apart. Until the player accepts, they can cancel it.
 4. The skins are on hold for about 7 days, because Steam can reverse a CS2 trade until then. Nothing is credited yet.
 5. CSBoard pays us, and the player gets the SD: 1 USD = 1 SD. Cents that do not make a whole SD are kept for the player's next skin top-up. The first top-up bonus and the top up wheel count from this moment.
 
@@ -31,7 +31,7 @@ With the NOWPayments sandbox the skins are made up and CSBoard is never asked, e
 3. Panel, **Developers**, **Add webhook**: `https://YOUR-SITE/api/webhooks/csboard`. Copy the secret at once, it is shown only one time.
 4. On the same page, limit the key to the server's outgoing IP address.
 5. Set the three variables where the site runs and restart it.
-6. Make the first top-up yourself with skins worth a little over 10 USD, and wait for the hold to end before you tell players.
+6. Make the first top-up yourself with a skin worth a little over 1 USD, and wait for the hold to end before you tell players.
 
 Money from sales goes to the CSBoard balance and can be withdrawn there once settled, 5 to 5000 USD at a time. Players' withdrawals are paid from NOWPayments, so move money over in time.
 
