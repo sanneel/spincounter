@@ -172,11 +172,13 @@
   }
   async function loadDeposits(){
     let d;try{d=await get("/api/admin/deposits");}catch(e){failNote(e);return;}
+    show("dpSkins",Boolean(d.skins));
+    if(d.skins)set("dpSkins",d.skins.open?"Top-ups with skins are open."+(d.skins.webhook?"":" No webhook secret is set, so news from CSBoard arrives later."):"Top-ups with skins are closed for players: "+d.skins.why+".");
     if(!d.deposits.length){const tr=el("tr");tr.append(Object.assign(el("td","No top-ups yet.","muted empty"),{colSpan:8}));by("dpRows").replaceChildren(tr);return;}
     by("dpRows").replaceChildren(...d.deposits.map(x=>{
       const tr=el("tr"),who=el("td"),last=el("td",undefined,"acts");who.append(playerLink(x.user,x.player));
       if(x.review){const b=el("button","Close","btn sm");b.type="button";b.onclick=async()=>{b.disabled=true;await act("/api/admin/deposit-reviewed",{id:x.id});loadDeposits();};last.append(b);}
-      tr.append(el("td",when(x.at),"muted"),who,el("td",x.usd,"num"),el("td",x.paid+" of "+(x.amount??"?")+" "+x.symbol),el("td",x.status+(x.credited?", credited":"")),el("td",x.review||"—"),el("td",x.paymentId||"—","muted"),last);return tr;
+      tr.append(el("td",when(x.at),"muted"),who,el("td",x.usd,"num"),el("td",x.kind==="skins"?x.items.map(i=>i.name).join(", "):x.paid+" of "+(x.amount??"?")+" "+x.symbol),el("td",x.status+(x.credited?", credited":"")),el("td",x.review||"—"),el("td",x.paymentId||"—","muted"),last);return tr;
     }));
   }
   // Automatic payouts: the server prepares the payout, the code from NOWPayments releases it.
