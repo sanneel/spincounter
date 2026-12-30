@@ -62,8 +62,8 @@
 @media(max-width:640px){
  #banner{border-radius:18px}
  #banner .sc-stage{height:58cqw}
- #banner .sc-slide .sc-image{right:-13%;height:40cqw;top:4cqw;max-width:75%;mask-image:linear-gradient(90deg,transparent 0%,#000 42%,#000 98%,transparent),linear-gradient(0deg,transparent,#000 14%);mask-composite:intersect}
- #banner .sc-copy{padding:0 0 7cqw 4cqw}
+ #banner .sc-slide .sc-image{width:66%;max-width:none;aspect-ratio:auto;background-size:auto 100%;background-position:50% 0;mask-image:linear-gradient(90deg,transparent,#000 45%)}
+ #banner .sc-slide .sc-copy{padding:0 0 3cqw 4cqw}
  #banner .sc-lead{max-width:54%;font:700 3.4cqw/1.18 Club,sans-serif;letter-spacing:0}
  #banner .sc-title{display:block;margin:1.5cqw 0 0;transform:rotate(-1deg)}
  #banner .sc-title strong{display:block;font-size:14.4cqw}
@@ -73,8 +73,9 @@
  #banner .sc-cta{height:8.8cqw;padding:0 3.7cqw;font-size:3.25cqw;gap:4px}
  #banner .sc-cta svg{width:11px}
  #banner .sc-terms{font-size:2.9cqw;color:#fff}
- #banner .sc-ui{gap:4px;background:transparent;bottom:0}
- #banner .sc-ui button{height:8.8cqw}
+ /* a swipe changes the slide, so the dots are enough */
+ #banner .sc-ui,#banner:has(.sc-operator.active) .sc-ui{background:transparent;bottom:0;right:auto;left:1.5cqw;transform:none}
+ #banner .sc-ui button:not(.sc-dot){display:none}
 }
 @media(prefers-reduced-motion:reduce){.sc-slide{transition:none}}
 /* a hover clip covers the slide's picture and keeps its soft left edge */
@@ -103,9 +104,6 @@
 .op-dial .light text{fill:#17120f}
 #banner:has(.sc-operator.active) .sc-ui{right:60%}
 .op-portrait{width:49%;height:auto;left:38%;top:2%;mask-image:linear-gradient(90deg,transparent,#000 13%,#000 94%,transparent);filter:drop-shadow(-1cqw .2cqw 1cqw #140a0580)}
-.duel-t,.duel-ct{position:absolute;display:block;height:auto;filter:drop-shadow(0 .8cqw 1.2cqw #1a0800a0)}
-.duel-t{width:46%;right:3%;top:5%}
-.duel-ct{width:43%;left:12%;top:7%}
 @media(prefers-reduced-motion:no-preference){
  .active .op-dial{animation:op-spin 11s infinite}
  .active .op-portrait{animation:op-breathe 7s ease-in-out infinite}
@@ -131,14 +129,13 @@
  #banner .sc-operator .sc-copy{padding-bottom:4cqw}
 }
 @media(max-width:640px){
- #banner .op-scene{width:59%;height:88%;bottom:9%;right:0;mask-image:linear-gradient(0deg,transparent,#000 16%)}
- #banner .op-panel{inset:18% -9% 0 17%;clip-path:polygon(23% 0,100% 0,100% 100%,0 100%)}
- #banner .op-wheel{width:56%;left:6%;top:5%}
- #banner .op-portrait{width:82%;left:35%;top:4%}
- #banner .sc-operator .sc-lead{max-width:42%}
- #banner .sc-operator .sc-title span{font-size:4.45cqw}
- #banner .sc-operator .sc-copy{padding-bottom:7cqw}
- #banner:has(.sc-operator.active) .sc-ui{right:50%;gap:4px}
- #banner:has(.sc-operator.active) .sc-ui button{height:8.8cqw}
- #banner:has(.sc-operator.active) .sc-ui button:not(.sc-dot){width:28px}
+ /* phones: the whole wheel stands free, with the soldier behind its edge */
+ #banner .op-scene{width:64%;height:100%;right:0}
+ #banner .op-panel{inset:14% -4% 0 26%;clip-path:polygon(24% 0,100% 0,100% 100%,0 100%)}
+ #banner .op-wheel{width:60%;left:0;top:11%;z-index:1}
+ #banner .op-portrait{width:88%;left:37%;top:6%;mask-image:linear-gradient(90deg,transparent 2%,#000 20%)}
+ #banner .sc-operator .sc-lead{max-width:none}
+ #banner .sc-operator .sc-title strong{font-size:12.6cqw}
+ #banner .sc-operator .sc-title span{font-size:5cqw}
+ #banner .sc-bottom{flex-direction:column;align-items:flex-start;gap:2.6cqw}
 }
