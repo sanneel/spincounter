@@ -200,7 +200,7 @@ test('the terms are one click away and stay marked as a draft until the site mat
  const get=async p=>{const r=await fetch('http://127.0.0.1:'+app.server.address().port+p);return {status:r.status,type:r.headers.get('content-type'),text:await r.text()};};
  const terms=await get('/terms'),css=await get('/terms.css'),home=await get('/');
  assert.equal(terms.status,200);assert.match(terms.type,/^text\/html/);assert.equal(css.status,200);
- assert.match(home.text,/<footer>.*href="\/terms"/);
+ assert.match(home.text,/<footer>[\s\S]*href="\/terms"/);
  for(const [,to] of terms.text.matchAll(/href="#([\w-]+)"/g))assert.ok(terms.text.includes('id="'+to+'"'),'#'+to);
  assert.equal(terms.text.includes('terms-draft'),/\[[^\]]+\]/.test(terms.text)||/wheelLegend|packsHome/.test(home.text));
  assert.doesNotMatch(terms.text,/\sstyle=|\sonclick=|<script>/);

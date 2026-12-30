@@ -156,7 +156,7 @@ body{background:#050505;color:#fafafa}
 
 /* recent results and questions sit under the matches */
 .block{margin-top:24px}
-.canvas .feed .win-card,.canvas .faq{border:0;border-radius:18px;background:#161616}
+.canvas .feed .win-card{border:0;border-radius:18px;background:#161616}
 .canvas .chip{border-radius:999px;background:#303030;color:#fafafa}
 
 /* dialogs */
@@ -550,11 +550,6 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 
 /* footer */
 .canvas>footer{margin:0;padding:0 var(--pad);border:0}
-.canvas .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding:24px 0;border-top:1px solid #1e1e1e;color:#888;font:500 12px Club,sans-serif}
-.canvas .foot a{color:inherit;text-underline-offset:3px}
-.canvas .foot a:hover{color:#fff}
-.canvas .foot-brand{display:flex;align-items:center;gap:8px;color:#fafafa;font:var(--display);font-size:18px;text-transform:uppercase}
-.canvas .foot-brand .mark{width:20px}
 
 /* X Leaderboard: today's biggest wheel wins */
 #xbRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:0;padding:0;list-style:none}

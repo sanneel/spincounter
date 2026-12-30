@@ -1,7 +1,7 @@
 import {createServer} from 'node:http';
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {gzipSync,brotliCompressSync,constants as zlib} from 'node:zlib';
-import {readFileSync} from 'node:fs';
+import {readFileSync,statSync} from 'node:fs';
 import {isIPv4} from 'node:net';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -20,10 +20,11 @@ import {makeFaceit,fixtureFaceit} from './faceit.mjs';
 import {parseServers,REGION_NAMES} from './servers.mjs';
 import {openStore} from './store.mjs';
 import {makePromotions,parsePromo} from './promotions.mjs';
+import {makePartners,parseProgram} from './partners.mjs';
 import {makeDemo} from './demo.mjs';
 import {makePlayerKeys} from './playerkey.mjs';
 import {makeFriends} from './friends.mjs';
-import {makeClips} from './clips.mjs';
+import {makeClips,sendFile} from './clips.mjs';
 import {makePacks,parsePacks} from './packs.mjs';
 import {makeCsboard,fixtureSupplier} from './csboard.mjs';
 import {makeStatic} from './static.mjs';
@@ -39,6 +40,8 @@ const random=()=>randomBytes(24).toString('base64url');
 const hashed=token=>createHash('sha256').update(String(token)).digest('base64url');
 // Ceilings that keep memory bounded. Past one, the oldest entry is dropped.
 const MAX_SESSIONS=200000, MAX_NONCES=100000, LOGIN_MS=8*60e3, BOARD_MS=15e3;
+// Where Steam sign-in may send a player back to.
+const RETURN_TO=['/','/partners','/partners/dashboard'];
 const REPORT_REASONS=['Cheating','Smurfing','Lost on purpose','Toxic behaviour','Offensive name','Other'], REPORTS_PER_DAY=5;
 // A hidden page asks for news every 15 seconds, so this covers two missed ones.
 const ONLINE_MS=50e3;
@@ -47,15 +50,16 @@ const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length
 // The files in public/ the server sends, and nothing else: path -> [file, content type].
 const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webp:'image/webp',avif:'image/avif',woff2:'font/woff2'};
 const PUBLIC=[
- ...['app','alerts','clips','coin','deposit','levels','lobby-wallet','daily-bonus','lobby-promos','packs','promo','promo-terms','qr','ticker','wallet','admin'].map(f=>f+'.js'),
- ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','admin'].map(f=>f+'.css'),
+ ...['app','alerts','clips','coin','deposit','levels','lobby-wallet','daily-bonus','lobby-promos','packs','promo','promo-terms','qr','ticker','wallet','partners','partners-dashboard','admin'].map(f=>f+'.js'),
+ ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','partners','partners-dashboard','admin'].map(f=>f+'.css'),
  'logo.svg','hero-ct.webp','hero-t.webp',...['promo/promo-hero','promo/invite','promo/cup','promo/cup-800','promo/chip-bonus','banners/operator-ember'].map(f=>'assets/'+f+'.avif'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
  ...['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>'assets/agents/'+f+'.avif'),
+ 'assets/partners/poster-1v1.avif',
  ...['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>'assets/maps/'+f+'.avif'),
  ...['archivo-latin-var','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-700-normal','exo2-latin-var'].map(f=>'fonts/'+f+'.woff2'),
 ];
-const assets=Object.fromEntries([['/','index.html'],['/wallet','wallet.html'],['/terms','terms.html'],['/admin','admin.html'],...PUBLIC.map(f=>['/'+f,f])].map(([p,f])=>[p,[f,TYPES[f.split('.').pop()]]]));
+const assets=Object.fromEntries([['/','index.html'],['/wallet','wallet.html'],['/terms','terms.html'],['/partners','partners.html'],['/partners/dashboard','partners-dashboard.html'],['/admin','admin.html'],...PUBLIC.map(f=>['/'+f,f])].map(([p,f])=>[p,[f,TYPES[f.split('.').pop()]]]));
 
 const PACKS_RAW=JSON.parse(readFileSync(new URL('./packs.json',import.meta.url),'utf8'));
 for(const p of PACKS_RAW){
@@ -65,6 +69,14 @@ for(const p of PACKS_RAW){
 // The lobby's style sheets as one file, in the order they build on each other.
 const LOBBY_CSS=['style','coin','promo','lobby','lobby-promos','daily-bonus','packs','deposit'].map(f=>f+'.css');
 assets['/site.css']=[LOBBY_CSS,TYPES.css];
+
+// The banner partners put in their videos (the 1v1 duel): a preview for the page, and the files to download
+// (.mov with a transparent background, .mp4 on green). Made from promo/banner.
+const PARTNER_FILES=new Map(),PARTNER_BANNERS=[['1v1','1v1',4.1]].map(([id,name,seconds])=>{
+ const add=(file,type,download)=>{const url=new URL('./public/assets/partners/'+file,import.meta.url);let size=0;try{size=statSync(url).size;}catch{return null}
+  const path='/assets/partners/'+file;PARTNER_FILES.set(path,{url,size,type,download});return {url:path,size};};
+ return {id,name,seconds,preview:add('preview-'+id+'.mp4','video/mp4'),mov:add('spincounter-'+id+'.mov','video/quicktime',true),mp4:add('spincounter-'+id+'.mp4','video/mp4',true)};
+});
 
 const PRIVATE_V4=/^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
 export function isPrivateIp(ip){
@@ -173,6 +185,9 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  // The house's share of a 1v1 or 5v5 pot, in whole percent (tables.mjs): also set in the back office.
  const parseCommission=raw=>{const n=Number(raw?.percent);if(!Number.isInteger(n)||n<0||n>COMMISSION_MAX)throw Object.assign(new Error('Commission must be a whole percent from 0 to '+COMMISSION_MAX),{code:400});return n;};
  let commission=readMeta('commission',parseCommission,COMMISSION_DEFAULT);
+ // The partner program (partners.mjs): the smallest view count and payout are set in the back office.
+ let program=readMeta('partners',parseProgram,parseProgram({}));
+ const partners=makePartners({store,fetcher,program:()=>program});
  const wheelPublic=()=>({segments:wheel.segments.map(x=>({times:x.times,chance:x.weight/100})),top:wheelMath(wheel).top});
  // Bans and flags, kept in memory for every request and in the database for restarts.
  const bans=new Map(store.bans().map(b=>[b.user,b]));
@@ -336,7 +351,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  // Route names for the timings: IDs and codes taken out, so the numbers add up per route.
  function routeName(req){
   const p=String(req.url||'').split('?')[0];
-  const name=assets[p]?'static':p.startsWith('/assets/clips/')?'/assets/clips/:file':/^\/api\/table\/[^/]+$/.test(p)?'/api/table/:id'
+  const name=assets[p]?'static':p.startsWith('/assets/clips/')?'/assets/clips/:file':p.startsWith('/assets/partners/')?'/assets/partners/:file':/^\/api\/table\/[^/]+$/.test(p)?'/api/table/:id'
    :/^\/api\/player\/[^/]+$/.test(p)?'/api/player/:key':/^\/api\/party\/[^/]+$/.test(p)?'/api/party/:code':/^\/r\/[^/]+$/.test(p)?'/r/:code':/^\/api\/matchzy\/config\//.test(p)?'/api/matchzy/config/:id'
    :/^\/(api|auth)\/[\w/-]{1,60}$/.test(p)||p==='/healthz'||p==='/promotions'?p:'(other)';
   return req.method+' '+name;
@@ -355,6 +370,12 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    }
    if(method==='GET'&&assets[p]){const [file,type]=assets[p];if(files.serve(req,res,file,type,{owner:p.startsWith('/admin')}))return;return reply(res,404,{error:'not found'});}
    if((method==='GET'||method==='HEAD')&&p.startsWith('/assets/clips/')){if(clips.serve(req,res,p))return;return reply(res,404,{error:'not found'});}
+   if((method==='GET'||method==='HEAD')&&PARTNER_FILES.has(p)){
+    const f=PARTNER_FILES.get(p);if(f.download)res.setHeader('Content-Disposition','attachment; filename="'+p.split('/').pop()+'"');
+    return sendFile(req,res,f);
+   }
+   if(method==='GET'&&p==='/api/partners')return reply(res,200,{program,banners:PARTNER_BANNERS,me:id?{...person(id),status:partners.status(id)}:null});
+   if(method==='GET'&&p==='/api/partners/me'){if(!id)throw fail(401,'Sign in with Steam first');return reply(res,200,{me:person(id),program,...partners.view(id)});}
    if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
    // A referral link: remember the code for 30 days, then the lobby.
    const refLink=p.match(/^\/r\/([A-Za-z0-9]{4,12})$/);
@@ -419,7 +440,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     if(p==='/api/admin/overview'){
      const day=24*3600e3,at=Date.now(),periods={today:at-at%day,week:at-7*day,month:at-30*day,all:0};
      return reply(res,200,{periods:Object.fromEntries(Object.entries(periods).map(([k,since])=>[k,store.overview(since)])),
-      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),reports:store.openReports(),lobby:lobby.adminView(),mode,crypto:Boolean(crypto),deposits:Boolean(deposits),withdrawals:payouts?.waiting()??null,
+      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),reports:store.openReports(),lobby:lobby.adminView(),partnersWaiting:partners.waiting(),mode,crypto:Boolean(crypto),deposits:Boolean(deposits),withdrawals:payouts?.waiting()??null,
       sources:{faceit:faceit?(env.FACEIT_API_KEY?'live':'fixture'):'off',leetify:leetify?(env.LEETIFY_API_KEY?'live':'fixture'):'off'},
       averages:avg(),baseline:BASELINE,codeRequired:!codeFree,unlockMinutes:unlockMin});
     }
@@ -435,6 +456,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
       ban:bans.get(user)||null,table:lobby.tableOf(user),history:store.history(user,20).map(r=>({id:r.tableId.slice(0,8).toUpperCase(),kind:r.kind,format:r.format,stake:r.stake,won:r.won,delta:r.delta,times:r.times,at:r.finishedAt})),
       ledger:store.ledgerFor(user,30),bonusLedger:store.bonusFor(user,20),promo:promotions.playerAdmin(user),log:store.logs(30,user),reports:store.reports(user,20)});
     }
+    if(p==='/api/admin/partners')return reply(res,200,partners.adminView());
     if(p==='/api/admin/skins')return reply(res,200,{on:Boolean(packs),delivery,codeRequired:!codeFree,skins:packs?packs.requests():[],funds:packs&&env.CSBOARD_API_KEY?await packs.funds():null});
     if(p==='/api/admin/withdrawals'){if(!payouts)throw fail(404,'Withdrawals are off');return reply(res,200,{codeRequired:!codeFree,auto:payouts.auto,withdrawals:(await payouts.admin()).map(w=>({...w,player:person(w.user).name,banned:bans.has(w.user)}))});}
     if(p==='/api/admin/deposits'){if(!deposits)throw fail(404,'Deposits are off');return reply(res,200,{deposits:deposits.admin().map(d=>({...d,player:person(d.user).name}))});}
@@ -454,12 +476,13 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     throw fail(404,'not found');
    }
    if(method==='GET'&&p==='/auth/steam'){
-    const state=random(),token=loginToken(state,Date.now()+LOGIN_MS),callback=`${origin}/auth/steam/callback?state=${state}`;
+    // next: the page to return to, as its number in RETURN_TO after the signed state; only the partner pages ask for one
+    const next=RETURN_TO.indexOf(params.get('next')),state=random()+(next>0?'~'+next:''),token=loginToken(state,Date.now()+LOGIN_MS),callback=`${origin}/auth/steam/callback?state=${state}`;
     const steam=new URL(STEAM); for(const [k,v] of Object.entries({ns:NS,mode:'checkid_setup',return_to:callback,realm:origin+'/',claimed_id:NS+'/identifier_select',identity:NS+'/identifier_select'}))steam.searchParams.set('openid.'+k,v);
     res.setHeader('Set-Cookie',setCookie('sc_openid',token,LOGIN_MS/1000));return redirect(res,steam.toString());
    }
    if(method==='GET'&&p==='/auth/steam/callback'){
-    const state=String(params.get('state')||''),given=String(cookie(req,'sc_openid')||''),expires=Number(given.split('.')[1]);
+    const state=String(params.get('state')||''),next=RETURN_TO[state.split('~')[1]]||'/',given=String(cookie(req,'sc_openid')||''),expires=Number(given.split('.')[1]);
     try{
      if(!state||!(expires>=Date.now())||!eq(given,loginToken(state,expires)))throw Error();
      const keys=[...params.keys()].filter(k=>k.startsWith('openid.'));
@@ -472,9 +495,9 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      const checked=await fetcher(STEAM,{method:'POST',body:verify,redirect:'error',signal:AbortSignal.timeout(8000)});
      if(!checked.ok||!(await checked.text()).split(/\r?\n/).includes('is_valid:true')||nonces.has(nonce))throw Error();
      capMap(nonces,MAX_NONCES);nonces.set(nonce,{expires:Date.now()+10*60e3});
-     if(!open&&!allowed.has(match[1]))return redirect(res,'/?login=denied');
-     login(req,res,match[1]);void loadProfile(match[1]);void checkPlayer(match[1]).catch(()=>{});return redirect(res,'/');
-    }catch{return redirect(res,'/?login=failed')}
+     if(!open&&!allowed.has(match[1]))return redirect(res,next+'?login=denied');
+     login(req,res,match[1]);void loadProfile(match[1]);void checkPlayer(match[1]).catch(()=>{});return redirect(res,next);
+    }catch{return redirect(res,next+'?login=failed')}
    }
    const configRoute=p.match(/^\/api\/matchzy\/config\/(\d{1,18})\.json$/);
    if(method==='GET'&&configRoute){
@@ -506,6 +529,24 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      return reply(res,200,{ok:true,minutes:unlockMin});
     }
     if(p==='/api/admin/lock'){unlocks.delete(sessionKey(req));return reply(res,200,{ok:true});}
+    // Partner program: apply, add videos, payout address
+    if(p.startsWith('/api/partners/')){
+     const b=await body(req);
+     const out=p==='/api/partners/apply'?partners.apply(id,b):p==='/api/partners/video'?await partners.addVideo(id,b.url):p==='/api/partners/video/remove'?partners.removeVideo(id,b.id):p==='/api/partners/address'?partners.setAddress(id,b.address):null;
+     if(!out)throw fail(404,'not found');
+     return reply(res,200,{me:person(id),program,...out});
+    }
+    if(p.startsWith('/api/admin/partners/')){
+     if(id!==admin)throw fail(403,'Host only');
+     const b=await body(req);
+     if(p==='/api/admin/partners/decide')partners.decide(id,String(b.user||''),b);
+     else if(p==='/api/admin/partners/count')partners.count(id,b.id,b.views);
+     else if(p==='/api/admin/partners/decline-video')partners.declineVideo(id,b.id,b.note);
+     else if(p==='/api/admin/partners/pay')partners.pay(id,String(b.user||''),b);
+     else if(p==='/api/admin/partners/program'){const next=parseProgram(b);store.setMeta('partners',JSON.stringify(next));program=next;store.log(id,'partner-program',null,JSON.stringify(next));}
+     else throw fail(404,'not found');
+     return reply(res,200,partners.adminView());
+    }
     // Offers: deposit wheel spin, daily pack
     if(p.startsWith('/api/packs/')){
      if(!packs)throw fail(404,'Packs are off');
