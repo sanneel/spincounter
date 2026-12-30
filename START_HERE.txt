@@ -5,7 +5,7 @@ SpinCounter | ტესტის სერვერი და Render-ის ჩ�
 არ გამოიყენოთ არც ერთი არსებული სერვერი, რომელიც ამ ტესტისთვის ცალკე არ გამოგიყვიათ.
 
 როლები
-• Render: Steam Login, ოთხი ადგილი, საერთო მაგიდა, Ready და მატჩის მდგომარეობა.
+• Render: Steam Login, მაგიდები, Ready და მატჩის მდგომარეობა.
 • DatHost: CS2 თამაშის ჰოსტინგი და მისამართი; API-ით start/stop/console.
 • MatchZy: საკუთარი 1v1-ის ორი SteamID64-ის გუნდებში ჩასმა და მატჩის მოვლენები.
 
@@ -17,7 +17,7 @@ SpinCounter | ტესტის სერვერი და Render-ის ჩ�
 შენიშვნა: ჩართული სერვერი შეიძლება განაგრძობდეს დარიცხვას, თუ Render გაითიშა. ჩართე autostop სადაც ხელმისაწვდომია და ყოველი ტესტის შემდეგ პანელში თავად გადაამოწმე off მდგომარეობა.
 
 საიტისთვის Claude-ზე გადასაცემი დავალება
-„გამოიყენე ამ ZIP-ის განახლებული ფაილები private repository-ში. Render-ზე პირველად PROVIDER_MODE=mock დატოვე, გაუშვი npm test, დააყენე ოთხი STEAM_ALLOWLIST და გადაამოწმე HTTPS Steam Login + /healthz. ნუ შეცვლი ლობის მიმართულებებს, სანამ mock ტესტი არ გაივლის. MatchZy რეჟიმში არ გადახვიდე, სანამ ორი ცალკე სატესტო სერვერის ხელმისაწვდომობას არ დაგიდასტურებ. არ გამოაქვეყნო source, არ წაიკითხო/დაბეჭდო პაროლები და არ ჩართო რეალური გადახდები. DatHost-ის email/password და სერვერის ID-ები მხოლოდ Render-ის Environment-ში დაემატოს; არასდროს ჩასვა კოდში ან prompt-ში.“
+„გამოიყენე ამ ZIP-ის განახლებული ფაილები private repository-ში. Render-ზე პირველად PROVIDER_MODE=mock დატოვე, გაუშვი npm test, დააყენე ADMIN_STEAMID, ADMIN_TOTP_SECRET და სურვილისამებრ STEAM_ALLOWLIST და გადაამოწმე HTTPS Steam Login + /healthz. ნუ შეცვლი ლობის მიმართულებებს, სანამ mock ტესტი არ გაივლის. MatchZy რეჟიმში არ გადახვიდე, სანამ ორი ცალკე სატესტო სერვერის ხელმისაწვდომობას არ დაგიდასტურებ. არ გამოაქვეყნო source, არ წაიკითხო/დაბეჭდო პაროლები და არ ჩართო რეალური გადახდები. DatHost-ის email/password და სერვერის ID-ები მხოლოდ Render-ის Environment-ში დაემატოს; არასდროს ჩასვა კოდში ან prompt-ში.“
 
 რეჟიმი სრულად ჩასართავად: PROVIDER_MODE=matchzy; MATCHZY_ACK_DEDICATED_TEST=yes; DATHOST_EMAIL; DATHOST_PASSWORD; DATHOST_SERVER_1_ID; DATHOST_SERVER_2_ID. ზუსტი დამატებითი ველები ნახე MATCHZY.md-ში. არ გამოიყენო ნამდვილი Steam-ის პაროლი DatHost-ზე.
 წაკითხვის ტესტი: node dathost-preflight.mjs. ეს მხოლოდ GET-ით ამოწმებს უკვე მითითებულ სერვერს, არ რთავს და არ ყიდულობს.

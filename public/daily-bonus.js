@@ -86,7 +86,7 @@
   rules.replaceChildren();if(!data?.daily)return;
   const d=data.daily,ol=el("ol");
   for(const t of ["Every 24 hours, pick one of three packs. Accounts that share a connection, payout address or ID share one pick a day.",
-   ...(d.depositedOnly?["Open to accounts that have made a deposit."]:[]),
+   ...(d.depositedOnly?["Open to accounts that have topped up."]:[]),
    "Every pack has the same odds (below). After your pack opens, the other two open too.",
    "Your prize is added to your bonus right away.",
    "Bonus money pays for SpinCounter (wheel) entries only, in whole dollars, never 1v1 or 5v5.",
@@ -101,7 +101,7 @@
   action.replaceChildren();drawRules();
   if(!data||!d?.on){status.textContent="No daily bonus right now";return;}
   if(!data.signedIn){status.textContent="";action.append(btn("Sign in with Steam",null,"/auth/steam"));return;}
-  if(d.needsDeposit){status.textContent="Unlocks with your first deposit";action.append(btn("Deposit",null,"/wallet"));return;}
+  if(d.needsDeposit){status.textContent="Unlocks with your first top up";action.append(btn("Top Up",null,"/wallet"));return;}
   if(d.nextAt){
    const upd=()=>{const ms=d.nextAt-Date.now();if(ms<=0){d.nextAt=0;draw();dot();return;}status.replaceChildren(el("span","Next pick in "),el("b",left(ms),"db-clock"));};
    upd();tick=setInterval(upd,1000);

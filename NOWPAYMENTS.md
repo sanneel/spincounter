@@ -1,0 +1,87 @@
+# NOWPayments deposits
+
+Players deposit BTC, LTC or USDT on Tron (TRC20) or BNB Smart Chain (BEP20) through NOWPayments. The code is `nowpayments.mjs`. Nothing here sends money out on its own; withdrawals are described at the end.
+
+1 USD = 1 S$. A deposit is a whole amount from 10 to 5000 USD, up to 10 a day per player. Once NOWPayments says `finished`, the player gets the USD amount they asked for.
+
+The player pays NOWPayments' fees on top of that amount (`is_fee_paid_by_user`). NOWPayments then always holds the price for 10 minutes and marks the payment `expired` if nothing arrived. The popup counts the time down and hides the address when it is up. Coins seen after that still move the deposit on.
+
+The popup shows a fee for every coin: the 1.5% service fee plus `net` in `nowpayments.mjs`, the part that does not grow with the amount. Each new payment is compared with `/v1/estimate`, which leaves the fees out, and corrects that number.
+
+## Set it up on Render (sandbox first)
+
+1. Make a sandbox account at NOWPayments. In its dashboard, create an API key and an IPN secret. They are separate from the live ones.
+2. In Render, open the service, then **Environment**, and add:
+
+   | Variable | Value |
+   | --- | --- |
+   | `NOWPAYMENTS_API_KEY` | the sandbox API key |
+   | `NOWPAYMENTS_IPN_SECRET` | the sandbox IPN secret |
+   | `NOWPAYMENTS_BASE_URL` | `https://api-sandbox.nowpayments.io` |
+   | `CRYPTO_WITHDRAWALS_ENABLED` | `false` (also the default) |
+
+   All three `NOWPAYMENTS_` values are needed. With only some of them the server refuses to start.
+3. The webhook URL is `https://YOUR-SITE/api/webhooks/nowpayments`. The site sends it with every payment, taken from `APP_ORIGIN` or Render's own address. If the dashboard asks for an IPN URL, enter the same one, and turn on repeated notifications so a missed webhook is sent again.
+4. Deploy, open `/wallet` and make a deposit. Check that it reaches "Added to your balance" once and that the back office shows it under **Deposits**.
+
+Turning this on puts the site in real-money mode, sandbox included: new accounts start at 0, demo matches stop and skin packs stay off unless `SKIN_PACKS=yes`. A database with test balances is refused: use an empty one, or set `CRYPTO_RESET_TEST_BALANCES=yes` once to zero them.
+
+## Going live
+
+- Use the live key, the live IPN secret and `https://api.nowpayments.io`, plus `CRYPTO_MAINNET=yes` and `PROVIDER_MODE=matchzy`.
+- Start from an empty database. One used with the sandbox is refused.
+- Render's free plan loses the database on every restart, and with it who paid what. Use a paid plan with a disk and `DATABASE_PATH`.
+- Set an alert channel (`ALERT_TELEGRAM_BOT_TOKEN` and `ALERT_TELEGRAM_CHAT_ID`, or `ALERT_WEBHOOK_URL`) to hear about deposits that need a review.
+- The FAQ, Create table and the footer change by themselves: the "no cash value" text only shows without live payments (`.sd-test`, `.sd-live` in `public/index.html`).
+
+## What each status does
+
+| Status | What happens |
+| --- | --- |
+| `waiting`, `confirming`, `confirmed`, `sending` | Shown to the player, nothing credited |
+| `finished` | Checked with `GET /v1/payment/{id}`, then credited once |
+| `partially_paid` | Nothing credited, flagged for review |
+| `failed`, `expired` | Nothing credited, flagged only if coins arrived |
+| `refunded` | Nothing credited. If it was already credited, flagged: the balance is not taken back |
+
+Also flagged: a finished payment whose order, amount or coin is not what was asked for, an overpayment, and a second transfer to an old address. Closing a review only clears the flag. It does not change a balance.
+
+While a player has an unfinished payment open, the site also asks NOWPayments for its status, at most every 10 seconds, so a late or lost webhook does not hold it up. The rules in the table are the same.
+
+A webhook with a wrong signature gets 401. If the check with NOWPayments fails, the webhook gets 503 and nothing is credited until it is sent again.
+
+Deposits are in the table `nowpayments_deposits`. The name `deposits` is taken by the self-custody wallet (`CRYPTO.md`).
+
+## Withdrawals
+
+Off unless `CRYPTO_WITHDRAWALS_ENABLED=true`. They also need `ADMIN_STEAMID` and, with live NOWPayments, `ADMIN_TOTP_SECRET`. The code is `payouts.mjs`.
+
+1. The player pastes an address on `/wallet` and enters an amount, 10 to 500 SD. The address says which coin it is: `0x` is USDT on BSC, `T` is USDT on Tron, the rest are LTC or BTC. The SD leaves the balance at once.
+2. The host approves it in the back office under Withdrawals with a fresh authenticator code. Until then the player can cancel and gets the SD back.
+3. The host sends the coins from Balance in the NOWPayments dashboard. The balance is kept in USDT on Tron, so another coin has to be converted there first. The network fee comes out of the amount.
+4. The host marks it paid. Saying no instead gives the SD back; do that only when the coins were not sent.
+
+One open withdrawal per player and 5 requests in 24 hours. Bonus SD cannot be withdrawn.
+
+### Automatic payouts
+
+Off unless `NOWPAYMENTS_PAYOUT_EMAIL` and `NOWPAYMENTS_PAYOUT_PASSWORD` are both set. With them, steps 3 and 4 above become:
+
+3. After Approve the server prepares the payout and asks for the 6-digit code from NOWPayments, from the 2FA app or their email. Only that code releases the money. It is never stored.
+4. The server asks NOWPayments every 30 seconds how the payout is doing. `finished` marks the withdrawal paid with its transaction ID.
+
+Before turning it on, in the NOWPayments dashboard:
+
+- Put the server's outgoing IP address on the whitelist (Settings, Whitelist). It must be fixed and only yours, which Render's free plan does not give.
+- Ask partners@nowpayments.io to switch off the wallet address whitelist, or payouts to players' addresses are refused.
+- Turn on 2FA with an app.
+- Set "Withdrawal Fee Paid By" to Receiver in Payment Settings, or the network fee is taken from you and not from the amount.
+- Keep money in the coins players ask for. The server does not convert: with too little of a coin it says so, and the host converts under Balance and presses Send.
+
+What keeps a payout from going out twice:
+
+- NOWPayments moves nothing without the code and drops an unconfirmed payout after an hour.
+- While a payout exists, the server makes no second one, does not give the SD back and does not accept "Mark as paid", until NOWPayments itself says `rejected`.
+- `failed` is not final: they may still send it. Ask their support; the withdrawal waits.
+
+Whoever has the password still cannot send money without the 2FA code, but can see the account. Keep it only in the host's environment settings.

@@ -40,7 +40,7 @@ export function makeStatic(dir,assets,{fresh=false}={}){
   return packs.get(key);
  }
  // Sends the file; false when it is missing (a picture not added yet must not be cached as missing).
- // owner: a file only the signed-in host gets (the back office); never kept by a shared cache.
+ // owner: a file only the signed-in host gets (the back office); never cached, so it keeps the server's no-store.
  return {
   version:file=>load(file)?.hash,
   // compresses every text file ahead of time, one per tick, so no visitor waits for it after a restart
@@ -53,9 +53,11 @@ export function makeStatic(dir,assets,{fresh=false}={}){
   serve(req,res,file,type,{owner=false}={}){
    const f=load(file);if(!f)return false;
    const v=new URL(req.url,'http://x').searchParams.get('v');
-   res.setHeader('Cache-Control',owner?'private, no-cache':v===f.hash?YEAR:type.startsWith('text/html')?'no-cache':'public, max-age=86400, stale-while-revalidate=604800');
-   res.setHeader('ETag',f.etag);res.setHeader('Vary','Accept-Encoding');
-   if(req.headers['if-none-match']===f.etag){res.writeHead(304);res.end();return true}
+   res.setHeader('Vary','Accept-Encoding');
+   if(!owner){
+    res.setHeader('Cache-Control',v===f.hash?YEAR:type.startsWith('text/')?'no-cache':'public, max-age=604800');res.setHeader('ETag',f.etag);
+    if(req.headers['if-none-match']===f.etag){res.writeHead(304);res.end();return true}
+   }
    const headers={'Content-Type':type};let body=f.data;
    if(TEXT.test(type)&&body.length>1024){
     const ae=req.headers['accept-encoding']||'',enc=/\bbr\b/.test(ae)?'br':/\bgzip\b/.test(ae)?'gzip':null;

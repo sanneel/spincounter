@@ -37,6 +37,16 @@
   // the same limit as badges: one, or the two ends of the range
   const levelBadges = (l,cls) => {const n=el(cls?"em":"span",undefined,"lv-ends"+(cls?" "+cls:""));n.append(faceitLevel(l.min));if(l.max!==l.min)n.append("–",faceitLevel(l.max));return n;};
   const TAG_TEXT = {new:"New account"};
+  // A name that opens the player's profile. Bots have no key and stay plain text.
+  function nameNode(tag,text,key,className){
+    const n=el(tag,key?undefined:text,className);
+    if(key){const b=el("button",text,"pname");b.type="button";b.dataset.player=key;n.append(b);}
+    return n;
+  }
+  // Bonus SD also pays for SpinCounter entries.
+  // A finished match on screen does not stop the viewer from sitting down again.
+  const seated = () => Boolean(state.table&&!["complete","error"].includes(state.table.phase));
+  const funds = kind => state.me.balance+(kind==="spin"?Math.floor(state.me.bonus||0):0);
   const modeName = (kind,format) => kind==="spin"?"SpinCounter"+(format==="1v1"?"":" "+state.formats[format].label):state.formats[format]?.label||format;
 
   // A row of toggle buttons. Buttons are only rebuilt when the options change,
@@ -192,7 +202,6 @@
     set("stPrize",landed?money(t.stake*w.result.times):"Spinning…");
     return landed;
   }
-
   /* ---------- game setup: mode cards, entry chips and the Play button ---------- */
   const isBracket = (kind,format) => (state.kinds[kind].bracket||[]).includes(format);
   const seatCount = (kind,format) => isBracket(kind,format)?4:state.formats[format].size*2;
@@ -230,6 +239,12 @@
     }
   }
 
+  function renderQuick(){
+    const t=quickTable();
+    set("quickNote",t?money(t.stake)+" entry · "+t.taken+"/"+t.total+" players":"Start one, bring a friend");
+    by("quickPlay").disabled=busy;
+  }
+
   /* ---------- review: what you put in and what you can win, before you sit down ---------- */
   const reviewBox=by("review");
   let review=null;
@@ -245,15 +260,15 @@
   const newMap = () => isFive()?pick.map:pick.kind==="classic"?(state.maps?.[pick.format]?.[0]?.name||null):null;
   function renderReview(){
     if(!review||!state)return;
-    const me=state.me,t=review.table&&((state.tables||[]).find(x=>x.id===review.table.id)||review.table);
+    const me=state.me,listed=review.table&&[...state.tables||[],...state.challenges||[]].find(x=>x.id===review.table.id),t=review.table&&(listed||review.table);
     const kind=t?t.kind:pick.kind,format=t?t.format:pick.format,stake=t?t.stake:pick.stake;
     const map=t?t.map:newMap();
-    set("rvTitle",t?cardTitle(t)+(t.no?" #"+t.no:""):"Create table");
+    set("rvTitle",t?.private?"Challenge":t?cardTitle(t)+(t.no?" #"+t.no:""):"Create table");
     set("rvLoss",money(stake));
     const prize=prizeOf(kind,format,stake,t?t.commission:state.commission);
     set("rvPrize",prize.text??money(prize.amount));
     // a new 5v5 shows its map in the picker above
-    by("rvFacts").replaceChildren(...[(t||!isFive())&&map,t?.levels&&levelBadges(t.levels)].filter(Boolean).map(x=>x.nodeType?x:el("span",x)));
+    by("rvFacts").replaceChildren(...[t?.private&&"From "+t.from.name,(t||!isFive())&&map,t?.levels&&levelBadges(t.levels)].filter(Boolean).map(x=>x.nodeType?x:el("span",x)));
     // mode, entry, map, level rule and region only matter to a table you open
     show("rvModeField",!t);show("stakeField",!t);show("rvMapField",!t&&isFive()&&fiveMaps().length>1);
     if(!t){
@@ -291,12 +306,14 @@
     if(!me)return;
     const range=t?t.levels:pickedLevels(),outside=Boolean(range&&!levelOk({levels:range}));
     const cost=leaderPays?stake*n:stake;
-    const poor=me.balance<cost,full=Boolean(t&&t.taken>=t.total),banned=Boolean(me.banned);
+    const poor=(leaderPays?me.balance:funds(kind))<cost,full=Boolean(t&&t.taken>=t.total),banned=Boolean(me.banned);
     const badStake=!t&&ownStake.bad;
     const notLeader=squad&&!party.leader,need=squad?party.members.length:1;
     const noRoom=Boolean(squad&&t&&t.teams&&!t.teams.some(x=>t.size-x.length>=need));
-    by("rvGo").disabled=busy||Boolean(state.table)||poor||outside||full||banned||badStake||notLeader||noRoom;
-    set("rvGo",banned?"Your account is banned":state.table?"Finish your current match first":notLeader?"Your party leader picks the table":badStake?"Entry: "+state.stake.min+" to "+state.stake.max.toLocaleString("en-US")+" SD":poor?(leaderPays?"Not enough balance for "+n+" entries":"Not enough balance"):full?"This match is full":noRoom?"No team has "+need+" free seats":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):squad?(leaderPays?(t?"Join":"Create table")+" · you pay "+money(cost):t?"Join with your party · "+money(stake):"Create table with your party"):(t?"Join · "+money(stake):"Create table"));
+    review.next=Boolean(review.quick&&(!listed||full));
+    if(review.next){by("rvGo").disabled=busy;set("rvGo","This table is taken. Find another");return;}
+    by("rvGo").disabled=busy||seated()||Boolean(t?.reserved)||poor||outside||full||banned||badStake||notLeader||noRoom;
+    set("rvGo",banned?"Your account is banned":seated()?"Finish your current match first":t?.reserved?"This challenge is for another player":notLeader?"Your party leader picks the table":badStake?"Entry: "+state.stake.min+" to "+state.stake.max.toLocaleString("en-US")+" SD":poor?(leaderPays?"Not enough balance for "+n+" entries":"Not enough balance"):full?"This match is full":noRoom?"No team has "+need+" free seats":outside?(me.faceit?"Your FACEIT level is "+me.faceit.level:"No FACEIT profile found"):squad?(leaderPays?(t?"Join":"Create table")+" · you pay "+money(cost):t?"Join with your party · "+money(stake):"Create table with your party"):(t?(t.private?"Accept · ":"Join · ")+money(stake):"Create table"));
   }
   // Entry: a preset, or (Other) any whole amount from state.stake.min to .max.
   const ownStake={on:false,bad:false};
@@ -348,11 +365,26 @@
     renderReview();
     if(!reviewBox.open)reviewBox.showModal();
   }
+  // Quick Play: the table in the chosen mode that needs the fewest players, the cheaper one first,
+  // among those the viewer can pay for and is allowed to join.
+  function quickTable(skip){
+    const me=state.me,squad=me&&isFive()&&state.party?.leader?state.party.members.length:1;
+    return (state.tables||[]).filter(t=>t.kind===pick.kind&&t.format===pick.format&&t.taken<t.total&&!t.mine&&!skip?.has(t.id)
+      &&(!me||(funds(t.kind)>=t.stake&&levelOk(t)))&&(squad<2||!t.teams||t.teams.some(x=>t.size-x.length>=squad)))
+      .sort((a,b)=>(a.total-a.taken)-(b.total-b.taken)||a.stake-b.stake)[0]||null;
+  }
+  function openQuick(skip=new Set(),why=""){
+    const t=quickTable(skip);
+    openReview(t?{table:t,quick:true,skip}:{play:true});
+    const note=t?why&&why+" Here is another table.":why?why+" No other table is open, so you can create one.":"";
+    if(note){set("rvError",note);show("rvError",true);}
+  }
   reviewBox.addEventListener("close",()=>{review=null;});
   reviewBox.addEventListener("click",e=>{if(e.target===reviewBox)reviewBox.close();});
   by("rvGo").addEventListener("click",async()=>{
     if(!review||!state)return;
-    const t=review.table;
+    const t=review.table,{quick,skip}=review;
+    if(review.next){openQuick(skip.add(t.id));return;}
     // who pays for a party at 5v5; the server ignores it anywhere else
     const pay=state.party?.leader&&state.party.members.length>1?pick.pay:undefined;
     if(t)await act("join",{tableId:t.id,pay});
@@ -360,7 +392,8 @@
       const range=pickedLevels();
       await act("tables",{kind:pick.kind,format:pick.format,stake:pick.stake,map:isFive()&&pick.map?pick.map:undefined,minLevel:range?.min,maxLevel:range?.max,region:pick.region||undefined,pay});
     }
-    if(state?.table){if(reviewBox.open)reviewBox.close();}
+    if(state&&seated()){if(reviewBox.open)reviewBox.close();if(routeName()!=="play")location.hash="#/";}
+    else if(actionError&&quick&&review){const why=actionError.replace(/\.?$/,".");actionError="";render();openQuick(skip.add(t.id),why);}
     else if(actionError){set("rvError",actionError);show("rvError",true);}
   });
 
@@ -458,6 +491,98 @@
     try{const x=JSON.parse(localStorage.getItem("partyInvite")||"null");if(x&&Date.now()-x.at<3600e3)pendingParty=String(x.code);else localStorage.removeItem("partyInvite");}catch{}
   }
 
+  /* ---------- friends and challenges ---------- */
+  const friendsBox=by("friendsBox");
+  let friends=null,friendsKey="",stakeOf=10;
+  const badStake=()=>{const lim=state.stake;return !Number.isInteger(stakeOf)||stakeOf<lim.min||stakeOf>lim.max;};
+  async function loadFriends(){
+    if(!state?.me)return;
+    try{const r=await fetch("/api/friends",{credentials:"same-origin",cache:"no-store"});if(r.ok)friends=await r.json();}catch{}
+    renderFriends();
+  }
+  function openFriends(){
+    if(!state)return;
+    friendsKey="";set("frError","");show("frError",false);set("frCopied","");
+    by("frAmount").value=stakeOf;
+    if(!friendsBox.open)friendsBox.showModal();
+    renderFriends();loadFriends();
+  }
+  const rowButton=(text,label,run)=>{const b=el("button",text,"fr-go");b.type="button";b.disabled=busy;b.setAttribute("aria-label",label);b.addEventListener("click",run);return b;};
+  function renderFriends(){
+    if(!friendsBox.open||!state)return;
+    const me=state.me,lim=state.stake;
+    show("frIn",Boolean(me));show("frLogin",!me);if(!me)return;
+    choices("frStake",STAKES.filter(v=>v>=lim.min&&v<=lim.max).map(v=>[v,money(v)]),stakeOf,v=>{stakeOf=v;by("frAmount").value=v;renderFriends();});
+    const bad=badStake(),poor=!bad&&me.balance<stakeOf,no=bad||poor||seated()||Boolean(me.banned);
+    set("frNote",me.banned?"Your account is banned from matches.":seated()?"Finish your current match first.":bad?"Enter a whole amount from "+lim.min+" to "+lim.max.toLocaleString("en-US")+" SD.":poor?"Not enough balance for this entry.":"Entry "+money(stakeOf)+" · winner takes "+money(splitPot(stakeOf,1,state.commission).prize));
+    by("frNote").classList.toggle("bad",no);
+    by("frLink").disabled=busy||no;
+    const key=JSON.stringify([friends,busy,no,stakeOf]);
+    if(key===friendsKey)return;friendsKey=key;
+    const list=friends?.friends||[],asks=friends?.asks||[];
+    const row=(p,...more)=>{const li=el("li",undefined,"pt-row");li.append(avatarNode(p.name,p.avatar),nameNode("strong",p.name,p.key),...more);return li;};
+    show("frAsksBox",asks.length>0);
+    by("frAsks").replaceChildren(...asks.map(p=>row(p,rowButton("Accept","Accept "+p.name,()=>friendAct(p.key,"add")),Object.assign(rowButton("Decline","Decline "+p.name,()=>friendAct(p.key,"decline")),{className:"pt-kick"}))));
+    set("frCount",list.length||"");
+    by("frList").replaceChildren(...(list.length?list.map(p=>{
+      const go=rowButton("Challenge","Challenge "+p.name,()=>sendChallenge(p.key));go.disabled=go.disabled||no||p.status==="playing";
+      return row(p,el("small",{online:"Online",playing:"At a table",offline:"Offline"}[p.status],"fr-status "+p.status),go);
+    }):[el("li",friends?"No friends yet. Send your friend link, or click a player's name and add them.":"Loading…","lv-note")]));
+  }
+  // Runs an action without leaving its error at the top of the page.
+  async function quietAct(route,payload){await act(route,payload);const err=actionError;if(err){actionError="";render();}return err;}
+  async function friendAct(player,action){
+    const err=await quietAct("friend",{player,action});
+    set("frError",err);show("frError",Boolean(err));
+    await loadFriends();return err;
+  }
+  async function sendChallenge(player){
+    const err=await quietAct("challenge",{stake:stakeOf,player});
+    if(!err&&state&&seated()){friendsBox.close();if(playerBox.open)playerBox.close();if(routeName()!=="play")location.hash="#/";return;}
+    set("frError",err);show("frError",Boolean(err));friendsKey="";loadFriends();
+  }
+  by("friendsBtn").addEventListener("click",openFriends);
+  by("friendsMenu").addEventListener("click",()=>{closeMenu();openFriends();});
+  by("frLink").addEventListener("click",()=>sendChallenge());
+  by("frAmount").addEventListener("input",e=>{stakeOf=e.target.value===""?NaN:Number(e.target.value);renderFriends();});
+  by("frAmount").addEventListener("keydown",e=>{if(e.key==="Enter")e.preventDefault();});
+  by("frCopy").addEventListener("click",async()=>{
+    const link=location.origin+"/#/player/"+state.me.key;
+    try{await navigator.clipboard.writeText(link);set("frCopied","Link copied. Friends who open it can add you.");}catch{set("frCopied",link);}
+  });
+  friendsBox.addEventListener("click",e=>{if(e.target===friendsBox)friendsBox.close();});
+  // Challenges waiting for an answer, on every page.
+  function renderChallenges(){
+    const list=state.challenges||[],box=by("challenges");
+    show("challenges",list.length>0);
+    fill(box,[list,busy],()=>list.map(t=>{
+      const li=el("li"),text=el("p"),see=el("button","See challenge","btn primary"),no=el("button","Decline","btn");
+      text.append(el("b",t.from.name)," challenges you to a 1v1 for "+money(t.stake));
+      see.type=no.type="button";see.disabled=no.disabled=busy;
+      see.addEventListener("click",()=>openReview({table:t}));
+      no.addEventListener("click",()=>act("challenge/decline",{tableId:t.id}));
+      li.append(avatarNode(t.from.name,t.from.avatar),text,see,no);return li;
+    }));
+  }
+  // Steam sends a visitor back to the front page: remember the link they came with for an hour.
+  document.addEventListener("click",e=>{
+    if(!e.target.closest('a[href="/auth/steam"]'))return;
+    const to=playerBox.open&&player?"#/player/"+player.key:hashTable()?"#/table/"+hashTable():"";
+    try{if(to)localStorage.setItem("returnTo",JSON.stringify({to,at:Date.now()}));else localStorage.removeItem("returnTo");}catch{}
+  });
+  function takeReturn(){
+    try{
+      const x=JSON.parse(localStorage.getItem("returnTo")||"null");if(!x||!state?.me)return;
+      localStorage.removeItem("returnTo");
+      if(Date.now()-x.at<3600e3&&!location.hash.slice(2)&&/^#\/(player|table)\/[\w-]+$/.test(x.to)){history.replaceState(null,"",x.to);takePlayerHash();render();}
+    }catch{}
+  }
+  // A friend link, #/player/KEY, opens that player's profile.
+  function takePlayerHash(){
+    const m=location.hash.match(/^#\/player\/([\w-]{22})$/);if(!m)return false;
+    history.replaceState(null,"","#/");openPlayer(m[1]);return true;
+  }
+
   /* ---------- recent results ---------- */
   function ago(at){
     const s=Math.max(0,(Date.now()-at)/1000);
@@ -480,7 +605,8 @@
       for(const w of r.winners.slice(0,r.winners.length>2?1:2))faces.append(avatarNode(w.name,w.avatar));
       const body=el("div",undefined,"win-body");
       // a 5v5 team goes by its captain: Team_name
-      body.append(el("strong",r.format==="5v5"?"Team_"+captain.name:r.winners.map(w=>w.name).join(" & ")||captain.name,"win-name"));
+      const label=r.format==="5v5"?"Team_"+captain.name:r.winners.map(w=>w.name).join(" & ")||captain.name;
+      body.append(copy?el("strong",label,"win-name"):nameNode("strong",label,captain.key,"win-name"));
       const meta=el("span",undefined,"win-meta");
       const time=el("span",ago(r.at),"win-time"+(Date.now()-r.at<600000?" fresh":""));time.dataset.at=r.at;
       meta.append(el("span",modeName(r.kind,r.format),"chip"),time);
@@ -495,8 +621,29 @@
     feed.replaceChildren(...list.map(r=>card(r,false)),...list.map(r=>card(r,true)));
   }
 
+  /* ---------- X Leaderboard ---------- */
+  // Today's ten biggest wheel wins. Read again every minute, and at once when a new result arrives.
+  let xbAt=0,xbFeed="",xbKey="";
+  async function loadXBoard(){
+    if(xbFeed===feedKey&&Date.now()-xbAt<60000)return;
+    xbFeed=feedKey;xbAt=Date.now();
+    let rows;
+    try{const r=await fetch("/api/x-leaderboard",{credentials:"same-origin",cache:"no-store"});if(!r.ok)return;({rows}=await r.json());}catch{return;}
+    const key=JSON.stringify(rows);if(key===xbKey)return;xbKey=key;
+    const list=rows.map(x=>{
+      const li=el("li",undefined,"xb-row"+(x.me?" me":"")),who=el("span",undefined,"xb-who");
+      who.append(nameNode("b",x.name+(x.me?" (you)":""),x.key),el("small","+"+money(x.won)));
+      li.append(el("span",x.rank,"xb-rank"),avatarNode(x.name,x.avatar),who,el("strong",times(x.times),"xb-x"));
+      return li;
+    });
+    if(!rows.length)list.push(el("li","No wheel wins yet today.","xb-none"));
+    // the first places still open, shown only next to the open matches
+    for(let i=rows.length+1;i<=5;i++){const li=el("li",undefined,"xb-row xb-open");li.setAttribute("aria-hidden","true");li.append(el("span",i,"xb-rank"),el("i"),el("em"));list.push(li);}
+    by("xbRows").replaceChildren(...list);
+  }
+
   /* ---------- profile and matches ---------- */
-  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile"})[location.hash]||"play";
+  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":location.hash.startsWith("#/packs/")?"packs":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/wallet":"wallet","#/skins":"skins"})[location.hash]||"play";
   // A table has its own link, #/table/<id>, so it can be shared and the back button means "back to tables".
   const hashTable=()=>location.hash.match(/^#\/table\/([\w-]{8,64})$/)?.[1]||null;
   let seatedIn=null;
@@ -516,9 +663,14 @@
   async function loadInvite(id){
     if(invite.loading||(invite.id===id&&Date.now()-invite.at<4000))return;
     invite={id,at:Date.now(),data:invite.id===id?invite.data:undefined,loading:true};
+    const fresh=invite.data===undefined;
     try{const r=await fetch("/api/table/"+encodeURIComponent(id),{credentials:"same-origin",cache:"no-store"});invite.data=r.ok?(await r.json()).table:null;}
     catch{invite.data=invite.data??null;}
-    finally{invite.loading=false;render();}
+    finally{
+      invite.loading=false;render();
+      // a challenge link goes straight to the offer
+      if(fresh&&invite.data?.private&&!seated()&&hashTable()===id&&!document.querySelector("dialog[open]"))openReview({table:invite.data});
+    }
   }
   function renderInvite(t){
     const id=!t&&hashTable();
@@ -554,7 +706,7 @@
   }
   function lbName(x){
     const who=el("span",undefined,"lb-who");
-    who.append(avatarNode(x.name,x.avatar),el("b",x.name+(x.me?" (you)":"")));
+    who.append(avatarNode(x.name,x.avatar),nameNode("b",x.name+(x.me?" (you)":""),x.key));
     return who;
   }
   function renderLeaderboard(){
@@ -565,8 +717,8 @@
     if(!data){by("lbPodium").replaceChildren();by("lbList").replaceChildren(el("li","Loading…","empty"));return;}
     const rows=data.rows;
     by("lbPodium").replaceChildren(...rows.slice(0,3).map(x=>{
-      const li=el("li",undefined,"podium-card r"+x.rank+(x.me?" me":""));
-      li.append(el("span","#"+x.rank,"podium-rank"),lbName(x),el("strong",signed(x.net),"lb-net"+(x.net>0?" pos":x.net<0?" neg":"")),el("small",x.wins+" wins · "+x.played+" matches"));
+      const li=el("li",undefined,"podium-card"+(x.me?" me":""));
+      li.append(el("span",x.rank,"podium-rank"),lbName(x),el("strong",signed(x.net),"lb-net"+(x.net>0?" pos":x.net<0?" neg":"")),el("small",x.wins+" wins · "+x.played+" matches"));
       return li;
     }));
     const rest=rows.slice(3);
@@ -637,16 +789,74 @@
     set("flagText",(me.warning?me.warning.join(" · ")+". ":"Few matches on FACEIT and Leetify. ")+"Playing below your real level is smurfing: a flagged account that keeps winning here is banned.");
   }
 
+  /* ---------- another player's profile ---------- */
+  const playerBox=by("playerBox");let player=null;
+  async function openPlayer(key){
+    player={key,data:null};renderPlayer("Loading…");
+    if(!playerBox.open)playerBox.showModal();
+    let data=null;
+    try{const r=await fetch("/api/player/"+encodeURIComponent(key),{credentials:"same-origin",cache:"no-store"});if(r.ok)data=await r.json();}catch{}
+    if(player?.key!==key)return;
+    player.data=data;renderPlayer(data?"":"Could not load this player. Try again.");
+  }
+  function renderPlayer(sub){
+    const p=player.data;
+    set("plName",p?p.name:"Player");set("plSub",sub);show("plBody",Boolean(p));show("plForm",false);set("plNoteText","");
+    by("plAvatar").replaceWith(Object.assign(avatarNode(p?.name,p?.avatar),{id:"plAvatar"}));
+    if(!p)return;
+    const f=p.friend;
+    show("plAdd",Boolean(f)&&f!=="friends");set("plAdd",{none:"Add friend",asked:"Accept friend request",sent:"Request sent"}[f]||"");by("plAdd").disabled=f==="sent";
+    show("plChallenge",f==="friends"&&!seated());show("plRemove",f==="friends");show("plLogin",!state.me);
+    by("plTags").replaceChildren(...[p.level&&faceitLevel(p.level),p.level&&el("span","FACEIT level "+p.level),p.tag&&el("span",TAG_TEXT[p.tag]||p.tag,"ptag")].filter(Boolean));
+    set("plPlayed",p.played);set("plWins",p.wins);set("plRate",p.played?Math.round(100*p.wins/p.played)+"%":"—");
+    by("plList").replaceChildren(...(p.matches.length?p.matches.map(m=>{
+      const li=el("li");
+      li.append(el("span",m.won?"Won":"Lost","badge "+(m.won?"ok":"")),el("b",modeName(m.kind,m.format)),el("span",m.score||""),el("small",ago(m.at)));
+      return li;
+    }):[el("li","No finished matches yet.","muted")]));
+    const r=p.report;
+    show("plReport",Boolean(r?.allowed&&!r.done&&!r.full));
+    if(r)set("plNoteText",r.done?"You reported this player today.":!r.allowed?"You can report players you shared a match with.":r.full?"You have sent all your reports for today.":"");
+  }
+  async function plFriend(action,next){
+    if(!player?.data||busy)return;
+    const now=player,err=await friendAct(now.key,action);
+    if(player!==now)return;
+    if(!err)now.data.friend=next;
+    renderPlayer("");if(err)set("plNoteText",err);
+  }
+  by("plAdd").addEventListener("click",()=>{const asked=player?.data?.friend==="asked";plFriend("add",asked?"friends":"sent");});
+  by("plRemove").addEventListener("click",()=>{if(confirm("Remove "+player.data.name+" from your friends?"))plFriend("remove","none");});
+  by("plChallenge").addEventListener("click",()=>{playerBox.close();openFriends();});
+  by("plReport").addEventListener("click",()=>{
+    by("plReason").replaceChildren(...player.data.report.reasons.map(x=>new Option(x,x)));
+    by("plNote").value="";show("plReport",false);show("plForm",true);by("plReason").focus();
+  });
+  by("plSend").addEventListener("click",async()=>{
+    if(!player?.data||busy)return;
+    const now=player;
+    by("plSend").disabled=true;
+    await act("report",{player:now.key,reason:by("plReason").value,note:by("plNote").value});
+    by("plSend").disabled=false;
+    const err=actionError;actionError="";render();
+    if(player!==now)return;
+    if(!err){now.data.report.done=true;renderPlayer("");}
+    set("plNoteText",err||"Report sent. Thank you, we will look at it.");
+  });
+  playerBox.addEventListener("close",()=>{player=null;});
+  playerBox.addEventListener("click",e=>{if(e.target===playerBox)playerBox.close();});
+
   /* ---------- open matches: cards ---------- */
   const cardTitle = t => t.kind==="spin"?modeName(t.kind,t.format):state.formats[t.format].label+(t.map?" · "+t.map:"");
   function joinButton(t){
     const b=el("button","Join");b.type="button";
     if(state.me){
-      const poor=state.me.balance<t.stake,outside=!levelOk(t);
+      const poor=funds(t.kind)<t.stake,outside=!levelOk(t);
       b.disabled=busy||Boolean(state.table)||t.taken>=t.total||poor||outside;
       if(poor)b.textContent="Low balance";
       else if(outside)b.textContent="Level "+rangeText(t.levels);
     }
+    if(t.reserved){b.disabled=true;b.textContent="For another player";}
     b.setAttribute("aria-label",b.textContent+": "+cardTitle(t)+", "+money(t.stake)+(t.levels?", "+levelText(t.levels):""));
     // signed out too: the review then offers Steam sign-in
     b.addEventListener("click",()=>openReview({table:t}));
@@ -676,6 +886,7 @@
     const li=el("li",undefined,"mcard"+(t.mine?" mine":""));
     const body=el("div",undefined,"cardbody"),line=el("div",undefined,"line");
     line.append(el("h3",cardTitle(t)),el("span",money(t.stake),"price"));
+    if(t.private&&!t.mine)body.append(el("p",t.from.name+" challenges you","card-from"));
     const progress=el("div",undefined,"progress"),bar=el("div"),fill=el("i");
     fill.style.width=Math.round(100*t.taken/t.total)+"%";bar.append(fill);
     progress.append(t.taken+"/"+t.total+" seats",bar);
@@ -697,7 +908,7 @@
     set("tablesCount",total);show("tablesCount",total>0);
     // closest to starting first
     const list=all.filter(t=>inTab(t,kindFilter)&&matchesSearch(t,term)).sort((a,b)=>(a.total-a.taken)-(b.total-b.taken));
-    const key=JSON.stringify([kindFilter,term,list,all.length,total,state.me&&[state.me.balance,state.me.faceit?.level],Boolean(state.table),busy]);
+    const key=JSON.stringify([kindFilter,term,list,all.length,total,state.me&&[state.me.balance,state.me.bonus,state.me.faceit?.level],Boolean(state.table),busy]);
     if(key===rowsKey)return;rowsKey=key;
     if(list.length){by("rows").replaceChildren(...list.map(tableRow));}
     else{
@@ -730,7 +941,7 @@
     }
     const row=el("div",undefined,"player"+(s.me?" me":"")+(result?" "+result:""));
     row.append(stageFace(s));
-    const who=el("div",undefined,"who"),name=el("b",s.me?"You":s.label);if(s.me)name.title=s.label;
+    const who=el("div",undefined,"who"),name=nameNode("b",s.me?"You":s.label,s.key);if(s.me)name.title=s.label;
     who.append(name);
     if(s.level||s.tag){const tags=el("span",undefined,"tags");if(s.level)tags.append(faceitLevel(s.level));if(s.tag)tags.append(el("span",TAG_TEXT[s.tag]||s.tag,"ptag"));who.append(tags);}
     row.append(who);
@@ -742,13 +953,17 @@
     if(s.bot&&t.canRemoveBot){const x=el("button","×","bot-remove");x.type="button";x.disabled=busy;x.setAttribute("aria-label","Remove "+s.label);x.addEventListener("click",()=>act("remove-bot",{botId:s.bot}));row.append(x);}
     return row;
   }
+  // Rebuild a part of the room only when it changed, so the refresh does not take keyboard focus.
+  function fill(box,data,build){const key=JSON.stringify(data);if(box.dataset.key!==key){box.dataset.key=key;box.replaceChildren(...build());}}
+  const seatRights=t=>[t.phase,busy,t.canAddBot,t.canRemoveBot];
   const MATCH_CHIP={queued:"In queue",waiting:"Waiting",starting:"Starting",live:"Live"};
+  const scoreNow=m=>m.state==="live"&&m.live?" "+m.live.join(" : "):"";
   function renderSemi(id,side,t){
     const m=t.matches?.find(x=>x.label==="Semifinal "+"AB"[side]),done=m?.state==="done"&&m.winnerTeam!==null&&m.winnerTeam!==undefined;
     const head=el("div",undefined,"semi-head");head.append(el("p","Semifinal 0"+(side+1),"stage-label"));
-    if(m&&(done||MATCH_CHIP[m.state]))head.append(el("span",done?(m.score||"Done"):MATCH_CHIP[m.state],"st-chip"+(m.state==="live"?" live":"")));
+    if(m&&(done||MATCH_CHIP[m.state]))head.append(el("span",done?(m.score||"Done"):MATCH_CHIP[m.state]+scoreNow(m),"st-chip"+(m.state==="live"?" live":"")));
     const seats=t.teams[side],row=i=>stageSeat(seats[i],t,done?(i===m.winnerTeam?"won":"lost"):"");
-    by(id).replaceChildren(head,row(0),el("i","VS","vs"),row(1));
+    fill(by(id),[seats,m,seatRights(t)],()=>[head,row(0),el("i","VS","vs"),row(1)]);
   }
   function renderFinal(t){
     const m=t.matches?.find(x=>x.label==="Final"),box=by("stFinal");
@@ -763,7 +978,7 @@
       return el("b",names,m.state==="done"&&m.winnerTeam===k?"won":m.teams[k].some(p=>p.me)?"me":"");
     };
     box.replaceChildren(el("p","Final","stage-label"),side(0),el("i","VS","vs"),side(1));
-    if(m&&(m.state==="done"||MATCH_CHIP[m.state]))box.append(el("span",m.state==="done"?(m.score||"Done"):MATCH_CHIP[m.state],"st-chip"+(m.state==="live"?" live":"")));
+    if(m&&(m.state==="done"||MATCH_CHIP[m.state]))box.append(el("span",m.state==="done"?(m.score||"Done"):MATCH_CHIP[m.state]+scoreNow(m),"st-chip"+(m.state==="live"?" live":"")));
   }
   function renderStage(t){
     renderWheel(t);const open=t.phase==="open";
@@ -809,7 +1024,7 @@
       n.append(avatarNode(s.label,null),el("strong",s.label,"rname"),x);return n;
     }
     n.append(avatarNode(s.label,s.avatar));
-    const name=el("strong",s.label,"rname");if(s.me)name.append(el("span","YOU","you"));
+    const name=nameNode("strong",s.label,s.key,"rname");if(s.me)name.append(el("span","YOU","you"));
     if(s.level)n.append(faceitLevel(s.level));
     if(s.tag)name.append(el("span",TAG_TEXT[s.tag]||s.tag,"ptag"));
     n.append(name,el("span",s.ready?"Ready":"Waiting","rstate"+(s.ready?" ready":"")));
@@ -819,19 +1034,21 @@
     const spin=Boolean(t.wheel);
     by("tableView").classList.toggle("spin",spin);show("stage",spin);
     if(spin)renderStage(t);
-    set("tvLabel",modeName(t.kind,t.format));
-    show("shareTable",t.phase==="open");if(t.phase!=="open")set("shareFeedback","");
+    set("tvLabel",modeName(t.kind,t.format)+(t.private?" challenge":""));
+    show("shareTable",t.phase==="open"&&!t.private);if(t.phase!=="open")set("shareFeedback","");
     by("tvMeta").replaceChildren(...[money(t.stake)+" entry",t.taken+" of "+t.total+" players",t.map&&"Map: "+t.map,t.levels&&levelBadges(t.levels),t.region&&state.regions.length>1&&regionName(t.region)].filter(Boolean).map(x=>{const n=el("li",x.nodeType?undefined:x);if(x.nodeType)n.append(x);return n;}));
     const cur=t.current;
     let status=PHASE_TEXT[t.phase]||"";
     if(["waiting","playing"].includes(t.phase)){
+      const forfeit=cur&&cur.joinLeft!==null?" A player who is not on the server in "+Math.floor(cur.joinLeft/60)+":"+String(cur.joinLeft%60).padStart(2,"0")+" forfeits.":"";
       if(t.out)status="You are out. You can follow the final here.";
+      else if(cur?.on)status=cur.label+": the match is on."+(cur.address?" If you lose the connection, use the address below to come back.":"");
       else if(cur?.state==="queued")status=cur.label+": in queue ("+cur.queuePos+"). Starts when the server is free.";
       else if(cur?.state==="starting")status=cur.label+": "+(state.servers?.warm||state.servers?.busy?"loading the match on the server…":"server is starting, 1–2 minutes…");
-      else if(cur?.state==="live")status=cur.label+": connect to the server.";
+      else if(cur?.state==="live")status=cur.label+": connect to the server."+forfeit;
       else if(cur?.state==="waiting"&&t.server){
         const sv=t.server;
-        status=sv.state==="queued"?"Waiting for a server (queue position "+sv.queuePos+").":sv.state==="starting"?"server is starting, 1–2 minutes…":"Join the server and wait: "+cur.label+" starts once both players are in.";
+        status=sv.state==="queued"?"Waiting for a server (queue position "+sv.queuePos+").":sv.state==="starting"?"server is starting, 1–2 minutes…":"Join the server and wait: "+cur.label+" starts once both players are in."+forfeit;
       }
       else if(t.bracket)status="Waiting for the other semifinal.";
     }
@@ -841,7 +1058,7 @@
     set("rosterTitleA",t.bracket?"Semifinal A":"Team A");set("rosterTitleB",t.bracket?"Semifinal B":"Team B");
     renderBracket(t);
     set("tvStatus",status);by("tvStatus").classList.toggle("bad",t.phase==="error");
-    for(const side of [0,1])by(side?"rosterB":"rosterA").replaceChildren(...Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i],t)));
+    for(const side of [0,1])fill(by(side?"rosterB":"rosterA"),[t.teams[side],t.size,seatRights(t)],()=>Array.from({length:t.size},(_,i)=>rosterSeat(t.teams[side][i],t)));
     if(t.kind==="spin"){
       set("potLabel","Prize");
       if(t.wheel?.result&&by("stage").classList.contains("landed")){set("potValue",money(t.prize));set("potNote","");}
@@ -856,8 +1073,12 @@
     show("waitPanel",t.phase==="open");
     if(t.phase==="open"){
       const missing=t.total-t.taken;
-      set("waitTitle",missing?"Waiting for players":"Ready up");
-      set("readyCount",missing?t.taken+"/"+t.total+" players":readyN+"/"+t.total+" ready");
+      const calling=Boolean(t.private&&missing);
+      set("waitTitle",calling?(t.invited?"Waiting for "+t.invited:"Send this link to your friend"):missing?"Waiting for players":"Ready up");
+      show("inviteLink",calling);
+      if(calling){set("inviteUrl",location.origin+"/#/table/"+t.id);show("inviteShare",Boolean(navigator.share));}else set("inviteNote","");
+      if(calling)set("readyCount",t.invited?"They see your challenge on the site. You can also send them this link, which only works for them.":"The first player who opens it and accepts plays against you.");
+      else set("readyCount",missing?t.taken+"/"+t.total+" players":readyN+"/"+t.total+" ready");
       // once every seat is taken, the ready check counts down
       show("readyTimer",t.readyLeft!=null);
       if(t.readyLeft!=null)set("readyTimer",(seat&&!seat.ready?"Press Ready within ":"Players not ready in ")+t.readyLeft+" s"+(seat&&!seat.ready?" or you lose your seat.":" lose their seat."));
@@ -874,13 +1095,16 @@
     }
     const badge={open:["Waiting",""],waiting:["In queue",""],playing:["Live","live"],complete:["Finished","ok"],error:["Stopped","bad"]}[t.phase]||["",""];
     // while seats fill, the step bar and the panel heading already say "waiting"
-    set("tvBadge",badge[0]);by("tvBadge").className="badge "+badge[1];show("tvBadge",t.phase!=="open");
+    const only=t.matches?.length===1?t.matches[0]:null;
+    set("tvBadge",badge[0]+(only?scoreNow(only):""));by("tvBadge").className="badge "+badge[1];show("tvBadge",t.phase!=="open");
     by("ready").disabled=by("leave").disabled=busy;
     const active=["waiting","playing","complete","error"].includes(t.phase);
     show("matchBox",active);
     // in a one-server bracket everyone joins the same server right away (spectators watch until their match)
     const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&validAddress(address);
     show("connection",connectable);
+    // time to join is short, so the server goes above the wheel once it has landed
+    by("tableView").classList.toggle("join",connectable&&spin&&!t.out&&by("stage").classList.contains("landed"));
     if(connectable){
       set("ip","connect "+address);
       if(state.mode==="mock"){by("connect").href="#";set("connect","Connect (demo)");}
@@ -891,8 +1115,8 @@
       const r=t.result,won=r.won;
       by("resultBox").className="card panel result"+(won?" win":"");
       set("resultBadge",won?"You won":"Match finished");by("resultBadge").className="badge "+(won?"ok":"");
-      set("resultTitle",won?"You won the "+(t.bracket?"tournament":"match"):r.winners.join(", ")+" won");
-      set("resultAmount",won?"+"+money(r.each)+" added to your balance"+(t.kind==="spin"&&t.wheel?.result?" ("+times(t.wheel.result.times)+" on the wheel)":""):seat?"Your "+money(t.stake)+" entry went to the winner":"");
+      set("resultTitle",won?"You won the "+(t.bracket?"tournament":"match"):r.split?"Nobody joined the server":r.winners.join(", ")+" won");
+      set("resultAmount",r.split?(r.paid?"The prize was split. +"+money(r.each)+" added to your balance":"The prize was split between the finalists"):won?"+"+money(r.each)+" added to your balance"+(t.kind==="spin"&&t.wheel?.result?" ("+times(t.wheel.result.times)+" on the wheel)":""):seat?"Your "+money(t.stake)+" entry went to the winner":"");
       set("resultScore",r.score||"—");
       set("resultFormat",modeName(t.kind,t.format));
       set("resultRef",t.id.slice(0,8).toUpperCase());
@@ -920,7 +1144,7 @@
         if(i)vs.append(el("span","vs","bm-x"));
         vs.append(el("span",side.map(p=>p.label).join(" + "),"bm-side"+(m.winnerTeam===i?" won":"")+(side.some(p=>p.me)?" me":"")));
       });
-      li.append(vs,el("span",(m.state==="queued"&&m.queuePos?"Queue "+m.queuePos:MATCH_STATE[m.state])+(m.score?", "+m.score:""),"bm-state"));
+      li.append(vs,el("span",(m.state==="queued"&&m.queuePos?"Queue "+m.queuePos:MATCH_STATE[m.state])+scoreNow(m)+(m.nobody?", no show":m.forfeit?", forfeit":m.score?", "+m.score:""),"bm-state"));
       return li;
     });
     if(!list.some(m=>m.label==="Final")){
@@ -934,11 +1158,13 @@
 
   /* ---------- render ---------- */
   let firstRender=true,lastPhase=null;
+  // the viewer's last click that changes their seat, so its result is not announced as news
+  let ownUntil=0;
   function render(){
     if(!state){set("error",pollError);show("error",Boolean(pollError));return;}
     const me=state.me;
     set("mode",state.wallet?(state.wallet.testnet?"Testnet SD":"SD"):state.mode==="mock"?"Simulation":"Test SD");show("account",Boolean(me));
-    show("walletLink",Boolean(me&&state.wallet));show("adminLink",Boolean(me?.host));show("deposit",Boolean(me));
+    show("walletLink",Boolean(me&&state.wallet));by("walletLink").href=state.wallet?.own?"/wallet":"#/wallet";const testSd=!state.wallet||state.wallet.testnet;for(const n of document.querySelectorAll(".sd-test,.sd-live"))n.hidden=n.className==="sd-test"?!testSd:testSd;show("withdrawLink",Boolean(me&&state.wallet?.withdraw));show("adminLink",Boolean(me?.host));show("deposit",Boolean(me));
     show("faceitBox",Boolean(me&&state.faceit&&me.faceitStatus));
     if(me&&state.faceit)set("faceitValue",me.faceit?"Level "+me.faceit.level+(me.faceit.elo?" · "+me.faceit.elo+" ELO":""):"Not linked");
     // the FACEIT level next to the balance, for everyone signed in
@@ -946,10 +1172,13 @@
     if(me?.faceit){by("lvTopN").replaceChildren(faceitLevel(me.faceit.level));lvTop.title="FACEIT level "+me.faceit.level+(me.faceit.elo?", "+me.faceit.elo+" ELO":"");}
     renderFlag(me);
     show("balanceBox",Boolean(me));show("loginTop",!me);if(!me)closeMenu();
-    if(me){set("balance",money(me.balance));set("meName",me.name||"Player");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
+    if(me){set("balance",money(me.balance));show("balanceBonus",me.bonus>0);set("balanceBonus","+"+money(me.bonus||0).slice(1)+" bonus");set("meName",me.name||"Player");by("meAvatar").replaceWith(Object.assign(avatarNode(me.name||"S",me.avatar),{id:"meAvatar"}));}
     set("partyBtnText",me&&state.party?"Party · "+state.party.members.length+"/"+state.party.max:"Party");
     if(pendingParty){const code=pendingParty;pendingParty=null;if(me)try{localStorage.removeItem("partyInvite");}catch{}openParty(code);}
     if(partyBox.open)renderParty();
+    renderChallenges();renderFriends();
+    show("friendsCount",Boolean(me?.friendAsks));set("friendsCount",me?.friendAsks||"");set("friendsMenu","Friends"+(me?.friendAsks?" ("+me.friendAsks+")":""));
+    if(reviewBox.open)renderReview();
     const t=state.table,route=routeName();
     syncTableHash(t,route);
     for(const link of document.querySelectorAll("[data-route]")){
@@ -958,13 +1187,14 @@
     }
     const play=route==="play";
     show("home",play&&!t);show("tableView",play&&Boolean(t));
-    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&route!=="leaderboard"&&route!=="promotions");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
+    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","packs"].includes(route));show("packView",route==="packs");show("skinsView",Boolean(me)&&route==="skins");show("walletView",Boolean(me)&&route==="wallet");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
-      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();renderBannerWheel();}
-      if(reviewBox.open)renderReview();
+      if(t)renderTable(t);else{renderInvite(t);renderPlay();renderQuick();renderLists();renderFeed();loadXBoard();renderBannerWheel();}
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
-    }else if(me){renderAccount(route);loadProfile();}
+    }else if(me&&["profile","matches"].includes(route)){renderAccount(route);loadProfile();}
+    window.spinWallet?.show(route==="wallet"?me:null,Boolean(state.wallet?.withdraw)&&!state.wallet.own);
+    window.spinPacks?.show(route,me?.key);
     // a match that just ended changes the profile
     if(t?.phase==="complete"&&lastPhase!=="complete")profileAt=0;
     lastPhase=t?.phase;
@@ -975,6 +1205,7 @@
   // One request at a time: a read asked for while one is running (a poll and an action at once)
   // waits for it and then asks once more, so the action's result is never missed or fetched twice.
   let etag="",failures=0,reading=null,again=false;
+  window.spinRefresh=()=>read();
   function read(){
     if(reading){again=true;return reading;}
     reading=(async()=>{do{again=false;await readOnce();}while(again);reading=null;})();
@@ -986,13 +1217,16 @@
       if(r.status===304){pollError="";failures=0;return;}
       if(!r.ok)throw new Error();
       const data=await r.json();if(!data||!Array.isArray(data.tables))throw new Error();
-      state=data;pollError="";failures=0;etag=r.headers.get("ETag")||"";
+      state=data;pollError="";failures=0;
+      const lost=window.spinAlerts?.update(state,Date.now()<ownUntil);if(lost)actionError=lost;
+      etag=r.headers.get("ETag")||"";
       window.spinClips?.set(state.clips);
+      if(friendsBox.open)loadFriends();
     }catch{failures++;pollError=state?"Connection interrupted. Retrying…":"Cannot reach the server. Retrying…";}
     finally{render();}
   }
   async function act(route,payload){
-    if(busy)return;busy=true;actionError="";render();
+    if(busy)return;busy=true;actionError="";ownUntil=Date.now()+5000;render();
     try{
       const options={method:"POST",credentials:"same-origin",headers:{"X-Spin-Action":"1"}};
       if(payload!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
@@ -1028,6 +1262,8 @@
     catch{set(out,link);}
   }
   by("shareTable").addEventListener("click",()=>copyTableLink("shareFeedback","Link copied"));
+  by("inviteCopy").addEventListener("click",()=>copyTableLink("inviteNote","Link copied"));
+  by("inviteShare").addEventListener("click",()=>{const t=state?.table;if(t)navigator.share({title:"SpinCounter",text:"1v1 me for "+t.stake+" SD on SpinCounter",url:location.origin+"/#/table/"+t.id}).catch(()=>{});});
   by("stCopy").addEventListener("click",()=>copyTableLink("stCopied","Copied"));
   by("stReady").addEventListener("click",()=>act("ready"));
   by("stLeave").addEventListener("click",()=>act("leave"));
@@ -1042,6 +1278,7 @@
   by("pfLogout").addEventListener("click",async()=>{await act("logout");profile=null;location.hash="#/";});
   window.addEventListener("hashchange",e=>{
     if(takePartyHash()){render();return;}
+    if(takePlayerHash())return;
     // Back (or Play) from a table returns to the tables. A seat is only given up after a yes.
     const t=state?.table,from=new URL(e.oldURL).hash;
     if(t&&routeName()==="play"&&hashTable()!==t.id&&from==="#/table/"+t.id){
@@ -1049,12 +1286,13 @@
       else backToTables();
       return;
     }
-    window.scrollTo(0,0);render();
+    actionError="";window.scrollTo(0,0);render();
   });
   /* ---------- the shell: menu, account bar, search and short notes ---------- */
   const body=document.body,phone=matchMedia("(max-width:900px)");
   const ICONS={
     tables:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+    skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",
     promo:"M3 10l17-6v16L3 14z M6 15l2 6h4l-2-5 M15 6v12",
     cup:"M6 3h12v6a6 6 0 01-12 0z M6 5H2v2q0 5 5 5 M18 5h4v2q0 5-5 5 M12 15v5 M7 21h10",
     gift:"M4 12v9h16v-9 M2 8h20v4H2z M12 8v13 M12 8Q11 2 7 2C3 2 4 8 9 8 M12 8q1-6 5-6c4 0 3 6-2 6",
@@ -1119,7 +1357,7 @@
   by("deposit").addEventListener("click",e=>{
     if(state?.wallet)return;
     e.preventDefault();
-    info("Deposit","Deposits are not open yet. SpinCounter runs on test SD (SpinDollar) for now, and they have no cash value.");
+    info("Top Up","Top ups are not open yet. SpinCounter runs on test SD (SpinDollar) for now, and they have no cash value.");
   });
   // Go to the lobby (from any page), then do something there once it is drawn.
   function toLobby(then){
@@ -1133,7 +1371,7 @@
         +state.wheel.segments.map(c=>times(c.times)+" on "+c.chance+"% of spins").join("\n")
         +"\n\nEvery spin can be checked. When a match opens we show a hash of a secret seed; after the spin the seed is shown. The result is HMAC-SHA256(seed, match id), so it was fixed before anyone sat down.");
     },
-    safer(){info("Responsible play","18+ only. Set a time and a spending limit before you play, and never chase losses.\n\nSpinCounter runs on test SD (SpinDollar), which have no cash value.");},
+    safer(){info("Responsible play","18+ only. Set a time and a spending limit before you play, and never chase losses."+(!state?.wallet||state.wallet.testnet?"\n\nSpinCounter runs on test SD (SpinDollar), which have no cash value.":""));},
     reset(){by("search").value="";kindFilter="all";render();}
   };
   document.addEventListener("click",e=>{
@@ -1141,7 +1379,8 @@
     const n=e.target.closest("button,a");if(!n)return;
     const d=n.dataset;
     if(n.closest("#menu")&&!n.matches(".fold")&&phone.matches)drawer(false);
-    if(n.closest("#meMenu")&&n.tagName==="A")closeMenu();
+    if(n.closest("#meMenu"))closeMenu();
+    if(d.player){openPlayer(d.player);return;}
     if(d.action&&ACTIONS[d.action]){ACTIONS[d.action]();return;}
     if(!state)return;
     if(d.mode!==undefined&&n.closest("#config")){const i=Number(d.mode);if(modeOn(i)){[pick.kind,pick.format]=MODES[i];render();}return;}
@@ -1156,19 +1395,24 @@
     if(d.filter!==undefined){kindFilter=d.filter;render();}
   });
   by("qPlay").addEventListener("click",()=>openReview({play:true}));
+  by("quickPlay").addEventListener("click",()=>{if(state)openQuick();});
   // the mode cards play their clip on hover too
   document.querySelectorAll("#config .modes [data-mode]").forEach(b=>window.spinClips?.attach(b,["mode-spincounter","mode-1v1","mode-5v5"][Number(b.dataset.mode)]));
   // Search narrows the open matches; Enter jumps to them.
   by("search").addEventListener("input",()=>{if(routeName()==="play"&&!state?.table)renderLists();});
   by("search").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();toLobby(()=>{render();by("matches").scrollIntoView({behavior:"smooth"});});}});
 
-  // Hidden tabs do not poll. A seated player is refreshed every 2s, the list every
-  // 4s, with jitter so browsers do not arrive together, and backing off on errors.
-  async function poll(){
-    if(!document.hidden)await read();
-    const wait=Math.min(30000,(state?.table?2000:4000)*2**Math.min(failures,4));
-    setTimeout(poll,wait*(0.85+Math.random()*0.3));
+  // A hidden tab is only refreshed for alerts: while the viewer sits at a table that is not over, and every 15s for a
+  // challenge when the viewer has friends. A seated player is
+  // refreshed every 2s, the list every 4s, with jitter so browsers do not arrive together, and backing off on errors.
+  let nextRead=0;
+  function poll(){
+    if(Date.now()<nextRead)return;
+    const sits=Boolean(state)&&seated();
+    const wait=Math.min(30000,(state?.table?2000:document.hidden?15000:4000)*2**Math.min(failures,4));
+    nextRead=Date.now()+wait*(0.85+Math.random()*0.3);
+    if(!document.hidden||((sits||state?.me?.friends)&&window.spinAlerts?.wanted()))read();
   }
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden)read();});
-  read().then(()=>setTimeout(poll,2000));
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden){nextRead=0;poll();}});
+  read().then(()=>{if(state){takeReturn();takePlayerHash();}nextRead=Date.now()+2000;if(window.spinAlerts)window.spinAlerts.ticker(poll);else setInterval(poll,500);});
 })();

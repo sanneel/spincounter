@@ -76,3 +76,15 @@ test('the leaderboard ranks players by points won, per mode and since a time',t=
  assert.deepEqual(store.leaderboard({mode:'5v5'}),[]);
  assert.deepEqual(store.leaderboard({since:2500}).map(x=>[x.user,x.net]),[['a',10],['b',-10]],'only matches since the time count');
 });
+
+test('the X Leaderboard lists each player once, with their biggest public wheel win since a time',t=>{
+ const {path,closeLater}=tmp(t);
+ const store=openStore(path,{log:quiet});closeLater(()=>store.close());
+ const save=(id,winner,times,finishedAt,more={})=>store.saveResult({tableId:id,kind:'spin',format:'1v1',stake:10,prize:10*times,each:10*times,times,winners:[winner],players:['a','b','c','d'],finishedAt,...more});
+ store.saveProfile('a',{name:'Ann'});
+ save('old','d',100,500);save('a1','a',3,1000);save('a2','a',10,2000);save('b1','b',10,3000,{stake:20,prize:200,each:200});save('c1','c',10,1500);
+ save('private','d',50,2500,{private:true});save('duel','d',null,2600,{kind:'classic'});
+ assert.deepEqual(store.topSpins(1000).map(x=>[x.user,x.name,x.times,x.won]),[['b',null,10,200],['c',null,10,100],['a','Ann',10,100]]);
+ assert.deepEqual(store.topSpins(1000,1).map(x=>x.user),['b']);
+ assert.deepEqual(store.topSpins(4000),[]);
+});

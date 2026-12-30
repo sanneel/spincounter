@@ -1,10 +1,6 @@
 /* Promotions banner (Casino Chips handoff): slider.css, then the campaign part of club.css, then black.css.
    Sizes in cqw follow the banner's own width. */
-@font-face{font-family:SprintDisplay;src:url(/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2");font-display:swap}
-@font-face{font-family:SprintText;src:url(/fonts/inter-latin-600-normal.woff2) format("woff2");font-display:swap}
-@font-face{font-family:Club;src:url(/fonts/archivo-latin-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
-
-.sc-slider{container-type:inline-size;isolation:isolate;color:#fff;position:relative;background:#080808;touch-action:pan-y pinch-zoom;user-select:none;font:14px SprintText,Arial,sans-serif;border-radius:24px}
+.sc-slider{container-type:inline-size;isolation:isolate;color:#fff;position:relative;background:#080808;touch-action:pan-y pinch-zoom;user-select:none;font:14px Club,Arial,sans-serif;border-radius:24px}
 .sc-slider *{box-sizing:border-box}
 .sc-slider button{cursor:pointer;appearance:none;border:0;background:none;color:inherit;font:inherit;margin:0;padding:0;transform:none;height:auto}
 .sc-slider button:focus-visible,.sc-slider:focus-visible{outline:2px solid #fff;outline-offset:-2px}
@@ -40,6 +36,15 @@
 .sc-slider dialog p{color:#ccc;margin:14px 0}
 .sc-slider dialog button{padding:10px 20px;border-radius:22px;background:#ff7029;color:#111;font:800 15px Club,sans-serif}
 
+/* the banner stops growing taller at 1720px, so its text stops there too */
+@container (min-width:1721px){
+ .sc-lead{font-size:30px}
+ .sc-title{gap:34px;margin:18px 0 0 -6px;font-size:86px}
+ .sc-title strong{font-size:162px}
+ .sc-title span{font-size:68px}
+ .sc-bottom{margin-top:21px}
+ .sc-bottom .sc-cta{padding:0 29px}
+}
 @container main (max-width:1160px){.sc-image{max-width:54%}}
 @container main (max-width:950px){
  .sc-stage{height:27cqw}
@@ -89,6 +94,9 @@
 .op-dial{transform-origin:0 0}
 #banner:has(.sc-operator.active) .sc-ui{right:60%}
 .op-portrait{width:49%;left:38%;top:2%;mask-image:linear-gradient(90deg,transparent,#000 13%,#000 94%,transparent);filter:drop-shadow(-1cqw .2cqw 1cqw #140a0580)}
+.duel-t,.duel-ct{position:absolute;display:block;height:auto;filter:drop-shadow(0 .8cqw 1.2cqw #1a0800a0)}
+.duel-t{width:46%;right:3%;top:5%}
+.duel-ct{width:43%;left:12%;top:7%}
 @media(prefers-reduced-motion:no-preference){
  .active .op-dial{animation:op-turn 7s infinite}
  .active .op-portrait{animation:op-breathe 7s ease-in-out infinite}

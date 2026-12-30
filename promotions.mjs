@@ -195,7 +195,7 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
  function expire(){for(const o of q.expired.all(now()))expireOne(o);}
  function voidOffer(user,why,actor){
   const o=q.offer.get(user);if(!o)return 0;
-  const left=closeOffer(o,'void',String(why||'').slice(0,200)||null);
+  const left=tx(()=>closeOffer(o,'void',String(why||'').slice(0,200)||null));
   store.log(actor,'bonus-void',user,'offer '+o.id+(why?' · '+why:'')+' · S$'+left+' removed');
   return left;
  }
@@ -211,7 +211,7 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
  function optIn(user,offer,on){
   if(offer!=='first-deposit')throw fail(400,'Unknown offer');
   if(on){
-   if(q.deposits.get(user).n>0)throw fail(409,'This offer is for your first deposit only');
+   if(q.deposits.get(user).n>0)throw fail(409,'This offer is for your first top-up only');
    q.optin.run(user,offer,now());
   }else q.optout.run(user,offer);
   return view(user);
@@ -278,11 +278,11 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
  // The server picks the prize; the page only turns the wheel to it.
  function spin(user){
   const w=config().depositWheel;
-  if(!w.on)throw fail(409,'The deposit wheel is off');
+  if(!w.on)throw fail(409,'The top-up wheel is off');
   const prizes=wheelPrizes();
   let out=null;
   tx(()=>{
-   const s=q.nextSpin.get(user,now());if(!s)throw fail(409,'No spins left. Deposit $'+w.minDeposit+' or more to get one');
+   const s=q.nextSpin.get(user,now());if(!s)throw fail(409,'No spins left. Top up $'+w.minDeposit+' or more to get one');
    const segment=draw(prizes),prize=prizes[segment].amount;
    if(!q.useSpin.run(now(),segment,prize,s.id).changes)throw fail(409,'That spin was already used');
    grant(user,'wheel',prize,w);
@@ -325,7 +325,7 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
   if(isBot(user))throw fail(403,'Not for this account');
   let cents=0,packs=[];
   tx(()=>{
-   if(d.depositedOnly&&q.deposits.get(user).n===0)throw fail(409,'Make a deposit first to open daily packs');
+   if(d.depositedOnly&&q.deposits.get(user).n===0)throw fail(409,'Top up first to open daily packs');
    const next=nextPackAt(user);
    if(next>now())throw fail(409,'Your next pack opens in '+Math.ceil((next-now())/3600e3)+' h');
    const prizes=parsePrizes(d.prizes),pull=()=>prizes[draw(prizes)].amount;

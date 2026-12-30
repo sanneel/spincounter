@@ -1,4 +1,8 @@
 /* The partner program's public page. style.css has the colours, fonts and buttons. */
+.wrap{width:min(100% - 48px,1280px);margin-inline:auto}
+.top{position:sticky;top:0;z-index:40;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--page) 94%,transparent);backdrop-filter:blur(10px)}
+.bar{display:flex;align-items:center;height:68px}
+.brand{display:flex;align-items:center;font-family:SprintDisplay,sans-serif;font-weight:700;font-style:italic;line-height:1;text-transform:uppercase;color:var(--ink);text-decoration:none}
 .pp .mark{display:block;width:29px;aspect-ratio:1;flex:none;border-radius:50%;background:conic-gradient(var(--accent) 25%,#fff 0);
  -webkit-mask-image:linear-gradient(90deg,#000 45.5%,transparent 45.5% 54.5%,#000 54.5%),linear-gradient(#000 45.5%,transparent 45.5% 54.5%,#000 54.5%);-webkit-mask-composite:source-in;
  mask-image:linear-gradient(90deg,#000 45.5%,transparent 45.5% 54.5%,#000 54.5%),linear-gradient(#000 45.5%,transparent 45.5% 54.5%,#000 54.5%);mask-composite:intersect}
@@ -12,7 +16,7 @@
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 
 /* titles and big numbers in the brand's italic, like the lobby's mode names and dialogs */
-.pp h1,.pp h2{font-family:var(--disp);font-style:italic;font-weight:700;letter-spacing:-.01em;text-transform:uppercase}
+.pp h1,.pp h2{font-family:SprintDisplay,sans-serif;font-style:italic;font-weight:700;letter-spacing:-.01em;text-transform:uppercase}
 .pp h2{margin-bottom:18px;font-size:44px;line-height:.95}
 .pp main.wrap{width:min(100% - 48px,1280px)}
 
@@ -36,7 +40,7 @@
 .banner video{display:block;width:100%;height:auto;border-radius:3.4%/8.8%;background:var(--surface)}
 .b-side{display:flex;flex-direction:column;justify-content:center;gap:20px;padding:22px 24px;border-radius:20px;background:var(--surface)}
 .b-row{display:flex;align-items:center;gap:10px}
-.b-row h3{font:italic 700 34px/.9 var(--disp)}
+.b-row h3{font:italic 700 34px/.9 SprintDisplay,sans-serif}
 .sound{margin-left:auto}
 .sound[aria-pressed=true],.sound[aria-pressed=true]:hover{background:#fff;color:#111}
 .b-file p{max-width:40ch;margin-top:8px;color:var(--ink-2);font-size:14px}
@@ -44,7 +48,7 @@
 .pp-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:26px 0;border-radius:20px;background:var(--surface);counter-reset:s}
 .pp-steps li{counter-increment:s;padding:0 24px;border-left:1px solid #2a2a2a}
 .pp-steps li:first-child{border:0}
-.pp-steps li::before{content:counter(s);display:block;margin-bottom:12px;color:var(--accent);font:italic 700 46px/.9 var(--disp)}
+.pp-steps li::before{content:counter(s);display:block;margin-bottom:12px;color:var(--accent);font:italic 700 46px/.9 SprintDisplay,sans-serif}
 .pp-steps p{margin-top:6px;color:var(--ink-2);font-size:14px}
 
 .rules-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}

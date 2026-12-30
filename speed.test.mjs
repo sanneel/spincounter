@@ -46,7 +46,7 @@ test('static files: versioned links, Brotli or gzip, a year of caching for the v
   assert.equal(res.statusCode,304);
 
   res=fakeRes();files.serve({url:'/style.css?v='+v,headers:{}},res,'style.css','text/css',{owner:true});
-  assert.equal(res.headers['cache-control'],'private, no-cache','back office files are never shared-cached');
+  assert.equal(res.headers['cache-control'],undefined,'back office files keep the no-store the server sets');assert.equal(res.headers.etag,undefined);
   assert.equal(files.serve({url:'/x',headers:{}},fakeRes(),'nope.css','text/css'),false);
  }finally{rmSync(dir,{recursive:true,force:true})}
 });

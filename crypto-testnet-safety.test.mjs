@@ -34,7 +34,7 @@ const BTC_T={...PRESETS.btcTestnet4,key:'btcTestnet4',family:'utxo'};
 const LTC_T={...PRESETS.ltcTestnet,key:'ltcTestnet',family:'utxo'};
 const NILE={...PRESETS.tronNile,key:'tronNile',family:'tron'};
 const hex=b=>Buffer.from(b).toString('hex');
-const ENV={CRYPTO_PAYMENTS:'on',CRYPTO_CHAINS:'btcTestnet4,ltcTestnet,tronNile',
+const ENV={CRYPTO_PAYMENTS:'on',CRYPTO_WITHDRAWALS_ENABLED:'true',CRYPTO_CHAINS:'btcTestnet4,ltcTestnet,tronNile',
  DEPOSIT_XPUB_BTC_TEST:depositAccount(MNEMONIC,BTC_T.path).xpub,DEPOSIT_XPUB_LTC_TEST:depositAccount(MNEMONIC,LTC_T.path).xpub,
  DEPOSIT_XPUB_TRON:depositAccount(MNEMONIC,NILE.path).xpub,HOT_WALLET_PUBKEY:hex(HOT_PUB),SIGNER_TOKEN:'z'.repeat(40),ADMIN_STEAMID:HOST,
  CRYPTO_TEST_PRICES:'BTC=50000,LTC=80',WITHDRAW_MIN:'10',WITHDRAW_MAX:'500',WITHDRAW_DAILY_MAX:'1000'};
@@ -317,10 +317,10 @@ test('the log is one JSON line per event, the cap counts 24 hours; alerts go to 
  let clock=Date.parse('2026-12-14T10:00:00Z');
  const path=join(dir,'log','payouts.jsonl'),j=makeJournal(path,{now:()=>clock});
  j.add('payout',{id:'a',coin:'BTC',raw:'1000'});clock+=3600e3;
- j.add('payout',{id:'b',coin:'BTC',raw:'2000'});j.add('payout',{id:'b',coin:'BTC',raw:'2000'});j.add('payout',{id:'c',coin:'USD',raw:'5'});
+ j.add('payout',{id:'b',coin:'BTC',raw:'2000',key:'n1'});j.add('payout',{id:'b',coin:'BTC',raw:'2000',key:'n1'});j.add('payout',{id:'c',coin:'USD',raw:'5'});
  assert.equal(readFileSync(path,'utf8').trim().split('\n').length,4);
- assert.equal(j.paidToday('BTC'),3000n,'a withdrawal signed twice counts once');
- assert.equal(j.paidToday('BTC','b'),1000n);
+ assert.equal(j.paidToday('BTC'),3000n,'two transactions on one key count once: only one can be mined');
+ assert.equal(j.paidToday('BTC','n1'),1000n);
  clock+=23.5*3600e3;assert.equal(j.paidToday('BTC'),2000n,'older than 24 hours drops out');
 
  const calls=[];

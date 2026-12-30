@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -15,6 +15,8 @@
 <link rel="stylesheet" href="/lobby.css">
 <link rel="stylesheet" href="/lobby-promos.css">
 <link rel="stylesheet" href="/daily-bonus.css">
+<link rel="stylesheet" href="/packs.css">
+<link rel="stylesheet" href="/deposit.css">
 <script defer src="/coin.js"></script>
 <script defer src="/levels.js"></script>
 <script defer src="/clips.js"></script>
@@ -22,6 +24,11 @@
 <script defer src="/promo-terms.js"></script>
 <script defer src="/daily-bonus.js"></script>
 <script defer src="/lobby-promos.js"></script>
+<script defer src="/packs.js"></script>
+<script defer src="/qr.js"></script>
+<script defer src="/deposit.js"></script>
+<script defer src="/lobby-wallet.js"></script>
+<script defer src="/alerts.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
@@ -29,7 +36,7 @@
 <aside id="menu" aria-label="Main menu">
  <div class="brandline"><a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a></div>
  <nav aria-label="Lobby">
-  <a href="#/" data-route="play" data-icon="tables">Tables <b id="tablesCount" hidden></b></a>
+  <a href="#/" data-route="play" data-icon="tables">Home <b id="tablesCount" hidden></b></a>
   <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
   <a href="#/leaderboard" data-route="leaderboard" data-icon="cup">Leaderboard</a>
   <button type="button" data-icon="gift" data-action="daily">Daily Bonus</button>
@@ -48,10 +55,9 @@
 
 <!-- phones and tablets: the bottom tab bar, always on screen -->
 <nav id="tabbar" aria-label="Quick menu">
- <a href="#/" data-route="play" data-icon="tables">Tables</a>
- <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
+ <a href="#/" data-route="play" data-icon="tables">Home</a>
  <button type="button" data-icon="gift" data-action="daily">Daily</button>
- <a href="#/leaderboard" data-route="leaderboard" data-icon="cup">Leaders</a>
+ <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
  <button type="button" id="tabMenu" data-icon="hamb" aria-controls="menu" aria-expanded="false">Menu</button>
 </nav>
 
@@ -61,15 +67,17 @@
   <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="search" type="search" aria-label="Search matches" placeholder="Search matches" autocomplete="off"></label>
   <div id="topWallet">
    <a class="lvl-top" id="lvTop" href="#/profile" hidden><small>FACEIT</small><b id="lvTopN"></b></a>
-   <div class="balance" id="balanceBox" hidden><span>Balance</span><b id="balance">—</b></div>
-   <a class="deposit" id="deposit" href="/wallet" data-icon="plus" hidden>Deposit</a>
+   <div class="balance" id="balanceBox" hidden><span>Balance</span><b id="balance">—</b><em id="balanceBonus" title="Bonus: pays for SpinCounter entries" hidden></em></div>
+   <a class="deposit" id="deposit" href="/wallet" data-icon="plus" hidden>Top Up</a>
    <div class="me" id="account" hidden>
     <button type="button" class="profile" id="meBtn" aria-haspopup="true" aria-expanded="false" aria-controls="meMenu" aria-label="Account menu"><span class="avatar" id="meAvatar"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <div class="me-menu" id="meMenu" hidden>
      <div class="me-head"><strong id="meName">—</strong><span class="mode" id="mode">Test SD</span><span class="me-faceit" id="faceitBox" hidden>FACEIT <b id="faceitValue">—</b></span></div>
      <a href="#/profile" data-route="profile">Profile</a>
      <a href="#/matches" data-route="matches">My matches</a>
-     <a href="/wallet" id="walletLink" hidden>Wallet</a>
+     <button type="button" id="friendsMenu">Friends</button>
+     <a href="#/wallet" id="walletLink" data-route="wallet" hidden>Wallet</a>
+     <button type="button" id="withdrawLink" hidden>Withdraw</button>
      <a href="/admin" id="adminLink" hidden>Back office</a>
      <button type="button" id="logout">Sign out</button>
     </div>
@@ -80,6 +88,7 @@
 
  <main id="main">
   <p id="error" class="error" role="alert" hidden></p>
+  <ul id="challenges" class="challenges" aria-label="Challenges for you" aria-live="polite" hidden></ul>
   <div id="flagNote" class="flag-note" role="status" hidden><strong id="flagTitle"></strong><p id="flagText"></p></div>
 
   <div id="home">
@@ -99,8 +108,12 @@
      <button type="button" data-mode="2"><span class="squad" aria-hidden="true"></span><strong>5v5</strong><span>10 players · Teams</span></button>
     </div>
     <div class="deck">
-     <button type="button" class="go" id="qPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Create table</button>
-     <button type="button" class="party-btn" id="partyBtn" data-icon="team" aria-haspopup="dialog"><span id="partyBtnText">Party</span></button>
+     <button type="button" class="go" id="quickPlay" aria-haspopup="dialog"><span>Quick Play</span><small id="quickNote"></small></button>
+     <div class="deck-row">
+      <button type="button" class="party-btn" id="qPlay" data-icon="plus" aria-haspopup="dialog">Create table</button>
+      <button type="button" class="party-btn" id="partyBtn" data-icon="team" aria-haspopup="dialog"><span id="partyBtnText">Party</span></button>
+     </div>
+     <button type="button" class="party-btn" id="friendsBtn" data-icon="duel" aria-haspopup="dialog"><span>Challenge a friend</span><b class="count" id="friendsCount" hidden></b></button>
     </div>
     <div class="maps" id="mapPick" role="group" aria-labelledby="mapField" hidden><div class="field" id="mapField">Host map</div></div>
    </section>
@@ -113,10 +126,17 @@
     <ul class="grid" id="rows"></ul>
    </section>
 
+   <!-- today's biggest wheel wins: next to the open matches on computers, below them on phones -->
+   <section id="xboard" class="block" aria-labelledby="xbTitle">
+    <div class="line"><div><h1 id="xbTitle">X Leaderboard</h1><p class="sub">Biggest X today, resets at 00:00 UTC</p></div></div>
+    <ol id="xbRows"></ol>
+   </section>
+
    <section id="recentSec" class="block" aria-labelledby="recentTitle" hidden>
     <div class="line"><h1 id="recentTitle">Recent results</h1></div>
     <div class="reel-frame"><ul class="feed reel" id="feed"></ul></div>
    </section>
+
   </div>
 
   <dialog id="review" class="review-dialog" aria-labelledby="rvTitle">
@@ -175,6 +195,31 @@
    </form>
   </dialog>
 
+  <!-- friends, and a private 1v1 against one of them -->
+  <dialog id="friendsBox" class="review-dialog party-dialog" aria-labelledby="frTitle">
+   <form method="dialog" class="rv">
+    <div class="rv-head"><h2 id="frTitle">Challenge</h2><button class="rv-close" value="close" aria-label="Close">×</button></div>
+    <p class="rv-sub">A private 1v1 that does not show in the lobby.</p>
+    <div id="frIn" hidden>
+     <div class="field"><div class="field-label">Entry <small>SD, each</small></div>
+      <div class="rv-tiles" id="frStake"></div>
+      <label class="stake-input"><input id="frAmount" type="number" inputmode="numeric" step="1" aria-label="Your entry in SD"><span class="coin-ic" title="SD (SpinDollar)">$</span></label>
+      <p class="lv-note" id="frNote"></p></div>
+     <button type="button" class="rv-go" id="frLink">Get a challenge link</button>
+     <p id="frError" class="error" role="alert" hidden></p>
+     <div id="frAsksBox" hidden><div class="field-label">Friend requests</div><ul class="pt-list" id="frAsks"></ul></div>
+     <div class="field-label">Friends <small id="frCount"></small></div>
+     <ul class="pt-list" id="frList"></ul>
+     <button type="button" class="pt-leave" id="frCopy">Copy your friend link</button>
+     <p class="lv-note" id="frCopied" role="status"></p>
+    </div>
+    <a id="frLogin" href="/auth/steam" class="rv-go" hidden>Sign in with Steam</a>
+   </form>
+  </dialog>
+
+  <section id="packView" class="page" hidden></section>
+  <section id="skinsView" class="page" hidden></section>
+  <p id="packSay" class="sr-only" role="status"></p>
   <section id="signinView" class="page" hidden>
    <div class="card panel signin">
     <h1 class="x">Sign in to see your profile</h1>
@@ -183,7 +228,7 @@
   </section>
  
   <section id="leaderboardView" class="page" hidden>
-   <div class="page-head lb-head">
+   <div class="page-head">
     <h1 class="x">Leaderboard</h1>
     <div class="lb-filters">
      <div class="choice" id="lbPeriod" role="group" aria-label="Period"></div>
@@ -191,7 +236,7 @@
     </div>
    </div>
    <ol class="podium" id="lbPodium"></ol>
-   <ol class="card lb-list" id="lbList"></ol>
+   <ol class="lb-list" id="lbList"></ol>
   </section>
  
   <section id="promotionsView" class="page promos" hidden>
@@ -204,39 +249,63 @@
 
   <section id="matchesView" class="page" hidden>
    <div class="page-head"><h1 class="x">Your matches</h1><p class="muted" id="matchesSummary"></p></div>
-   <div class="card"><ul class="history" id="historyList"></ul></div>
+   <ul class="history" id="historyList"></ul>
   </section>
  
   <section id="profileView" class="page" hidden>
    <div class="card profile-head">
-    <span class="avatar xl" id="pfAvatar"></span>
-    <div class="pf-who">
-     <h1 id="pfName" class="x">—</h1>
-     <p class="pf-links"><span class="lvl-badge" id="pfLevel" hidden></span><a id="pfSteam" class="link" target="_blank" rel="noopener noreferrer">Steam profile</a></p>
+    <div class="pf-id">
+     <span class="avatar xl" id="pfAvatar"></span>
+     <div class="pf-who">
+      <h1 id="pfName" class="x">—</h1>
+      <p class="pf-links"><span class="badge" id="pfLevel" hidden></span><a id="pfSteam" class="link" target="_blank" rel="noopener noreferrer">Steam profile</a></p>
+     </div>
+    </div>
+    <div class="pf-stats">
+     <div><small>Balance</small><b id="pfBalance">—</b></div>
+     <div><small>Matches</small><b id="pfPlayed">—</b></div>
+     <div><small>Wins</small><b id="pfWins">—</b></div>
+     <div><small>Net result</small><b id="pfNet">—</b></div>
     </div>
    </div>
-   <div class="tiles">
-    <div class="tile"><small>Balance</small><b id="pfBalance">—</b></div>
-    <div class="tile"><small>Matches</small><b id="pfPlayed">—</b></div>
-    <div class="tile"><small>Wins</small><b id="pfWins">—</b></div>
-    <div class="tile"><small>Net result</small><b id="pfNet">—</b></div>
-   </div>
-   <div class="card panel faceit-card" id="pfFaceit" hidden>
-    <div class="panel-head"><h2 class="x">FACEIT</h2><a id="pfFaceitLink" class="link" target="_blank" rel="noopener noreferrer" hidden>FACEIT profile</a></div>
-    <div class="fc-row"><span class="lvl-big" id="pfFaceitLevel">–</span><p class="muted" id="pfFaceitSub"></p></div>
-    <div class="fc-stats" id="pfFaceitStats"></div>
-   </div>
-   <div class="card panel">
-    <div class="panel-head"><h2 class="x">Recent matches</h2><a href="#/matches" class="link">See all</a></div>
-    <ul class="history" id="pfHistory"></ul>
-   </div>
-   <div class="card panel">
-    <h2 class="x">Settings</h2>
-    <div class="setting"><span>Account</span><button type="button" class="btn" id="pfLogout">Sign out</button></div>
+   <div class="pf-cols">
+    <div>
+     <div class="list-head"><h2 class="x">Recent matches</h2><a href="#/matches" class="link">See all</a></div>
+     <ul class="history" id="pfHistory"></ul>
+    </div>
+    <div class="pf-side">
+     <div class="card panel" id="pfFaceit" hidden>
+      <div class="panel-head"><h2 class="x">FACEIT</h2><a id="pfFaceitLink" class="link" target="_blank" rel="noopener noreferrer" hidden>FACEIT profile</a></div>
+      <div class="fc-row"><span class="lvl-big" id="pfFaceitLevel">–</span><p class="muted" id="pfFaceitSub"></p></div>
+      <div class="fc-stats" id="pfFaceitStats"></div>
+     </div>
+     <div class="card panel">
+      <h2 class="x">Settings</h2>
+      <div class="setting"><span>Sound alerts</span><button type="button" class="switch" id="setSound" aria-label="Sound alerts" aria-pressed="true">On</button></div>
+      <div class="setting"><span>Notifications</span><button type="button" class="switch" id="setNotes" aria-label="Browser notifications" aria-pressed="false">Off</button></div>
+      <div class="setting"><span>Account</span><button type="button" class="btn sm" id="pfLogout">Sign out</button></div>
+     </div>
+    </div>
    </div>
   </section>
- 
+
+  <section id="walletView" class="page" hidden>
+   <div class="page-head"><h1 class="x">Wallet</h1></div>
+   <div class="card wl-top">
+    <div><small>Balance</small><div class="wl-sum"><b id="wlBalance">—</b><span id="wlBonus" title="Bonus: pays for SpinCounter entries" hidden></span></div></div>
+    <div class="wl-go"><a class="btn primary" href="/wallet">Top Up</a><button type="button" class="btn" id="wlOut" hidden>Withdraw</button></div>
+   </div>
+   <div class="card wl-offer" id="wlOffer" hidden>
+    <p id="wlLeft"></p>
+    <div class="wl-meter"><i id="wlBar"></i></div>
+    <details><summary>Bonus terms</summary><ul id="wlTerms"></ul></details>
+   </div>
+   <div class="list-head"><h2 class="x">History</h2><div class="filters" id="wlFilter" role="group" aria-label="Show"></div></div>
+   <ul class="history" id="wlRows"></ul>
+  </section>
+
   <section id="tableView" class="room" hidden>
+   <div class="alert-ask" id="alertAsk" hidden><span>Get a notification when the table is full and when the server is ready.</span><button type="button" class="btn" id="alertAskYes">Turn on</button><button type="button" class="link" id="alertAskNo">Not now</button></div>
    <div class="stage" id="stage" hidden>
     <div class="stage-top">
      <div class="stage-where">
@@ -294,6 +363,7 @@
      <div class="card panel" id="waitPanel" hidden>
       <h2 id="waitTitle" class="x">Waiting for players</h2>
       <p class="muted" id="readyCount"></p>
+      <div class="invite-link" id="inviteLink" hidden><code id="inviteUrl"></code><button type="button" class="btn" id="inviteCopy">Copy link</button><button type="button" class="btn" id="inviteShare" hidden>Share</button><p class="muted small" id="inviteNote" role="status"></p></div>
       <p class="ready-timer" id="readyTimer" hidden></p>
       <div class="actions">
        <button id="ready" class="btn primary big" hidden>Ready</button>
@@ -371,6 +441,7 @@
    <nav aria-label="Help"><h2>Help</h2>
     <button type="button" data-action="fair">Provably fair</button>
     <button type="button" data-action="safer">Responsible play</button>
+    <a href="/terms">Terms and Conditions</a>
     <a href="/partners">Short-form partner program</a>
    </nav>
   </div>
@@ -378,6 +449,29 @@
  </footer>
 </div>
 
+<dialog id="playerBox" class="review-dialog" aria-labelledby="plName">
+ <form method="dialog" class="rv">
+  <div class="rv-head"><div class="pl-who"><span class="avatar" id="plAvatar"></span><h2 id="plName">Player</h2></div><button class="rv-close" value="close" aria-label="Close">×</button></div>
+  <p class="rv-sub" id="plSub"></p>
+  <div id="plBody" hidden>
+   <div class="pl-tags" id="plTags"></div>
+   <dl class="rv-facts"><div><dt>Matches</dt><dd id="plPlayed"></dd></div><div><dt>Wins</dt><dd id="plWins"></dd></div><div><dt>Win rate</dt><dd id="plRate"></dd></div></dl>
+   <div class="field-label">Recent matches</div>
+   <ul class="pl-list" id="plList"></ul>
+   <div class="pl-friend">
+    <button type="button" class="btn" id="plAdd" hidden></button><button type="button" class="btn" id="plChallenge" hidden>Challenge</button><button type="button" class="link" id="plRemove" hidden>Remove friend</button>
+    <a class="btn" id="plLogin" href="/auth/steam" hidden>Sign in with Steam to add friends</a>
+   </div>
+   <button type="button" class="link" id="plReport" hidden>Report this player</button>
+   <div class="pl-report" id="plForm" hidden>
+    <label>Reason<select id="plReason"></select></label>
+    <label>What happened (optional)<textarea id="plNote" maxlength="300" rows="3"></textarea></label>
+    <button type="button" class="rv-go" id="plSend">Send report</button>
+   </div>
+   <p class="lv-note" id="plNoteText" role="status"></p>
+  </div>
+ </form>
+</dialog>
 <dialog id="info" class="info-dialog" aria-labelledby="infoTitle"><h2 id="infoTitle"></h2><div id="infoText"></div><button type="button" id="infoClose">Close</button></dialog>
 </body>
 </html>

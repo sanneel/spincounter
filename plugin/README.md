@@ -22,8 +22,12 @@ Render → Environment → add `SPIN_BRACKET_ONE_SERVER` = `yes` → Save, rebui
 Spin Counter 1v1 / 1v1 AWP tables then run the whole bracket on one server. Other tables still use MatchZy.
 
 ## During a match
-- If a player of the running match leaves, the match pauses; they have 90 seconds to come back, then the opponent wins it.
-- If a match cannot start for 5 minutes because a player is not on the server, the bracket is canceled and refunded.
+- If a player of the running match leaves, the match pauses; they have 90 seconds to come back (3 minutes in total per match), then the opponent wins it.
+- Players have 5 minutes to join for the first match and 2 minutes for each later one. Whoever is not on the server by then forfeits.
+- If neither player of a semifinal is there, the winner of the other semifinal takes the prize. If nobody is left, the site splits the prize between the players who were still in. Nothing is refunded, so nobody gains by skipping a bad spin.
+
+## 1v1 matches run by MatchZy (0.4.0)
+MatchZy waits forever for a missing player. So the site also sends `spin_watch_url` for 1v1 matches: after 5 minutes the plugin reports who is on the server, and the missing player forfeits. If nobody is there, both entries go back. The server then restarts to clear MatchZy. This needs SpinBracket on every server that hosts 1v1. 5v5 has no automatic forfeit.
 - Players cannot choose a team themselves while a bracket runs.
 
 ## Test bots (0.3.0)
@@ -36,5 +40,5 @@ Two bots in one match play it out by themselves while the humans watch.
 - `spin_bracket_cancel` stops the bracket (the website refunds everyone)
 
 ## Build
-`dotnet build -c Release` in `plugin/SpinBracket` (needs the .NET 10 SDK). It uses CounterStrikeSharp.API 1.0.376,
+`dotnet build -c Release` in `plugin/SpinBracket` (needs the .NET 10 SDK). On Ubuntu 24.04: `apt-get install dotnet-sdk-10.0`. Build a copy outside the repository and put the dll in `plugin/dist/SpinBracket`. It uses CounterStrikeSharp.API 1.0.376,
 the same version as the MatchZy build on the server. Not yet tested on a live server.

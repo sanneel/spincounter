@@ -20,7 +20,7 @@ import {isTronAddress} from './tron.mjs';
 import {outScript} from './utxo.mjs';
 
 const fail=(code,message)=>Object.assign(new Error(message),{code});
-const DAY=24*3600e3,ACTIVE=30*60e3;
+const DAY=24*3600e3,ACTIVE=30*60e3,REQUESTS_PER_DAY=20;
 const OPEN=['requested','approved','signed','sent'];
 
 // A database that has handed out free test points must not start taking real
@@ -28,7 +28,7 @@ const OPEN=['requested','approved','signed','sent'];
 // go back to giving out test points.
 export function checkMoneyMode(store,{crypto,reset=false}){
  const {db,tx,credit}=store.money,mode=store.meta('money_mode');
- if(!crypto){if(mode==='crypto')throw new Error('This database holds real-money balances: start it with CRYPTO_PAYMENTS=on');return;}
+ if(!crypto){if(mode==='crypto')throw new Error('This database holds real-money balances: start it with CRYPTO_PAYMENTS=on or the NOWPAYMENTS_ settings');return;}
  if(mode==='crypto')return;
  const rows=db.prepare('SELECT user,balance FROM balances WHERE balance>0').all();
  if(rows.length&&!reset)throw new Error(`The database has ${rows.length} test balance(s). Start from an empty DATABASE_PATH, or set CRYPTO_RESET_TEST_BALANCES=yes once to zero them`);
@@ -40,7 +40,7 @@ export function checkMoneyMode(store,{crypto,reset=false}){
 export const formatUnits=(raw,decimals)=>{const v=BigInt(raw),d=10n**BigInt(decimals),f=(v%d).toString().padStart(decimals,'0').replace(/0+$/,'');return (v/d).toString()+(f?'.'+f:'');};
 
 // hooks (promotions.mjs): onDeposit(user,units) after a deposit is credited, onWithdrawal(user,address)
-// when a withdrawal is asked for, onKyc(user,docHash) when KYC is approved. A failing hook never stops the money.
+// when a withdrawal is approved (asking for one must not link an account to someone else's address), onKyc(user,docHash) when KYC is approved. A failing hook never stops the money.
 export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.now(),log=console,notify=async()=>{},hooks={}}){
  const hook=(name,...args)=>{try{hooks[name]?.(...args);}catch(e){log.error('[wallet] '+name+' hook failed:',String(e?.message||e).slice(0,200));}};
  const {db,tx,credit,ensure}=store.money;
@@ -92,6 +92,7 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
   wStatus:db.prepare('SELECT * FROM withdrawals WHERE status=? ORDER BY created LIMIT ?'),
   wRecent:db.prepare('SELECT * FROM withdrawals ORDER BY created DESC LIMIT ?'),
   wOpen:db.prepare(`SELECT COUNT(*) AS n FROM withdrawals WHERE user=? AND status IN (${OPEN.map(()=>'?').join(',')})`),
+  wCount:db.prepare('SELECT COUNT(*) AS n FROM withdrawals WHERE user=? AND created>?'),
   wDay:db.prepare("SELECT COALESCE(SUM(units),0) AS total FROM withdrawals WHERE user=? AND created>? AND status NOT IN ('rejected','cancelled')"),
   autoDay:db.prepare("SELECT COALESCE(SUM(units),0) AS total FROM withdrawals WHERE decided_by='#auto' AND decided_at>? AND status NOT IN ('rejected','cancelled')"),
   wTotal:db.prepare("SELECT COALESCE(SUM(units),0) AS total FROM withdrawals WHERE user=? AND status NOT IN ('rejected','cancelled')"),
@@ -230,12 +231,16 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
  function destination(c,to){
   if(typeof to!=='string'||to.length>120)throw fail(400,'Not a valid address');
   const a=to.trim();
-  if(c.family==='evm'){if(!isAddress(a,{strict:false})||getAddress(a)===zeroAddress)throw fail(400,'Not a valid address');return getAddress(a);}
+  if(c.family==='evm'){if(!isAddress(a,{strict:false})||getAddress(a)===zeroAddress)throw fail(400,'Not a valid address');
+   if(/[a-f]/.test(a)&&/[A-F]/.test(a)&&!isAddress(a))throw fail(400,'This address has a typo: its checksum does not match');
+   return getAddress(a);}
   if(c.family==='tron'){if(!isTronAddress(a))throw fail(400,'Not a valid TRON address (T...)');return a;}
   if(!outScript(a,c))throw fail(400,`Not a valid ${c.name} address`);
   return /^[a-z]+1/i.test(a)?a.toLowerCase():a;
  }
+ const needWithdrawals=()=>{if(!config.withdrawals)throw fail(403,'Withdrawals are off');};
  function requestWithdrawal(user,{chain,token:symbol,to,units}){
+  needWithdrawals();
   const {c,t}=token(chain,symbol);
   const dest=destination(c,to);
   if(ownerOf(c.addrKey,dest)||chains.some(x=>x.hot&&norm(x.addrKey,x.hot)===norm(c.addrKey,dest))||Object.values(c.tokens).some(x=>x.address&&norm(c.addrKey,x.address)===norm(c.addrKey,dest)))
@@ -253,13 +258,13 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
   const id=randomBytes(12).toString('hex'),raw=t.price?0n:fromUnits(units-fee,t.decimals);
   tx(()=>{
    ensure(user);
+   if(q.wCount.get(user,now()-DAY).n>=REQUESTS_PER_DAY)throw fail(429,'Too many withdrawal requests today. Try again tomorrow');
    if(q.wOpen.get(user,...OPEN).n)throw fail(409,'You already have a withdrawal in progress');
    if(q.wDay.get(user,now()-DAY).total+units>daily)throw fail(409,`Daily withdrawal limit is S$${daily}`);
    if(store.ledger.balance(user)<units)throw fail(409,'Not enough balance');
    credit(user,-units,'withdraw',id);
    q.addW.run(id,user,chain,t.symbol,dest,units,raw.toString(),'requested',now(),fee);
   });
-  hook('onWithdrawal',user,c.addrKey+':'+norm(c.addrKey,dest));
   // small ones go straight to the signer; large ones, or past the 24-hour auto budget, wait for the host
   const a=config.autoApprove,why=!(a?.max>0)?null:units>a.max?'over S$'+a.max:q.autoDay.get(now()-DAY).total+units>a.daily?'auto-approve budget for today used':null;
   let auto=false;
@@ -274,6 +279,7 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
   tx(()=>{if(!q.setStatus.run('cancelled',null,now(),null,w.id,'requested').changes)throw fail(409,'Only a request not yet approved can be cancelled');credit(user,w.units,'withdraw_back',w.id);});
  }
  function approve(admin,id){
+  needWithdrawals();
   const w=q.w.get(String(id));if(!w)throw fail(404,'No such withdrawal');
   if(w.status==='requested'&&kycNeeded(w.user))throw fail(409,'The player needs KYC first (flagged, or over the KYC threshold)');
   if(w.status!=='requested')throw fail(409,'Only a requested withdrawal can be approved');
@@ -287,6 +293,7 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
    if(!q.setStatus.run('approved',admin,now(),null,w.id,'requested').changes)throw fail(409,'Only a requested withdrawal can be approved');
   });
   log.log('[wallet] withdrawal approved',w.id,'by',admin);
+  const k=config.chains[w.chain].addrKey;hook('onWithdrawal',w.user,k+':'+norm(k,w.to_address));
  }
  function reject(admin,id,note){
   const w=q.w.get(String(id));if(!w)throw fail(404,'No such withdrawal');
@@ -309,6 +316,7 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
   return {txid:keccak256(signedTx)};
  }
  async function acceptSigned(id,signedTx){
+  needWithdrawals();
   const w=q.w.get(String(id));
   if(!w||w.status!=='approved')throw fail(409,'Not an approved withdrawal');
   if(BigInt(w.raw)<=0n)throw fail(409,'The withdrawal has no amount yet');
@@ -344,7 +352,7 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
   inFlight:chain=>q.inFlight.all(chain),
   get:id=>q.w.get(String(id)),
   // for the signer: what it may sign now
-  approved:()=>q.wStatus.all('approved',50).map(w=>{const c=config.chains[w.chain];return {id:w.id,chain:w.chain,family:c.family,chainId:c.chainId,token:w.token,tokenAddress:c.tokens[w.token].address,to:w.to_address,raw:w.raw,units:w.units};}),
+  approved:()=>(config.withdrawals?q.wStatus.all('approved',50):[]).map(w=>{const c=config.chains[w.chain];return {id:w.id,chain:w.chain,family:c.family,chainId:c.chainId,token:w.token,tokenAddress:c.tokens[w.token].address,to:w.to_address,raw:w.raw,units:w.units};}),
   // for the sweeper: every deposit address of a family with its index
   addresses:(addrKey='evm')=>q.allAddr.all(addrKey).map(r=>({idx:r.idx,address:r.address})),
   player:user=>{
