@@ -223,8 +223,8 @@
       const i=Number(b.dataset.mode??b.dataset.sideMode);
       b.hidden=!modeOn(i);b.setAttribute("aria-pressed",String(i===mi));
     }
-    // only 5v5 has a map to choose: the host's map for a new match
-    show("mapPick",isFive());
+    // only 5v5 has a party, and a map to choose: the host's map for a new match
+    show("partyBtn",isFive());show("mapPick",isFive());
     if(isFive()){
       const names=fiveMaps(),box=by("mapPick");
       if(!names.includes(pick.map))pick.map=names[0]||"";
@@ -444,7 +444,7 @@
     set("ptError","");show("ptError",false);
     await act(route,payload);
     if(actionError){set("ptError",actionError);show("ptError",true);}
-    else if(route==="party/join")partyInvite=null;
+    else if(route==="party/join"){partyInvite=null;if(modeOn(2)&&!isFive()){[pick.kind,pick.format]=MODES[2];renderPlay();}} // its button is there only at 5v5
     renderParty();
   }
   partyBox.addEventListener("close",()=>{partyInvite=null;});

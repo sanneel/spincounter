@@ -111,6 +111,11 @@ body{background:#050505;color:#fafafa}
 #config .party-btn svg{width:17px;height:17px}
 #config .party-btn:hover{background:#363636}
 #config .party-btn:focus-visible{outline:2px solid #ff9d5d;outline-offset:3px}
+/* Party is there only at 5v5: it slides open between the other two and closes again */
+#config #partyBtn{overflow:hidden;transition:background-color .15s,height .28s cubic-bezier(.2,.8,.3,1),margin .28s,opacity .2s,display .28s allow-discrete}
+#config #partyBtn[hidden]{height:0;margin-top:0;opacity:0}
+@starting-style{#config #partyBtn:not([hidden]){height:0;margin-top:0;opacity:0}}
+@media(prefers-reduced-motion:reduce){#config #partyBtn{transition:none}}
 
 /* 5v5: the host picks the map */
 #config .maps{grid-column:1/-1;display:grid;grid-template-columns:repeat(var(--maps,5),minmax(0,1fr));gap:9px;margin-top:13px}
