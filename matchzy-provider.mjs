@@ -172,7 +172,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   }
   function bracketConfig(c) {
     return {
-      bracketid: Number(c.providerId), map: c.map, first_to: firstTo, loser_action: 'spectate',
+      bracketid: Number(c.providerId), map: c.map, first_to: firstTo, loser_action: 'kick',
       players: [...c.bracketPlayers],
       bots: c.bracketPlayers.filter(isBotId),
       events_url: publicOrigin + MATCHZY_WEBHOOK_PATH, events_auth: 'Bearer ' + c.eventToken,
@@ -197,13 +197,18 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   // SpinBracket plugin events. Each match is checked against the bracket order and the players that must be in it.
   const STAGES = ['semi_a', 'semi_b', 'final'];
   const waitTime = s => Number.isInteger(s) && s >= 1 && s <= 900;
-  const nextStage = c => STAGES.find(s => !c.done.includes(s)) ?? null;
-  // A semifinal nobody came to leaves one finalist, who wins, or none.
+  // The matches that may be played now: the next one in order, or both semifinals at once on the two-arena map.
+  const isUp = (c, name) => c.setup && STAGES.includes(name) && !c.done.includes(name) &&
+    (name === 'final' ? !!c.finalPair : name === 'semi_a' || c.arenas === 2 || c.done.includes('semi_a'));
+  // The semifinals can end in either order. One nobody came to leaves one finalist, who wins, or none.
   function endStage(c, name, winner) {
-    c.stage = null; c.done.push(name);
-    if (winner) c.through.push(winner);
-    if (name === 'semi_b' && c.through.length === 2) c.finalPair = [...c.through];
-    else if (name === 'semi_b' || name === 'final') { c.winner = winner ?? c.through[0] ?? 'none'; c.terminal = true; }
+    c.activeStages.delete(name); c.done.push(name);
+    if (name === 'final') { c.winner = winner ?? 'none'; c.terminal = true; return; }
+    c.through[name] = winner;
+    if (!c.done.includes('semi_a') || !c.done.includes('semi_b')) return;
+    const through = [c.through.semi_a, c.through.semi_b].filter(Boolean);
+    if (through.length === 2) c.finalPair = through;
+    else { c.winner = through[0] ?? 'none'; c.terminal = true; }
   }
   function pairFor(c, name) {
     const p = c.bracketPlayers;
@@ -214,31 +219,33 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
     switch (body.event) {
       case 'spin_bracket_loaded':
         c.setup = true;
+        c.arenas = body.arenas === 2 ? 2 : 1;
         return yes;
       case 'spin_match_start': {
         const pair = pairFor(c, body.match);
-        if (!c.setup || body.match !== nextStage(c) || !pair || !Array.isArray(body.players) ||
+        if (!isUp(c, body.match) || !pair || !Array.isArray(body.players) ||
             body.players.length !== 2 || body.players[0] !== pair[0] || body.players[1] !== pair[1]) return no;
-        c.stage = body.match; c.live = true;
+        c.activeStages.add(body.match); c.live = true;
         return { ...yes, bracketEvent: { type: 'match_start', match: body.match } };
       }
       case 'spin_match_wait':
-        if (!c.setup || body.match !== nextStage(c) || !waitTime(body.seconds)) return no;
+        if (!isUp(c, body.match) || c.activeStages.has(body.match) || !waitTime(body.seconds)) return no;
         return { ...yes, bracketEvent: { type: 'wait', match: body.match, seconds: body.seconds } };
       case 'spin_round_end': {
         const sc = body.score;
-        if (c.stage !== body.match || !Array.isArray(sc) || sc.length !== 2 || !sc.every(n => score(n) && n <= firstTo)) return yes; // late or odd: only shown to the players
+        if (!c.activeStages.has(body.match) || !Array.isArray(sc) || sc.length !== 2 || !sc.every(n => score(n) && n <= firstTo)) return yes; // late or odd: only shown to the players
         return { ...yes, bracketEvent: { type: 'score', match: body.match, score: [...sc] } };
       }
       case 'spin_match_void':
-        if (!c.setup || c.stage || body.match !== nextStage(c)) return no;
+        // both players can also leave a running match at the same moment
+        if (!isUp(c, body.match)) return no;
         endStage(c, body.match, null);
         return { ...yes, bracketEvent: { type: 'void', match: body.match } };
       case 'spin_match_end': {
         const pair = pairFor(c, body.match);
         const sc = body.score;
         // a forfeit can come before the match started: the opponent never joined
-        const played = c.stage === body.match, walkover = body.forfeit === true && c.setup && !c.stage && body.match === nextStage(c);
+        const played = c.activeStages.has(body.match), walkover = body.forfeit === true && isUp(c, body.match);
         if (!pair || !(played || walkover) || !pair.includes(body.winner) || body.loser !== pair.find(x => x !== body.winner) ||
             !Array.isArray(sc) || sc.length !== 2 || !sc.every(score)) return no;
         const wi = pair.indexOf(body.winner);
@@ -301,7 +308,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       if (prev && (!prev.terminal || !prev.winner || prev.stopping)) throw new Error('MatchZy slot is busy or needs manual reconciliation.');
       let providerId;
       do { providerId = String(randomInt(1_000_000_000,2_147_483_647)); } while (idToClaim(providerId));
-      const c = { providerId, matchId, map: matchMap, kind, rosters, bracket, bracketPlayers: bracket ? [...players] : null, stage: null, done: [], through: [], finalPair: null, size:rosters[0].length, format, players:[rosters[0][0], rosters[1][0]], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
+      const c = { providerId, matchId, map: matchMap, kind, rosters, bracket, bracketPlayers: bracket ? [...players] : null, arenas: 1, activeStages: new Set(), done: [], through: {}, finalPair: null, size:rosters[0].length, format, players:[rosters[0][0], rosters[1][0]], teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
         eventToken:webhookToken, configToken:randomBytes(32).toString('base64url'), startedAt:Date.now(),
         owned:false, posted:false, submitting:false, submitted:false, setup:false, live:false, terminal:false, error:false, address:null };
       claims.set(slot,c);

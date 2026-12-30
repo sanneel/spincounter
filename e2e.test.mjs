@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {build} from './server.mjs';
 import {makeMatchZyProvider} from './matchzy-provider.mjs';
+import {parseMapPool,mapsFor} from './tables.mjs';
 
 const IDS=Array.from({length:10},(_,i)=>'765611980000001'+String(i+1).padStart(2,'0'));
-// the 1v1 default map is whatever maps.json lists first for 1v1
-const AIM_MAP=JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8')).maps.find(m=>m.formats.includes('1v1')).map;
+// the map SpinCounter 1v1 plays on, read from maps.json
+const SPIN_MAP=mapsFor(parseMapPool(JSON.parse(readFileSync(new URL('./maps.json',import.meta.url),'utf8'))),'spin','1v1')[0].map;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(check,what,ms=15000){const end=Date.now()+ms;for(;;){const v=await check();if(v)return v;if(Date.now()>end)throw new Error('timed out: '+what);await sleep(150);}}
 
@@ -54,22 +55,26 @@ test('one-server bracket end to end, then the same server takes a normal match; 
 
  await until(()=>lines.length===1,'bracket console command');
  const {command,config:cfg}=await load(lines[0]);
- assert.equal(command,'spin_bracket_load_url');assert.equal(cfg.players.length,4);assert.equal(cfg.map,AIM_MAP);assert.equal(cfg.first_to,3);
+ assert.equal(command,'spin_bracket_load_url');assert.equal(cfg.players.length,4);assert.equal(cfg.map,SPIN_MAP);assert.equal(cfg.first_to,3);
  assert.equal((await state(a)).table.server.address,null,'no address before the plugin reports in');
  const P=cfg.players;
- assert.equal((await send(cfg,{event:'spin_bracket_loaded',players:P})).status,200);
+ assert.equal((await send(cfg,{event:'spin_bracket_loaded',players:P,arenas:2})).status,200);
  await until(async()=>(await state(a)).table.server.address==='192.0.2.90:27015','address shown');
+ const begin=async(match,pair)=>assert.equal((await send(cfg,{event:'spin_match_start',match,players:pair})).status,200,match+' start');
  const play=async(match,pair,winnerIndex)=>{
-  assert.equal((await send(cfg,{event:'spin_match_start',match,players:pair})).status,200,match+' start');
   const score=[0,0];
   for(let i=1;i<=3;i++){score[winnerIndex]=i;assert.equal((await send(cfg,{event:'spin_round_end',match,score})).status,200);}
   assert.equal((await send(cfg,{event:'spin_match_end',match,winner:pair[winnerIndex],loser:pair[1-winnerIndex],score,forfeit:false})).status,200,match+' end');
  };
- await play('semi_a',[P[0],P[1]],0);
+ // two arenas: both semifinals start together, and B ends first
+ await begin('semi_a',[P[0],P[1]]);await begin('semi_b',[P[2],P[3]]);
+ let s=await state(a);assert.deepEqual(s.table.matches.map(m=>m.state),['live','live']);
  await play('semi_b',[P[2],P[3]],1);
- let s=await state(a);assert.equal(s.table.matches.length,3);assert.equal(lines.length,1,'no reload between matches');
+ s=await state(a);assert.deepEqual(s.table.matches.map(m=>m.state),['live','done'],'no final while semifinal A runs');
+ await play('semi_a',[P[0],P[1]],0);
+ s=await state(a);assert.equal(s.table.matches.length,3);assert.equal(lines.length,1,'no reload between matches');
  assert.equal((await send(cfg,{event:'spin_match_start',match:'final',players:[P[0],P[3]]},'Bearer wrong-token-wrong-token-12345')).status,401);
- await play('final',[P[0],P[3]],1);
+ await begin('final',[P[0],P[3]]);await play('final',[P[0],P[3]],1);
  await send(cfg,{event:'spin_bracket_end',winner:P[3]});
  const all=await Promise.all([a,b,c,d].map(state));
  assert.ok(all.every(x=>x.table.phase==='complete'));

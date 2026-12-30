@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {DEFAULT_WHEEL,parseWheel,wheelMath} from './wheel.mjs';
 import {DEFAULT_RISK,parseRisk,levelAverages,assess,BASELINE} from './risk.mjs';
 import {makeLeetify,fixtureLeetify} from './leetify.mjs';
-import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE,COMMISSION_DEFAULT,COMMISSION_MAX} from './tables.mjs';
+import {makeLobby,parseMapPool,mapsFor,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE,COMMISSION_DEFAULT,COMMISSION_MAX} from './tables.mjs';
 import {parseCryptoConfig} from './crypto/config.mjs';
 import {makeCryptoService} from './crypto/monitor.mjs';
 import {makeAlerts} from './crypto/alerts.mjs';
@@ -267,7 +267,7 @@ export function build(env=process.env,{fetcher=fetch,provider:givenProvider,chai
    if(name)setProfile(id,{name,avatar:AVATAR.test(avatar||'')?avatar:null});
   }catch{}
  }
- const maps=Object.fromEntries(Object.keys(FORMATS).map(f=>[f,mapPool.filter(m=>m.formats.includes(f)).map(m=>({name:m.name,workshop:/^\d+$/.test(m.map)}))]));
+ const maps=Object.fromEntries(Object.keys(FORMATS).map(f=>[f,mapsFor(mapPool,'classic',f).map(m=>({name:m.name,workshop:/^\d+$/.test(m.map)}))]));
  // The page asks for this every few seconds: answer "nothing changed" when it can, compress when it cannot.
  function sendState(req,res,id){
   if(id){if(seen.size>=MAX_SESSIONS)seen.clear();seen.set(id,Date.now());}

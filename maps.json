@@ -1,5 +1,5 @@
 {
-  "_help": "Maps players can pick when they open a table. map: official name (de_dust2) or a Steam Workshop ID (digits). formats: 1v1, 2v2, 5v5, 1v1awp. The first map listed for a format is its default. Players can also paste their own workshop link unless MAPS_ALLOW_CUSTOM=no.",
+  "_help": "Maps players can pick when they open a table. map: official name (de_dust2) or a Steam Workshop ID (digits). formats: 1v1, 2v2, 5v5, 1v1awp. The first map listed for a format is its default. kinds (optional): [\"spin\"] keeps a map for SpinCounter only, e.g. the two-arena map aim_spin_switch; SpinCounter then uses it and 1v1 tables never do. Players can also paste their own workshop link unless MAPS_ALLOW_CUSTOM=no.",
   "maps": [
     { "name": "aim_map", "map": "3847693853", "formats": ["1v1", "2v2", "1v1awp"] },
     { "name": "Dust II", "map": "de_dust2", "formats": ["1v1", "2v2", "5v5", "1v1awp"] },

@@ -1,10 +1,11 @@
 // SpinBracket: runs a 4-player Spin Counter bracket (semifinal A, semifinal B, final) on ONE CS2 server,
-// back to back, without reloading. Matches are first to N rounds (default 3).
+// both semifinals at once on the two-arena map (TwinCourts.cs), one after the other on any other map.
+// Matches are first to N rounds (default 3).
 //
 // The website loads a bracket through the server console (like MatchZy's matchzy_loadmatch_url):
 //   spin_bracket_load_url "<https url>" "<Authorization header value>"
 // The JSON it gets back:
-//   { "bracketid": 1234567890, "map": "3084291314", "first_to": 3, "loser_action": "spectate",
+//   { "bracketid": 1234567890, "map": "3084291314", "first_to": 3, "loser_action": "kick",
 //     "players": ["<semi A p1>", "<semi A p2>", "<semi B p1>", "<semi B p2>"],
 //     "events_url": "https://.../api/matchzy/webhook", "events_auth": "Bearer ..." , "cvars": { "mp_freezetime": "2" } }
 // Events are POSTed to events_url with that Authorization header:
@@ -19,8 +20,7 @@
 // After 5 minutes it reports who is on the server (spin_no_show) and the website decides the match.
 //
 // "bots": [ids] (optional) marks seats played by CS2 bots, for tests. Bot IDs are not Steam accounts.
-// Only the 4 listed SteamIDs may join; everyone else is kicked. The two players of the current match are put on
-// T and CT, everyone else watches as a spectator. The semifinal loser is moved to spectators (or kicked).
+// Only the listed SteamIDs may join; everyone else is kicked. Losing a semifinal removes that seat until the bracket ends.
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -39,7 +39,7 @@ public class BracketConfig
     [JsonPropertyName("bracketid")] public long BracketId { get; set; }
     [JsonPropertyName("map")] public string? Map { get; set; }
     [JsonPropertyName("first_to")] public int FirstTo { get; set; } = 3;
-    [JsonPropertyName("loser_action")] public string LoserAction { get; set; } = "spectate";
+    [JsonPropertyName("loser_action")] public string LoserAction { get; set; } = "kick";
     [JsonPropertyName("players")] public List<string> Players { get; set; } = new();
     [JsonPropertyName("events_url")] public string EventsUrl { get; set; } = "";
     [JsonPropertyName("events_auth")] public string EventsAuth { get; set; } = "";
@@ -67,12 +67,19 @@ class Match
     public required ulong A, B;           // A plays T, B plays CT
     public int WinsA, WinsB;
     public ulong Winner, Loser;
+    public bool Void;                     // nobody was left in it, so nobody goes through
+    // two-arena map only: where this arena is in its duel (TwinCourts.cs)
+    public Phase Phase;
+    public DateTime At;                   // when the phase ends
+    public int Tries;
+    public bool FraggedA, FraggedB;       // killed by the opponent in this duel
+    public bool Checked;                  // the weapon check of this duel is done
 }
 
-public class SpinBracket : BasePlugin
+public partial class SpinBracket : BasePlugin
 {
     public override string ModuleName => "SpinBracket";
-    public override string ModuleVersion => "0.4.0";
+    public override string ModuleVersion => "0.6.0";
     public override string ModuleAuthor => "SpinCounter";
     public override string ModuleDescription => "4-player bracket (two semifinals and a final) on one server";
 
@@ -133,14 +140,18 @@ public class SpinBracket : BasePlugin
         AddCommand("spin_watch_url", "Report no-shows of a MatchZy match: spin_watch_url <url> <auth header value>", OnWatchUrl);
         AddCommand("spin_bracket_cancel", "Cancel the running bracket", (caller, info) => { if (caller == null) Cancel("canceled from console"); });
         AddCommandListener("jointeam", OnJoinTeam);
+        foreach (var command in new[]{"spec_next","spec_prev","spec_mode","spec_player","spec_goto","spec_pos","kill","explode"})   // a player who keeps dying at the spawn would get the bracket canceled
+            AddCommandListener(command, (p, cmd) => twin && p != null ? HookResult.Handled : HookResult.Continue);
         AddCommand("spin_bracket_status", "Show the bracket state", (caller, info) => { if (caller == null) Console.WriteLine(StatusLine()); });
         RegisterEventHandler<EventPlayerConnectFull>(OnConnectFull);
         RegisterEventHandler<EventPlayerSpawn>(OnSpawn);
         foreach (var (cmd, rifle) in RifleCommands)
             AddCommand("css_" + cmd, "Spawn with the " + rifle.Name, (caller, info) => ChooseRifle(caller, rifle.Item, rifle.Name));
         RegisterEventHandler<EventPlayerDisconnect>(OnDisconnect);
+        RegisterEventHandler<EventPlayerDeath>(OnCourtDeath);
+        RegisterListener<Listeners.CheckTransmit>(FilterCourts);
         RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
-        RegisterEventHandler<EventRoundStart>((ev, info) => { awaitRoundStart = false; roundStartedAt = DateTime.UtcNow; stallBroken = false; return HookResult.Continue; });
+        RegisterEventHandler<EventRoundStart>((ev, info) => { awaitRoundStart = false; roundStartedAt = DateTime.UtcNow; stallBroken = false; OnCourtRoundStart(); return HookResult.Continue; });
         RegisterEventHandler<EventCsWinPanelMatch>(OnGameOver);
         AddTimer(2f, Enforce, TimerFlags.REPEAT);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
@@ -164,28 +175,38 @@ public class SpinBracket : BasePlugin
         if (AwpMode) { p.PrintToChat(" \x04[SpinCounter]\x01 This table is AWP only."); return; }
         rifles[p.SteamID] = item;
         p.PrintToChat($" \x04[SpinCounter]\x01 You now spawn with the {name}.");
-        if (p.PawnIsAlive) Equip(p);
+        if (!twin && p.PawnIsAlive) Equip(p);
     }
 
     HookResult OnSpawn(EventPlayerSpawn ev, GameEventInfo info)
     {
         var p = ev.Userid;
         if (cfg == null || p == null || !p.IsValid) return HookResult.Continue;
-        // the pawn is not ready during the event itself
-        AddTimer(0.1f, () => { if (cfg != null && p.IsValid && p.PawnIsAlive) Equip(p); });
+        // On the two-arena map players are equipped when they are placed; a late spawn event must not strip their weapons.
+        var run = cfg;
+        if (!twin) AddTimer(0.1f, () => { if (!twin && cfg == run && p.IsValid && p.PawnIsAlive) Equip(p); });
         return HookResult.Continue;
     }
 
     // Knife, the side's pistol, kevlar and helmet, and the chosen rifle (or the AWP), the same every round.
+    string Primary(CCSPlayerController p) =>
+        AwpMode ? "weapon_awp" : !p.IsBot && rifles.TryGetValue(p.SteamID, out var r) ? r : "weapon_ak47";
+
     void Equip(CCSPlayerController p)
     {
         if (p.Team != CsTeam.Terrorist && p.Team != CsTeam.CounterTerrorist) return;
-        var rifle = AwpMode ? "weapon_awp" : !p.IsBot && rifles.TryGetValue(p.SteamID, out var r) ? r : "weapon_ak47";
+        var rifle = Primary(p);
         p.RemoveWeapons();
         p.GiveNamedItem("weapon_knife");
         p.GiveNamedItem(p.Team == CsTeam.Terrorist ? "weapon_glock" : "weapon_hkp2000");
         p.GiveNamedItem("item_assaultsuit");
         p.GiveNamedItem(rifle);
+    }
+
+    void Eliminate(ulong id)
+    {
+        roster.Remove(id); // Reject reconnects until the next bracket loads its own roster.
+        if (Find(id) is { } p) Kick(p, "Eliminated in semifinal");
     }
 
     void OnMapStart(string name)
@@ -275,6 +296,7 @@ public class SpinBracket : BasePlugin
         foreach (var p in Players())
             if (!roster.Contains(p.SteamID)) Kick(p, "Not in this bracket");
             else p.ChangeTeam(CsTeam.Spectator);
+        if (SetupCourts()) return;
         Send(new { @event = "spin_bracket_loaded", players = cfg.Players });
         TryStartCurrent();
     }
@@ -335,6 +357,7 @@ public class SpinBracket : BasePlugin
     void Enforce()
     {
         if (cfg == null || waitingForMap) return;
+        if (twin) { SeatWaiting(); return; }
         var m = Current();
         foreach (var p in Players())
         {
@@ -370,6 +393,7 @@ public class SpinBracket : BasePlugin
         var p = ev.Userid;
         if (cfg == null || p == null || !p.IsValid || p.IsBot) return HookResult.Continue;
         if (!roster.Contains(p.SteamID)) { Kick(p, "Not in this bracket"); return HookResult.Continue; }
+        if (twin) return HookResult.Continue;
         var id = p.SteamID;
         if (disconnectTimers.Remove(id, out var t)) t.Kill();
         if (awaySince.Remove(id, out var since)) awayUsed[id] = awayUsed.GetValueOrDefault(id) + (DateTime.UtcNow - since).TotalSeconds;
@@ -393,7 +417,7 @@ public class SpinBracket : BasePlugin
     {
         var p = ev.Userid;
         var id = ev.Xuid != 0 ? ev.Xuid : p?.SteamID ?? 0;
-        if (cfg == null || !roster.Contains(id)) return HookResult.Continue;
+        if (twin || cfg == null || !roster.Contains(id)) return HookResult.Continue;
         var m = Current();
         if (live && m != null && (id == m.A || id == m.B))
         {
@@ -427,7 +451,7 @@ public class SpinBracket : BasePlugin
     void TryStartCurrent()
     {
         var m = Current();
-        if (cfg == null || m == null || live || waitingForMap) return;
+        if (twin || cfg == null || m == null || live || waitingForMap) return;
         if (!EnsureBots(m)) { AddTimer(3f, TryStartCurrent); return; }
         var a = FindIn(m, m.A); var b = FindIn(m, m.B);
         if (a == null || b == null)                   // wait until both players are on the server
@@ -476,7 +500,7 @@ public class SpinBracket : BasePlugin
     HookResult OnRoundEnd(EventRoundEnd ev, GameEventInfo info)
     {
         var m = Current();
-        if (cfg == null || m == null || !live || paused || awaitRoundStart) return HookResult.Continue;
+        if (twin || cfg == null || m == null || !live || paused || awaitRoundStart) return HookResult.Continue;
         if (FindIn(m, m.A) == null || FindIn(m, m.B) == null) return HookResult.Continue;
         // A leaving player "dies" and ends the round before we hear about the disconnect, so decide one second later.
         var winnerSide = ev.Winner;
@@ -509,10 +533,12 @@ public class SpinBracket : BasePlugin
         Send(new { @event = "spin_match_end", match = m.Name, winner = m.Winner.ToString(), loser = m.Loser.ToString(), score = new[] { m.WinsA, m.WinsB }, forfeit });
         var kickLoser = cfg.LoserAction == "kick" && m.Name != "final";
         var loserId = m.Loser; var winnerId = m.Winner;
+        if (kickLoser) Eliminate(loserId);
+        var run = cfg;
         AddTimer(2f, () =>
         {
-            var loser = Find(loserId);
-            if (loser != null) { if (kickLoser) Kick(loser, "Eliminated"); else loser.ChangeTeam(CsTeam.Spectator); }
+            if (cfg != run) return;
+            if (!kickLoser) Find(loserId)?.ChangeTeam(CsTeam.Spectator);
             Find(winnerId)?.ChangeTeam(CsTeam.Spectator);
             if (cfg != null) Server.ExecuteCommand("mp_warmuptime 9999; mp_warmup_start");
         });
@@ -554,6 +580,7 @@ public class SpinBracket : BasePlugin
 
     void Finish()
     {
+        StopCourts();
         foreach (var t in disconnectTimers.Values) t.Kill();
         disconnectTimers.Clear(); awaySince.Clear(); awayUsed.Clear();
         noShowTimer?.Kill(); noShowTimer = null;

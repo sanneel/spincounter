@@ -1107,8 +1107,8 @@
     by("ready").disabled=by("leave").disabled=busy;
     const active=["waiting","playing","complete","error"].includes(t.phase);
     show("matchBox",active);
-    // in a one-server bracket everyone joins the same server right away (spectators watch until their match)
-    const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&validAddress(address);
+    // in a one-server bracket everyone joins the same server right away; a player who is out was removed from it
+    const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&!t.out&&validAddress(address);
     show("connection",connectable);
     // time to join is short, so the server goes above the wheel once it has landed
     by("tableView").classList.toggle("join",connectable&&spin&&!t.out&&by("stage").classList.contains("landed"));
