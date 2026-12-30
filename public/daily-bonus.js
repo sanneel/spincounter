@@ -4,7 +4,7 @@
 // picked pack, then the other two. A dot on the sidebar button shows when packs are ready.
 (()=>{
  "use strict";
- // text with a $ amount gets the coin icon (promo-terms.js: coins)
+ // text with a $ amount gets the coin icon (coin.js: coins)
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null){if(/\$\d/.test(text))n.append(window.coins(text));else n.textContent=text;}if(cls)n.className=cls;return n;};
  const cents=c=>"$"+(c/100).toFixed(2);
  const pct=x=>(x*100<1?(x*100).toFixed(1):Math.round(x*100))+"%";
@@ -67,8 +67,19 @@
  function btn(text,onclick,href){const b=el(href?"a":"button",text,"db-btn");if(href)b.href=href;else{b.type="button";b.onclick=onclick;}return b;}
  function ready(){return Boolean(data?.signedIn&&data.daily?.on&&!data.daily.needsDeposit&&!data.daily.nextAt);}
  function dot(){document.querySelectorAll('[data-action="daily"]').forEach(b=>b.classList.toggle("db-ready",ready()));}
- async function load(){
-  try{const r=await fetch("/api/promo",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"}});if(r.ok)data=await r.json();}catch{}
+ // /api/promo for the whole page: the daily bonus and the promotions page share one copy, and asks
+ // made at the same moment become one request. maxAge: how old (ms) a copy may be; forget() after a change.
+ let promoReq=null,promoAt=0;
+ window.spinPromoData=Object.assign((maxAge=0)=>{
+  if(promoReq&&(!promoAt||Date.now()-promoAt<maxAge))return promoReq;
+  promoAt=0;
+  const req=promoReq=fetch("/api/promo",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"}})
+   .then(r=>r.ok?r.json():null).catch(()=>null)
+   .then(d=>{if(promoReq===req){if(d)promoAt=Date.now();else promoReq=null;}return d;});
+  return req;
+ },{forget(){promoReq=null;}});
+ async function load(maxAge=0){
+  const d=await window.spinPromoData(maxAge);if(d)data=d;
   dot();
  }
  function drawRules(){
@@ -88,16 +99,16 @@
   const d=data?.daily,on=ready();
   stages.forEach(b=>{b.disabled=!on;b.classList.toggle("ready",on);b.classList.toggle("locked",!on);});
   action.replaceChildren();drawRules();
-  if(!data||!d?.on){status.textContent="There is no daily bonus right now.";return;}
-  if(!data.signedIn){status.textContent="Sign in and pick a pack of coins every 24 hours.";action.append(btn("Sign in with Steam",null,"/auth/steam"));return;}
-  if(d.needsDeposit){status.textContent="Top up once to unlock a free pick every 24 hours.";action.append(btn("Top Up",null,"/wallet"));return;}
+  if(!data||!d?.on){status.textContent="No daily bonus right now";return;}
+  if(!data.signedIn){status.textContent="";action.append(btn("Sign in with Steam",null,"/auth/steam"));return;}
+  if(d.needsDeposit){status.textContent="Unlocks with your first top up";action.append(btn("Top Up",null,"/wallet"));return;}
   if(d.nextAt){
    const upd=()=>{const ms=d.nextAt-Date.now();if(ms<=0){d.nextAt=0;draw();dot();return;}status.replaceChildren(el("span","Next pick in "),el("b",left(ms),"db-clock"));};
    upd();tick=setInterval(upd,1000);
    if(d.last)action.append(el("p","Your last pack: "+cents(d.last.cents),"db-note"));
    return;
   }
-  status.textContent="Pick a pack. Only one opens for you.";
+  status.textContent="Pick a pack";
  }
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  async function open(choice){
@@ -110,7 +121,7 @@
    const mine=stages[choice];
    mine.querySelector(".db-coin b").textContent="+"+cents(r.cents);
    mine.classList.remove("opening");mine.classList.add("opened");
-   data={...data,...r.view,signedIn:true};dot();
+   data={...data,...r.view,signedIn:true};window.spinPromoData.forget();dot();
    await wait(700);
    status.replaceChildren(el("span","You got "),el("b",cents(r.cents),"db-won"),el("span"," bonus"));
    // then the other two open, one after the other
@@ -124,8 +135,8 @@
    const best=Math.max(...r.packs),beat=r.packs.map((c,i)=>i!==choice&&c>r.cents?i:-1).filter(i=>i>=0);
    if(beat.length){const k=beat.sort((a,b)=>r.packs[b]-r.packs[a])[0];
     status.replaceChildren(el("span","So close! The "+PACKS[k].name.toLowerCase()+" pack had "),el("b",cents(r.packs[k]),"db-won"));}
-   else if(r.cents===best&&r.packs.filter(c=>c===best).length===1)status.replaceChildren(el("b","Best pick! ","db-won"),el("span","You got "+cents(r.cents)+", the top pack today."));
-   action.replaceChildren(el("p","Bonus balance: "+cents(Math.round(data.bonus.balance*100))+". Come back tomorrow and pick again.","db-note"));
+   else if(r.cents===best&&r.packs.filter(c=>c===best).length===1)status.replaceChildren(el("b","Best pick! ","db-won"),el("span","You got "+cents(r.cents)));
+   action.replaceChildren(el("p","Bonus balance: "+cents(Math.round(data.bonus.balance*100)),"db-note"));
   }catch(x){reset();status.textContent=x.message;await load();setTimeout(draw,1500);}
   finally{busy=false;}
  }
@@ -134,9 +145,8 @@
   async open(){
    if(!dlg.isConnected)document.body.append(dlg);
    reset();status.textContent="";action.replaceChildren();
-   dlg.showModal();await load();draw();
+   dlg.showModal();await load(5000);draw();
   },
-  refresh:load,
  };
- document.addEventListener("DOMContentLoaded",()=>{load();setInterval(()=>{if(!dlg.open)load();},60e3);});
+ document.addEventListener("DOMContentLoaded",()=>{load();setInterval(()=>{if(!dlg.open)load(5000);},60e3);});
 })();

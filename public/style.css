@@ -4,8 +4,9 @@
    lobby.css draws the shell, chips and match cards; this file has the shared parts, the account pages and the match room. */
 @font-face{font-family:SprintDisplay;src:url(/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Club;src:url(/fonts/archivo-latin-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
-@font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-web.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-bold.woff2) format("woff2");font-weight:600 900;font-display:swap}
+/* unicode-range: the Georgian font is downloaded only when a page shows Georgian letters */
+@font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-web.woff2) format("woff2");font-weight:400;font-display:swap;unicode-range:U+10A0-10FF,U+1C90-1CBF,U+2D00-2D2F}
+@font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-bold.woff2) format("woff2");font-weight:600 900;font-display:swap;unicode-range:U+10A0-10FF,U+1C90-1CBF,U+2D00-2D2F}
 
 :root{
  color-scheme:dark;
@@ -36,19 +37,19 @@ h3{font-size:17px;font-weight:700}
 .card{border-radius:var(--r-lg);background:var(--surface)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* buttons: 44px pills; one orange main action, the rest quiet */
-.btn{appearance:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:var(--raised);color:var(--ink);font:800 14px/1.2 var(--text);text-decoration:none;cursor:pointer;white-space:nowrap;transition:background-color .15s,color .15s,transform .1s}
-.btn:hover{background:var(--raised-hover)}
+/* buttons: round, 42px; one solid orange action, quiet dark ones */
+.btn{--ease:cubic-bezier(.4,0,.2,1);appearance:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.4em;min-height:42px;padding:0 19px;border:1px solid transparent;border-radius:999px;background:#262626;color:var(--ink);font:750 15px/1 var(--text);letter-spacing:0;text-decoration:none;cursor:pointer;white-space:nowrap;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),transform .1s var(--ease)}
+.btn:hover{background:#363636}
 .btn:active{transform:scale(.98)}
-.btn.primary{background:var(--accent);color:var(--on-accent)}
+.btn.primary{background:var(--accent);color:var(--on-accent);font-weight:850}
 .btn.primary:hover{background:var(--accent-hover)}
-.btn.big{width:100%;min-height:54px;font-size:17px}
-.btn.sm{min-height:36px;padding:0 15px;font-size:13px}
-.btn.ghost{background:transparent;color:var(--ink-2)}
-.btn.ghost:hover{background:var(--raised);color:var(--ink)}
+.btn.big{width:100%;min-height:48px;font-size:17px}
+.btn.sm{min-height:36px;padding:0 15px;font-size:14px}
+.btn.ghost{background:transparent}
+.btn.ghost:hover{background:var(--raised-hover)}
+.btn:disabled,.btn.primary:disabled{background:var(--raised);color:var(--muted);cursor:default;transform:none}
 .btn.danger{color:var(--loss)}
 .btn.danger:hover{background:var(--err-tint)}
-.btn:disabled{background:var(--raised);color:#8a8a8a;cursor:default;transform:none}
 /* an on and off setting; a disabled one says why in words */
 .switch{appearance:none;flex:none;position:relative;width:48px;height:28px;padding:0;border:0;border-radius:14px;background:var(--raised-hover);font-size:0;cursor:pointer;transition:background-color .15s}
 .switch::after{content:"";position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
@@ -72,10 +73,6 @@ h3{font-size:17px;font-weight:700}
 .opt:hover{background:var(--raised-hover)}
 .opt[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .opt-sub{font-size:12px;font-weight:400;color:var(--muted)}
-.choice.seg{gap:3px;padding:4px;border-radius:22px;background:var(--sunk)}
-.seg .opt{min-height:36px;padding:0 14px;border-radius:18px;background:none;color:var(--ink-2);font-size:13px}
-.seg .opt:hover{color:var(--ink)}
-.seg .opt[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .field+.field{margin-top:24px}
 .field-label{margin-bottom:8px;font-size:13px;font-weight:700;color:var(--muted)}
 
@@ -206,7 +203,8 @@ h3{font-size:17px;font-weight:700}
 .room-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-top:16px;padding:24px}
 .room-title{min-width:0}
 .room-title h1{font-size:clamp(28px,2.6vw,40px)}
-.tv-meta{display:flex;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:14px;font-weight:600}
+.tv-meta{display:flex;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:14px;font-weight:600;align-items:center}
+.tv-meta li:has(.lv-ends){display:flex;align-items:center}
 .tv-meta li+li::before{content:"\00B7";margin:0 8px}
 .room-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:10px}
 .room-tools:empty{display:none}
@@ -218,7 +216,7 @@ h3{font-size:17px;font-weight:700}
 .steps li.current{background:#ff78221a;color:var(--accent-text)}
 .steps li.current::before{background:var(--accent);color:var(--on-accent)}
 .room-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px;margin-top:12px;align-items:start}
-.room-main,.room-side{display:grid;gap:12px}
+.room-main,.room-side{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .tv-status{padding:14px 18px;border-radius:var(--r);background:var(--surface);font-size:14px;font-weight:700}
 .tv-status:empty{display:none}
 .tv-status.bad{background:var(--err-tint);color:var(--loss)}
@@ -300,13 +298,13 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 16
 .flag-note p{margin:4px 0 0;font-size:14px;color:var(--ink-2)}
 .ptag{margin-left:8px;padding:2px 8px;border-radius:999px;background:#3a2f0c;color:var(--warn);font-size:11px;font-weight:750;vertical-align:1px}
 
-/* FACEIT level */
-/* FACEIT's level steps: 1 grey, 2-3 green, 4-7 yellow, 8-9 orange, 10 red */
-.l1{--lv:#eeeeee}.l2{--lv:#1ce400}.l4{--lv:#ffc800}.l8{--lv:#ff6309}.l10{--lv:#fe1f00}
-.lvl{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--lv);color:var(--lv);font-size:11px;font-weight:800;line-height:1}
-.lvl-top{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px 0 12px;border-radius:999px;background:#161616;color:var(--muted);text-decoration:none;font-size:11px;font-weight:700}
-.lvl-top b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--lv);color:var(--lv);font-size:12px;font-weight:800}
-.lvl-big{display:inline-grid;place-items:center;flex:none;width:56px;height:56px;border-radius:50%;box-shadow:inset 0 0 0 3px var(--lv);color:var(--lv);font-size:24px;font-weight:800}
+/* FACEIT level badge (levels.js) */
+.fc-lvl{flex:none;display:inline-block;width:28px;height:28px;vertical-align:middle}
+.lvl-top .fc-lvl{width:30px;height:30px}
+.lvl-top{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 3px 0 12px;border-radius:999px;background:#161616;color:var(--muted);text-decoration:none;font-size:11px;font-weight:700}
+.lvl-top b{display:inline-flex}
+.lvl-big{display:inline-grid;place-items:center;flex:none;width:60px;height:60px;border-radius:50%;background:#131213;color:var(--muted);font-size:24px;font-weight:800}
+.lvl-big .fc-lvl{width:60px;height:60px}
 .fc-row{display:flex;align-items:center;gap:16px;margin-top:14px}
 .fc-stats{display:grid;gap:2px;margin-top:14px}
 .fc-stats div{display:flex;align-items:center;justify-content:space-between;min-height:34px;font-size:14px}
@@ -321,8 +319,8 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 16
  .pf-side{grid-template-columns:repeat(auto-fit,minmax(270px,1fr));align-items:start}
 }
 @media (max-width:960px){
- .room-grid{grid-template-columns:1fr}
- .room-side{grid-template-columns:1fr 1fr}
+ .room-grid{grid-template-columns:minmax(0,1fr)}
+ .room-side{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:760px){
  h1{font-size:34px}
@@ -355,7 +353,7 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 16
  .cash>.btn{grid-column:1/-1;grid-row:2}
  .room-head{padding:16px}
  .steps li{flex-direction:column;gap:4px;padding:10px 4px;font-size:12px;text-align:center}
- .room-side{grid-template-columns:1fr}
+ .room-side{grid-template-columns:minmax(0,1fr)}
  .panel{padding:18px}
  .bm{grid-template-columns:1fr;gap:4px;padding:10px 12px}
 }

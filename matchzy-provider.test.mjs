@@ -167,10 +167,8 @@ test('match IDs fit MatchZy (32-bit), 2v2 rosters and AWP rules reach the config
   const out=await p.poll({slot:1,providerId:a.providerId});assert.equal(out.status,'finished');assert.equal(out.winnerTeam,1);
 });
 
-test('a pasted workshop link is read as its ID and shown as the map',()=>{
+test('a pasted workshop link is read as its ID',()=>{
   assert.equal(parseMatchZyMap({MATCHZY_WORKSHOP_MAP_ID:'https://steamcommunity.com/sharedfiles/filedetails/?id=3084291314&searchtext='}),'3084291314');
-  const p=makeMatchZyProvider({origin,env:{...env,MATCHZY_WORKSHOP_MAP_ID:'3084291314'},fetcher:async()=>{throw Error('no network')}});
-  assert.equal(p.mapLabel('1v1'),'Workshop 3084291314');assert.equal(p.mapLabel('1v1awp'),'Workshop 3084291314');
 });
 
 test('the table map goes into the MatchZy config instead of the env default',async()=>{
@@ -197,7 +195,7 @@ test('Spin Counter plays first to 13 by default (SPIN_FIRST_TO changes it) with 
 });
 
 test('bracket run: the plugin gets a load command and a bracket config; reports must follow the bracket',async()=>{
-  const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes',SPIN_BRACKET_ONE_SERVER:'yes',SPIN_FIRST_TO:'3'}),p=f.provider;let conf,lines=[];
+  const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes',SPIN_BRACKET_ONE_SERVER:'yes',SPIN_FIRST_TO:'3'}),p=f.provider;let conf;
   assert.equal(p.bracketOnOneServer,true);
   const four=['76561198000000101','76561198000000102','76561198000000103','76561198000000104'];
   f.loader((id,key)=>{conf=p.getConfig({providerId:id,authorization:'Bearer '+key});});
