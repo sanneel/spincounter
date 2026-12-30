@@ -82,14 +82,17 @@
    const [x1,y1]=pt(i*step,r),[x2,y2]=pt((i+1)*step,r);
    const path=document.createElementNS(ns,"path");path.setAttribute("d","M0 0L"+x1+" "+y1+"A"+r+" "+r+" 0 0 1 "+x2+" "+y2+"Z");
    path.setAttribute("class","seg "+(i%2?"b":"a")+(x.amount===top?" top":""));g.append(path);
-   const [tx,ty]=pt((i+.5)*step,62),t=document.createElementNS(ns,"text");
-   // labels run outward from the hub
-   t.setAttribute("x",tx);t.setAttribute("y",ty);t.setAttribute("transform","rotate("+((i+.5)*step-90)+" "+tx+" "+ty+")");t.textContent=money(x.amount);g.append(t);
+   const [tx,ty]=pt((i+.5)*step,70),t=document.createElementNS(ns,"text"),at=document.createElementNS(ns,"g");
+   // the label turns against the wheel (turnWheel), so it is always upright
+   at.setAttribute("transform","translate("+tx+" "+ty+")");t.setAttribute("class","wtext");t.style.transform="rotate("+-turned+"deg)";t.textContent=money(x.amount);at.append(t);g.append(at);
   });
   const hub=document.createElementNS(ns,"circle");hub.setAttribute("r","18");hub.setAttribute("class","hub");g.append(hub);
   const rim=document.createElementNS(ns,"circle");rim.setAttribute("r","103");rim.setAttribute("class","rim");
   const ptr=document.createElementNS(ns,"path");ptr.setAttribute("d","M-10 -114L10 -114L0 -92Z");ptr.setAttribute("class","ptr");
   svg.append(rim,g,ptr);return svg;
+ }
+ function turnWheel(svg,deg,transition){
+  for(const x of svg.querySelectorAll(".wheel-rot,.wtext")){x.style.transition=transition;x.style.transform="rotate("+(x.classList.contains("wtext")?-deg:deg)+"deg)";}
  }
  function wheelWidget(p){
   const w=p.depositWheel,box=el("div","","promo-cta wheel-cta");
@@ -106,7 +109,7 @@
      // land the middle of the winning segment under the pointer, after a few full turns
      const target=360-(r.segment+.5)*step+(Math.random()-.5)*step*.6;
      turned+=360*6+((target-turned%360)+360)%360;
-     const g=stage.querySelector(".wheel-rot");g.style.transition="transform 4.6s cubic-bezier(.12,.6,.1,1)";g.style.transform="rotate("+turned+"deg)";
+     turnWheel(stage,turned,"transform 4.6s cubic-bezier(.12,.6,.1,1)");
      setTimeout(()=>{msg.replaceChildren(window.coins("You won "+money(r.prize)+" in bonus."));msg.classList.add("win");setTimeout(()=>setData(r.view),1800);},4700);
     }catch(x){msg.textContent=x.message;go.disabled=false;}
    };

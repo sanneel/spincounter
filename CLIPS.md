@@ -45,7 +45,7 @@ The video sits in the right half of the banner, behind a soft fade on its left e
 | `banner-inferno.mp4` | top half of `duo3.avif` | Heat haze, flames flickering in the background. |
 | `banner-arctic.mp4` | bottom half of `duo3.avif` | Snow drifting, light wind on the gear. |
 
-These clips belong to the deposit bonus slides, which are kept in `public/promo.js` but not shown now. The lobby shows the 1v1 and 5v5 slides (`matches`). The slide names in `public/promo.js` decide the clip names: a new offer called "Night Ops" would use `banner-night-ops.mp4`.
+These clips belong to the bonus slides: one of the `fighters` in `public/promo.js` stands on the first top-up slide, another one on every visit, and Frost is on the Daily Bonus slide. A slide shows only while its bonus is on. The 5v5, SpinCounter and 1v1 slides (`matches`) have no clip. The slide names in `public/promo.js` decide the clip names: a new offer called "Night Ops" would use `banner-night-ops.mp4`.
 
 ### Game-mode cards: 640 × 360 (16:9), up to about 600 KB
 
