@@ -1,10 +1,12 @@
 # NOWPayments deposits
 
-Players deposit BTC, LTC or USDT on Tron (TRC20) or BNB Smart Chain (BEP20) through NOWPayments. The code is `nowpayments.mjs`. Nothing here sends money out on its own; withdrawals are described at the end.
+Players deposit in 30 coins through NOWPayments: USDT and USDC on several networks, BTC, LTC, ETH, SOL, BNB, TRX, TON, XRP and more. The list is `COINS` in `nowpayments.mjs`. Nothing here sends money out on its own; withdrawals are described at the end.
 
 1 USD = 1 S$. A deposit is a whole amount from 10 to 5000 USD, up to 10 a day per player. Once NOWPayments says `finished`, the player gets the USD amount they asked for.
 
 The player pays NOWPayments' fees on top of that amount (`is_fee_paid_by_user`). NOWPayments then always holds the price for 10 minutes and marks the payment `expired` if nothing arrived. The popup counts the time down and hides the address when it is up. Coins seen after that still move the deposit on.
+
+To add a coin, put its NOWPayments code, name and network into `COINS` and its picture into `public/deposit.js` (`GLYPH`, `DRAW`). It must be switched on in the NOWPayments dashboard and be in `GET /v1/currencies?fixed_rate=true`. The server reads that list every 10 minutes and hides the coins NOWPayments has paused. XRP comes with a destination tag, which the popup shows next to the address. Each coin also has its own smallest payment at NOWPayments, sometimes above 10 USD; then the player is asked for a larger amount. Withdrawals keep their own four coins (`OUT` in `payouts.mjs`).
 
 The popup is only needed to copy the address. The player can close it and use the site; it also closes by itself when the payment is seen. A card in the corner then says how the payment is doing: waiting (with a button back to the address), seen, added to the balance, time is up, or being checked by hand. Someone who left the site sees the result on the next visit in the same browser.
 

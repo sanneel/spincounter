@@ -7,12 +7,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import vm from 'node:vm';
 import {build} from './server.mjs';
-import {parseNowpayments,sign,PER_DAY} from './nowpayments.mjs';
+import {parseNowpayments,sign,PER_DAY,COINS} from './nowpayments.mjs';
 
 const HOST='76561198000000101',PLAYER='76561198000000102',OTHER='76561198000000103';
 const KEY='test-api-key-value',SECRET='test-ipn-secret-value',SANDBOX='https://api-sandbox.nowpayments.io';
 const ENV={LOCAL_TEST_LOGIN:'yes',ADMIN_STEAMID:HOST,NOWPAYMENTS_API_KEY:KEY,NOWPAYMENTS_IPN_SECRET:SECRET,NOWPAYMENTS_BASE_URL:SANDBOX};
-const RATE={btc:50000,ltc:100,usdttrc20:1,usdtbsc:1},NETWORK={btc:'btc',ltc:'ltc',usdttrc20:'trx',usdtbsc:'bsc'};
+const RATE={btc:50000,ltc:100,usdttrc20:1,usdtbsc:1,xrp:2},NETWORK={btc:'btc',ltc:'ltc',usdttrc20:'trx',usdtbsc:'bsc',xrp:'xrp'};
 
 function fakeNp(){
  const np={payments:new Map(),calls:[],down:false,hold:0,waiting:[],next:5000000001,fee:0,
@@ -23,9 +23,10 @@ function fakeNp(){
    if(np.down)throw new TypeError('fetch failed');
    if(o.method==='POST'&&path==='/v1/payment'){
     if(body.price_amount<12&&body.pay_currency==='btc')return json(400,{status:false,statusCode:400,code:'AMOUNT_MINIMAL_ERROR',message:'amountTo is too small'});
-    const id=np.next++,p={payment_id:String(id),payment_status:'waiting',pay_address:'addr-'+id,price_amount:body.price_amount,price_currency:'usd',pay_amount:body.price_amount/RATE[body.pay_currency],actually_paid:0,pay_currency:body.pay_currency,order_id:body.order_id,network:NETWORK[body.pay_currency]};
+    const id=np.next++,p={payment_id:String(id),payment_status:'waiting',pay_address:'addr-'+id,price_amount:body.price_amount,price_currency:'usd',pay_amount:body.price_amount/RATE[body.pay_currency],actually_paid:0,pay_currency:body.pay_currency,order_id:body.order_id,network:NETWORK[body.pay_currency],...(body.pay_currency==='xrp'?{payin_extra_id:4455}:{})};
     np.payments.set(String(id),p);return json(201,p);
    }
+   if(path==='/v1/currencies?fixed_rate=true')return np.taken?json(200,{currencies:np.taken.map(currency=>({currency,min_amount:1}))}):json(500,{});
    const est=path.match(/^\/v1\/estimate\?amount=(\d+)&currency_from=usd&currency_to=(\w+)$/);
    if(est)return np.noEstimate?json(500,{}):json(200,{estimated_amount:est[1]/RATE[est[2]]/(1+np.fee)});
    if(np.hold)await new Promise(r=>{if(np.waiting.push(r)===np.hold)for(const go of np.waiting.splice(0))go();});
@@ -76,7 +77,7 @@ test('create: sign-in, amount, coin and daily limit are checked, and a refused p
  const {np,call,deposit}=await setup(t),ask=body=>call(PLAYER,'/api/deposits/create',body);
  assert.equal((await call('nobody','/api/deposits/create',{amount:50,currency:'btc'})).status,401);
  for(const amount of [0,-5,9,5001,10.5,'50',null])assert.equal((await ask({amount,currency:'btc'})).status,400,String(amount));
- for(const currency of ['usdterc20','eth','constructor','',null,['btc']])assert.equal((await ask({amount:50,currency})).status,400,String(currency));
+ for(const currency of ['usdtnope','nope','constructor','',null,['btc']])assert.equal((await ask({amount:50,currency})).status,400,String(currency));
  assert.equal(np.calls.length,0);
  const small=await ask({amount:10,currency:'btc'});assert.equal(small.status,400);assert.match(small.body.error,/minimum/);
  np.down=true;assert.equal((await ask({amount:50,currency:'btc'})).status,502);np.down=false;
@@ -171,6 +172,27 @@ test('fees: each payment shows its own and corrects the number for its coin; wit
  np.fee=0;assert.equal((await deposit(100,'usdtbsc')).fee,0);assert.equal((await coin('usdtbsc')).net,0);
  np.fee=-.5;assert.equal((await deposit(100,'usdtbsc')).fee,null,'nonsense is not shown');assert.equal((await coin('usdtbsc')).net,0);
  np.noEstimate=true;assert.equal((await deposit(100,'usdtbsc')).fee,null);
+});
+
+test('coins: a network that needs a tag shows it; a coin NOWPayments pauses leaves the list and is refused',async t=>{
+ const {app,np,call,deposit,row}=await setup(t),keys=async()=>(await call(PLAYER,'/api/deposits')).body.coins.map(c=>c.key);
+ assert.deepEqual(await keys(),Object.keys(COINS));assert.ok(Object.keys(COINS).length>=30);
+ const d=await deposit(50,'xrp');assert.equal(d.memo,'4455');assert.equal(row(d.id).memo,'4455');assert.equal((await deposit(50,'ltc')).memo,null);
+ // no answer, or one without our coins, changes nothing
+ let clock=Date.now();t.mock.method(Date,'now',()=>clock);
+ await app.deposits.refresh();assert.equal((await keys()).length,Object.keys(COINS).length);
+ np.taken=['zzz'];clock+=11*60e3;await app.deposits.refresh();assert.equal((await keys()).length,Object.keys(COINS).length);
+ np.taken=['BTC','usdtbsc'];clock+=11*60e3;await app.deposits.refresh();assert.deepEqual(await keys(),['usdtbsc','btc']);
+ const made=np.payments.size,r=await call(PLAYER,'/api/deposits/create',{amount:50,currency:'xrp'});
+ assert.equal(r.status,409);assert.match(r.body.error,/paused/);assert.equal(np.payments.size,made);
+});
+
+test('every coin has its own picture in the top-up window',()=>{
+ const js=readFileSync(new URL('./public/deposit.js',import.meta.url),'utf8');
+ const glyphs=new Set([...js.slice(js.indexOf('const GLYPH'),js.indexOf('const DRAW')).matchAll(/^  (\w+):/gm)].map(m=>m[1]));
+ const draw=Object.fromEntries([...js.slice(js.indexOf('const DRAW'),js.indexOf('function mark')).matchAll(/(\w+):"([\w ]+)"/g)].map(m=>[m[1],m[2]]));
+ const seen=new Set();
+ for(const key of Object.keys(COINS)){const parts=draw[key]||key;for(const p of parts.split(' '))assert.ok(glyphs.has(p),key+' '+p);assert.ok(!seen.has(parts),key+' looks like another coin');seen.add(parts);}
 });
 
 test('the signature is HMAC-SHA512 over the body with every level of keys sorted',()=>{

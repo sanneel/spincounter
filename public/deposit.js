@@ -16,14 +16,37 @@
  // what a card says; several statuses are one thing to the player
  const PHASE={waiting:"wait",confirming:"seen",confirmed:"seen",sending:"seen",finished:"done",partially_paid:"check",expired:"late",failed:"over",refunded:"over",
   creating:"offer",pending:"offer",offer_sent:"offer",received:"hold",completed:"done",cancelled:"over"};
- const MARK={
-  btc:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#f7931a"/><path d="M19 14v20M16 14h10.5a4.8 4.8 0 0 1 0 9.6H19M27.5 23.6a5.2 5.2 0 0 1 0 10.4H16M21.500 10v4M26 10v4M21.500 34v4M26 34v4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  ltc:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#345d9d"/><path d="M24 11 18.500 34H33M15 27.500l14-5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  usdttrc20:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#26a17b"/><path d="M14 14.500h20M24 14.500V36" fill="none" stroke="#fff" stroke-width="4.500" stroke-linecap="round"/><ellipse cx="24" cy="23.500" rx="12" ry="3.600" fill="none" stroke="#fff" stroke-width="2.200"/><circle cx="37" cy="37" r="11" fill="#1f1f1f"/><circle cx="37" cy="37" r="9" fill="#e5302a"/><path d="m32.500 33.500 9-1-4 9.500z" fill="#fff"/></svg>',
-  usdtbsc:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#26a17b"/><path d="M14 14.500h20M24 14.500V36" fill="none" stroke="#fff" stroke-width="4.500" stroke-linecap="round"/><ellipse cx="24" cy="23.500" rx="12" ry="3.600" fill="none" stroke="#fff" stroke-width="2.200"/><circle cx="37" cy="37" r="11" fill="#1f1f1f"/><circle cx="37" cy="37" r="9" fill="#f0b90b"/><path d="m37 31.500 5.500 5.500-5.500 5.500-5.500-5.500z" fill="#15100e"/></svg>',
-  skins:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#ff7029"/><path d="M36 11c-9 2-16 7-20 15l5 5C29 27 34 20 36 11z" fill="#15100e"/><path d="m12.500 27 8.500 8.500M16 31.500 11.500 36" fill="none" stroke="#15100e" stroke-width="4" stroke-linecap="round"/></svg>',
+ // The coins and networks, drawn on a 48 grid. A coin that lives on several networks wears the network as a badge.
+ const disc=(fill,rest)=>'<circle cx="24" cy="24" r="24" fill="'+fill+'"/>'+rest,line=(d,w)=>'<path d="'+d+'" fill="none" stroke="#fff" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>',fill=(d,c="#fff")=>'<path d="'+d+'" fill="'+c+'"/>';
+ const GLYPH={
+  btc:disc("#f7931a",line("M19 14v20M16 14h10.5a4.8 4.8 0 0 1 0 9.6H19M27.5 23.6a5.2 5.2 0 0 1 0 10.4H16M21.5 10v4M26 10v4M21.5 34v4M26 34v4",3)),
+  bch:disc("#0ac18e",'<g transform="rotate(-24 24 24)">'+line("M19 14v20M16 14h10.5a4.8 4.8 0 0 1 0 9.6H19M27.5 23.6a5.2 5.2 0 0 1 0 10.4H16M21.5 10v4M26 10v4M21.5 34v4M26 34v4",3)+"</g>"),
+  ltc:disc("#345d9d",line("M24 11 18.5 34H33M15 27.5l14-5",4)),
+  usdt:disc("#26a17b",line("M14 14.5h20M24 14.5V36",4.5)+'<ellipse cx="24" cy="23.5" rx="12" ry="3.6" fill="none" stroke="#fff" stroke-width="2.2"/>'),
+  usdc:disc("#2775ca",line("M18.5 9.5a15.5 15.5 0 0 0 0 29M29.5 9.5a15.5 15.5 0 0 1 0 29",3)+line("M29 19.5c0-2.4-2.2-3.7-5-3.7s-5 1.3-5 3.9c0 5.4 10.2 2.8 10.2 8.4 0 2.7-2.3 4.1-5.2 4.1s-5.2-1.4-5.2-4M24 12.8v3M24 32.2v3",2.8)),
+  eth:disc("#627eea",fill("M24 7v12.6l10.6 4.7z","#ffffffa0")+fill("M24 7 13.4 24.3 24 19.6z")+fill("M24 32.7V41l10.6-14.6z","#ffffffa0")+fill("M24 41v-8.3l-10.6-6.3z")+fill("m24 30.6 10.6-6.3L24 19.6z","#ffffff50")+fill("m13.4 24.3 10.6 6.3v-11z","#ffffffa0")),
+  sol:disc("#17131f",fill("M17 13h20l-5.5 5.5h-20z","#19fb9b")+fill("M11.5 21.3h20l5.5 5.5H17z","#5a9bf0")+fill("M17 29.5h20L31.5 35h-20z","#b44bf5")),
+  trx:disc("#e5302a",line("m12 13.5 20 3.5 5 5-14 15zM12 13.5l12 9.5 8-6M24 23l-1 14M24 23l13-1",2.4)),
+  bnb:disc("#f0b90b",fill("m24 10 5.2 5.2L24 20.4l-5.2-5.2zM24 27.6l5.2 5.2L24 38l-5.2-5.2zM15.2 18.8l5.2 5.2-5.2 5.2L10 24zM32.8 18.8 38 24l-5.2 5.2-5.2-5.2zM24 20.9l3.1 3.1-3.1 3.1-3.1-3.1z")),
+  ton:disc("#0098ea",line("M14.5 15h19c1.5 0 2.3 1.6 1.5 2.9L24 36 13 17.9c-.8-1.3 0-2.9 1.5-2.9zM24 15v20",3)),
+  xrp:disc("#fff",'<path d="M13 13.5 18.5 19a7.8 7.8 0 0 0 11 0l5.5-5.5M13 34.5l5.5-5.5a7.8 7.8 0 0 1 11 0l5.5 5.5" fill="none" stroke="#15181b" stroke-width="4"/>'),
+  doge:disc("#c2a633",line("M18.5 13.5v21M15 24h11M15.5 13.5H23c6.5 0 10.5 4.2 10.5 10.5S29.5 34.5 23 34.5h-7.5",4)),
+  ada:disc("#0033ad",[[24,16.5,2.6],[24,31.5,2.6],[17.5,20.2,2.6],[30.5,20.2,2.6],[17.5,27.8,2.6],[30.5,27.8,2.6],[24,9.5,1.6],[24,38.5,1.6],[11.4,16.7,1.6],[36.6,16.7,1.6],[11.4,31.3,1.6],[36.6,31.3,1.6]].map(([x,y,r])=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#fff"/>').join("")),
+  avax:disc("#e84142",fill("M23 11.5c.5-.9 1.7-.9 2.2 0l3 5.4c.5 1 .5 2.1 0 3.1L20.7 33.5c-.6 1-1.6 1.6-2.8 1.6H12c-1 0-1.6-1-1.1-1.9zM30.2 25.7c.5-.9 1.8-.9 2.3 0l4.3 7.5c.5.9-.1 1.9-1.1 1.9H27c-1 0-1.6-1-1.1-1.9z")),
+  pol:disc("#8247e5",line("m17.5 16.5 5.5 3.2v6.6l-5.5 3.2-5.5-3.2v-6.6zM30.5 18.5l5.5 3.2v6.6l-5.5 3.2-5.5-3.2",3)),
+  arb:disc("#213147",line("M13.5 34 23 13M22 34l5.5-12",4)+'<path d="M26 13.5 35 34" fill="none" stroke="#28a0f0" stroke-width="4.5" stroke-linecap="round"/>'),
+  op:disc("#ff0420",'<ellipse cx="16" cy="24" rx="5" ry="6.5" fill="none" stroke="#fff" stroke-width="4"/>'+line("M27 31V17.5h5a4.3 4.3 0 0 1 0 8.6h-5",4)),
+  base:disc("#0052ff",fill("M24 10a14 14 0 1 1-13.9 15.7H28v-3.4H10.1A14 14 0 0 1 24 10z")),
+  skins:'<circle cx="24" cy="24" r="24" fill="#ff7029"/><path d="M36 11c-9 2-16 7-20 15l5 5C29 27 34 20 36 11z" fill="#15100e"/><path d="m12.5 27 8.5 8.5M16 31.5 11.5 36" fill="none" stroke="#15100e" stroke-width="4" stroke-linecap="round"/>',
  };
- const mark=key=>{const i=el("i","","dp-mark");i.innerHTML=MARK[key]||"";return i;};
+ // NOWPayments' code, where it is not the coin's own name: the coin and its network
+ const DRAW={usdttrc20:"usdt trx",usdtbsc:"usdt bnb",usdtton:"usdt ton",usdterc20:"usdt eth",usdtmatic:"usdt pol",usdtsol:"usdt sol",usdtarb:"usdt arb",usdtop:"usdt op",
+  usdc:"usdc eth",usdcsol:"usdc sol",usdcbase:"usdc base",usdcbsc:"usdc bnb",usdcmatic:"usdc pol",usdcarb:"usdc arb",usdcop:"usdc op",ethbase:"eth base",etharb:"eth arb",bnbbsc:"bnb",avaxc:"avax",maticmainnet:"pol"};
+ function mark(key){
+  const i=el("i","","dp-mark"),[coin,net]=(DRAW[key]||key).split(" ");
+  if(GLYPH[coin])i.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true">'+GLYPH[coin]+(net?'<circle cx="37" cy="37" r="11" fill="#1f1f1f"/><g transform="translate(28 28) scale(.375)">'+GLYPH[net]+"</g>":"")+"</svg>";
+  return i;
+ }
  // d.left is the server's count: this computer's clock may be wrong
  const timed=list=>{for(const d of list)d.ends=Date.now()+d.left;return list;};
  const payable=d=>d.status==="waiting"&&d.ends>Date.now();
@@ -61,7 +84,7 @@
  const bonusOf=n=>{const f=promo?.firstDeposit;return f?.available&&f.optedIn?Math.min(f.cap,Math.floor(n*f.percent/100)):0;};
 
  function coinPick(change){
-  const box=el("div","","dp-coins");box.setAttribute("role","radiogroup");box.setAttribute("aria-label","Coin and network");
+  const box=el("div","","dp-bag dp-coins");box.setAttribute("role","radiogroup");box.setAttribute("aria-label","Coin and network");
   for(const c of np.coins){
    const label=el("label","","dp-coin"),input=el("input"),name=el("span");
    input.type="radio";input.name="dpCoin";input.value=c.key;input.checked=c.key===coin;input.onchange=()=>{coin=c.key;change();};
@@ -90,7 +113,7 @@
  }
  function drawForm(){
   title.textContent="Top up balance";back.hidden=true;
-  const form=el("form","","dp-grid"),left=el("div","","dp-side"),right=el("div","","dp-pay"),bar=el("div","","dp-bar"),card=el("div","","dp-card");
+  const form=el("form","","dp-grid dp-long"),left=el("div","","dp-side"),right=el("div","","dp-pay"),bar=el("div","","dp-bar"),card=el("div","","dp-card");
   const field=el("label","","dp-amount"),input=el("input"),quick=el("div","","dp-quick"),total=el("div","","dp-total"),get=el("div","","dp-get"),go=el("button","","dp-go");
   payWays(bar);
   input.inputMode="numeric";input.autocomplete="off";input.value=amount;input.setAttribute("aria-label","Top up amount in USD");
@@ -165,7 +188,7 @@
  }
  function drawSkins(){
   title.textContent="Top up balance";back.hidden=true;freshBag=null;
-  const info=np.skins,form=el("form","","dp-grid dp-skinform"),left=el("div","","dp-side"),right=el("div","","dp-pay"),bar=el("div","","dp-bar"),total=el("div","","dp-total"),stack=el("div","","dp-stack"),get=el("div","","dp-get"),go=el("button","","dp-go");
+  const info=np.skins,form=el("form","","dp-grid dp-long dp-skinform"),left=el("div","","dp-side"),right=el("div","","dp-pay"),bar=el("div","","dp-bar"),total=el("div","","dp-total"),stack=el("div","","dp-stack"),get=el("div","","dp-get"),go=el("button","","dp-go");
   payWays(bar);left.append(bar);go.type="submit";
   const linkForm=askLink||!info.link;
   if(linkForm){
@@ -279,8 +302,8 @@
   if(payable(d)){
    const status=el("p","Time left to pay","dp-status"),left=el("span",minutes(d.ends-Date.now()),"dp-left");
    left.setAttribute("role","timer");status.append(left);
-   wrap.append(el("p","Send only "+where+". Coins sent on any other network are lost.","dp-warn"),
-    copyRow("Amount that must arrive, "+(d.fee===null?"payment fee included":"with the "+(d.fee/d.usd*100).toFixed(1)+"% fee ("+d.fee.toFixed(2)+" USD)"),d.amount),scan("Address ("+where+")",d.address),
+   wrap.append(el("p","Send only "+where+(d.memo?", with the tag. Coins sent without it or on any other network are lost.":". Coins sent on any other network are lost."),"dp-warn"),
+    copyRow("Amount that must arrive, "+(d.fee===null?"payment fee included":"with the "+(d.fee/d.usd*100).toFixed(1)+"% fee ("+d.fee.toFixed(2)+" USD)"),d.amount),...(d.memo?[copyRow("Destination tag (memo), required",d.memo)]:[]),scan("Address ("+where+")",d.address),
     el("p","If less arrives, it is not added until we check it by hand.","dp-fine"),status,
     button("Close and keep browsing","dp-go",()=>dlg.close()),el("p","You get a notification when the payment arrives.","dp-fine dp-mid"));
   }else{
@@ -394,9 +417,11 @@
   openId=id;drawSkins.tried=false;take(data);
   // paid while the card was on screen: there is no address to show any more
   if(id&&!["wait","late"].includes(last.get(id))&&!np.deposits.some(d=>d.id===id&&isSkins(d)))return;
-  if(!np.coins.some(c=>c.key===coin))coin=np.coins.reduce((a,c)=>c.net!==null&&(a.net===null||c.net<a.net)?c:a).key; // the lowest known fee
+  // the coin of the last top-up, else the lowest known fee
+  if(!np.coins.some(c=>c.key===coin))coin=np.coins.find(c=>c.key===np.deposits.find(d=>!isSkins(d))?.currency)?.key||np.coins.reduce((a,c)=>c.net!==null&&(a.net===null||c.net<a.net)?c:a).key;
   if(!dlg.isConnected)document.body.append(dlg);
   draw();if(!dlg.open)dlg.showModal();drawCards();
+  main.querySelector(".dp-coin :checked")?.closest(".dp-coin").scrollIntoView({block:"nearest"});
  }
  window.spinDeposit={open,follow,STATUS,kit:{el,button,money,mark,get,post,frame,stepList}};
 

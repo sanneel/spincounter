@@ -94,14 +94,16 @@
 .dp-dialog a:not(.dp-go,.dp-pill){color:var(--hot);text-decoration:underline}
 .dp-dialog a.dp-go{display:grid;place-items:center;text-decoration:none}
 .dp-dialog a:focus-visible,.dp-skin:has(:focus-visible){outline:2px solid var(--hot);outline-offset:2px}
-/* only the list of skins scrolls; the total and the button stay where they are */
-.dp-dialog[open]:has(.dp-skinform){display:flex;flex-direction:column;height:min(720px,calc(100dvh - 32px));overflow:hidden}
-.dp-dialog:has(.dp-skinform)>*{flex:none}
-.dp-dialog:has(.dp-skinform)>.dp-main{flex:1;min-height:0}
-.dp-skinform{height:100%;min-height:0}
-.dp-skinform>*{min-height:0}
-.dp-skinform .dp-side{gap:14px;padding-bottom:0}
-.dp-skinform .dp-pay{gap:20px;overflow:auto}
+/* only the list of coins or skins scrolls; the total and the button stay where they are */
+.dp-dialog[open]:has(.dp-long){display:flex;flex-direction:column;height:min(720px,calc(100dvh - 32px));overflow:hidden}
+.dp-dialog:has(.dp-long)>*{flex:none}
+.dp-dialog:has(.dp-long)>.dp-main{flex:1;min-height:0}
+.dp-long{height:100%;min-height:0}
+.dp-long>*{min-height:0}
+.dp-long .dp-side{gap:14px;padding-bottom:0}
+.dp-long .dp-side:has(.dp-open){padding-bottom:14px}
+.dp-long .dp-pay{overflow:auto}
+.dp-skinform .dp-pay{gap:20px}
 .dp-baghead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .dp-dialog .dp-baghead h3{margin:0}
 .dp-dialog .dp-text{padding:0;border:0;background:none;color:#aaa;font-size:13px}
@@ -242,10 +244,10 @@ div.dp-coin:hover{background:#1f1f1f}
  .dp-bar.two{display:block;min-height:0;padding:4px}
  .dp-bar.two>span{display:none}
  .dp-ways button{flex:1}
- .dp-dialog[open]:has(.dp-skinform){height:100dvh;border-radius:0}
- .dp-skinform{display:flex;flex-direction:column}
- .dp-skinform .dp-side{flex:1;gap:10px}
- .dp-skinform .dp-pay{flex:none;gap:10px;padding-top:10px;box-shadow:0 -14px 24px #0009}
+ .dp-dialog[open]:has(.dp-long){height:100dvh;border-radius:0}
+ .dp-long{display:flex;flex-direction:column}
+ .dp-long .dp-side{flex:1;gap:10px}
+ .dp-long .dp-pay{flex:none;gap:10px;padding-top:10px;box-shadow:0 -14px 24px #0009}
  .dp-bag{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:16px}
  .dp-plan{grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;text-align:center}
  .dp-plan li,.dp-plan li:last-child{justify-items:center;padding:0}
@@ -261,6 +263,7 @@ div.dp-coin:hover{background:#1f1f1f}
  .dp-offer .dp-status{font-size:19px}
  .dp-facts>div{min-height:38px}
  .dp-coins{gap:8px}
+ .dp-bag.dp-coins{grid-template-columns:repeat(3,minmax(0,1fr))}
  .dp-coin{min-height:62px;gap:3px;padding:7px 4px}
  .dp-coin span{gap:6px}
  .dp-coin b{font-size:15px}
@@ -306,8 +309,8 @@ div.dp-coin:hover{background:#1f1f1f}
 }
 /* too low for a list of its own: the whole window scrolls */
 @media (max-height:560px){
- .dp-dialog[open]:has(.dp-skinform){display:block;height:auto;overflow:auto}
- .dp-skinform{height:auto}
+ .dp-dialog[open]:has(.dp-long){display:block;height:auto;overflow:auto}
+ .dp-long{height:auto}
  .dp-bag{overflow:visible}
 }
 @media (prefers-reduced-motion:reduce){.dp-dialog,.dp-dialog *,.dp-note{animation:none!important;transition:none!important}}

@@ -356,7 +356,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  void packTick();
  const packTimer=packs?setInterval(packTick,60e3).unref():null;
  const payoutTimer=payouts?setInterval(()=>void payouts.follow().catch(e=>console.error('[withdrawals] follow',String(e?.message||e).slice(0,200))),30e3).unref():null;
- const depositTimer=deposits?setInterval(()=>void deposits.follow().catch(e=>console.error('[deposits] follow',String(e?.message||e).slice(0,200))),30e3).unref():null;
+ const depositTimer=deposits?setInterval(()=>void Promise.all([deposits.follow(),deposits.refresh()]).catch(e=>console.error('[deposits] follow',String(e?.message||e).slice(0,200))),30e3).unref():null;
  void skinDeposits?.refresh();
  const skinTimer=skinDeposits?setInterval(()=>void skinDeposits.follow().catch(e=>console.error('[skins] follow',String(e?.message||e).slice(0,200))),30e3).unref():null;
  let polling=false;

@@ -9,6 +9,9 @@ import {isTronAddress} from './crypto/tron.mjs';
 import {outScript} from './crypto/utxo.mjs';
 import {COINS} from './nowpayments.mjs';
 
+// The coins a withdrawal can be paid in, a part of the ones that can be paid in with: the address alone says which it is
+// (readAddress), and more networks would share an address format.
+const OUT=['ltc','usdtbsc','btc','usdttrc20'];
 export const OUT_MIN=10,OUT_MAX=500,OUT_PER_DAY=5;
 const DAY=24*3600e3,QUOTE_MS=5*60e3;
 const STATES=['creating','waiting','processing','sending','finished','failed','rejected'];
@@ -200,7 +203,7 @@ export function makePayouts({store,config,fetcher=fetch,notify=async()=>{},onWit
  return {request,cancel,approve,send,confirm,follow,reject,paid,auto,
   waiting:()=>q.waiting.get().n,
   mine:user=>q.mine.all(user).map(view),
-  coins:()=>Promise.all(Object.entries(COINS).map(async([key,c])=>{const {perUsd,fee,min}=await quote(key);return {key,symbol:c.symbol,network:c.network,perUsd,fee,min};})),
+  coins:()=>Promise.all(OUT.map(async key=>{const c=COINS[key],{perUsd,fee,min}=await quote(key);return {key,symbol:c.symbol,network:c.network,perUsd,fee,min};})),
   admin:async()=>Promise.all(q.all.all().map(async w=>{const p=w.status==='requested'||w.status==='approved'?(await quote(w.pay_currency)).perUsd:null;return {...view(w),user:w.user_id,coins:w.amount??(p===null?null:w.units*p),payout:w.payout_status};})),
  };
 }

@@ -3,15 +3,18 @@ import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 const HOSTS={'https://api-sandbox.nowpayments.io':true,'https://api.nowpayments.io':false};
 // net: what NOWPayments takes per payment in USD on top of its service fee. These come from our first
 // payments (December 2026) and every new payment corrects them; null = no payment yet.
-export const COINS={
- ltc:{symbol:'LTC',network:'Litecoin',net:.09},
- usdtbsc:{symbol:'USDT',network:'BSC BEP20',net:null},
- btc:{symbol:'BTC',network:'Bitcoin',net:.32},
- usdttrc20:{symbol:'USDT',network:'Tron TRC20',net:3.43},
-};
+// The keys are NOWPayments' own codes, in the order players see them. Every one takes a fixed price with the fee paid
+// by the player (GET /v1/currencies?fixed_rate=true). Never drop a coin somebody has paid with: old deposits are shown by it.
+export const COINS=Object.fromEntries([
+ ['usdttrc20','USDT','Tron TRC20',3.43],['usdtbsc','USDT','BSC BEP20'],['btc','BTC','Bitcoin',.32],['ltc','LTC','Litecoin',.09],
+ ['eth','ETH','Ethereum'],['sol','SOL','Solana'],['bnbbsc','BNB','BSC BEP20'],['trx','TRX','Tron'],
+ ['usdtton','USDT','TON'],['usdterc20','USDT','Ethereum ERC20'],['usdtmatic','USDT','Polygon'],['usdtsol','USDT','Solana'],['usdtarb','USDT','Arbitrum'],['usdtop','USDT','Optimism'],
+ ['usdc','USDC','Ethereum ERC20'],['usdcsol','USDC','Solana'],['usdcbase','USDC','Base'],['usdcbsc','USDC','BSC BEP20'],['usdcmatic','USDC','Polygon'],['usdcarb','USDC','Arbitrum'],['usdcop','USDC','Optimism'],
+ ['ton','TON','TON'],['xrp','XRP','XRP Ledger'],['doge','DOGE','Dogecoin'],['ada','ADA','Cardano'],['avaxc','AVAX','AVAX C-Chain'],['maticmainnet','POL','Polygon'],['bch','BCH','Bitcoin Cash'],['ethbase','ETH','Base'],['etharb','ETH','Arbitrum'],
+].map(([key,symbol,network,net=null])=>[key,{symbol,network,net}]));
 export const SERVICE_FEE=1.5; // percent, for payments where the player pays the fee
 export const MIN_USD=10,MAX_USD=5000,PER_DAY=10;
-const DAY=24*3600e3,CHECK_MS=10e3;
+const DAY=24*3600e3,CHECK_MS=10e3,COINS_MS=10*60e3;
 // How long the server keeps asking about a payment by itself, and how many it asks about in one go.
 const FOLLOW_MS=7*DAY,FOLLOW_MAX=20;
 // The player pays NOWPayments' fees on top. Such a payment always has a fixed price, held for 10 minutes; then it expires.
@@ -67,13 +70,15 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
   CREATE INDEX IF NOT EXISTS nowpayments_deposits_user ON nowpayments_deposits(user_id,created_at DESC);`);
  const has=db.columns('nowpayments_deposits');
  for(const c of ['fee','bonus'])if(!has.has(c))db.exec(`ALTER TABLE nowpayments_deposits ADD COLUMN ${c} REAL`);
+ // the tag some networks need next to the address (XRP)
+ if(!has.has('memo'))db.exec('ALTER TABLE nowpayments_deposits ADD COLUMN memo TEXT');
  const q={
   add:db.prepare("INSERT INTO nowpayments_deposits(id,user_id,pay_currency,price_amount,status,created_at,updated_at) VALUES(?,?,?,?,'creating',?,?)"),
   count:db.prepare('SELECT COUNT(*) AS n FROM nowpayments_deposits WHERE user_id=? AND created_at>?'),
   get:db.prepare('SELECT * FROM nowpayments_deposits WHERE id=?'),
   bonus:db.prepare('UPDATE nowpayments_deposits SET bonus=? WHERE id=?'),
   byPayment:db.prepare('SELECT * FROM nowpayments_deposits WHERE nowpayments_payment_id=?'),
-  created:db.prepare("UPDATE nowpayments_deposits SET nowpayments_payment_id=?,pay_amount=?,pay_address=?,fee=?,status=CASE status WHEN 'creating' THEN 'waiting' ELSE status END,updated_at=? WHERE id=?"),
+  created:db.prepare("UPDATE nowpayments_deposits SET nowpayments_payment_id=?,pay_amount=?,pay_address=?,memo=?,fee=?,status=CASE status WHEN 'creating' THEN 'waiting' ELSE status END,updated_at=? WHERE id=?"),
   notCreated:db.prepare("UPDATE nowpayments_deposits SET status='failed',updated_at=? WHERE id=? AND status='creating'"),
   move:db.prepare('UPDATE nowpayments_deposits SET status=?,actually_paid=?,nowpayments_payment_id=?,updated_at=? WHERE id=?'),
   credit:db.prepare("UPDATE nowpayments_deposits SET credited=1,status='finished',actually_paid=?,nowpayments_payment_id=?,updated_at=? WHERE id=? AND credited=0"),
@@ -90,15 +95,26 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
   return data;
  }
 
- const view=d=>({id:d.id,currency:d.pay_currency,symbol:COINS[d.pay_currency].symbol,network:COINS[d.pay_currency].network,address:d.pay_address,amount:coins(d.pay_amount),usd:d.price_amount,fee:d.fee,bonus:d.bonus||0,
+ const view=d=>({id:d.id,currency:d.pay_currency,symbol:COINS[d.pay_currency].symbol,network:COINS[d.pay_currency].network,address:d.pay_address,memo:d.memo,amount:coins(d.pay_amount),usd:d.price_amount,fee:d.fee,bonus:d.bonus||0,
   status:d.status,paid:coins(d.actually_paid),credited:Boolean(d.credited),at:d.created_at,left:d.status==='waiting'?Math.max(0,d.created_at+PAY_MS-now()):0});
 
  // in USD; null when the two amounts make no sense together
  const feeOf=(amount,pay,plain)=>{const f=amount*(pay/plain-1);return plain>0&&f>-.05*amount&&f<amount?Math.round(Math.max(0,f)*100)/100:null;};
- const coinList=()=>Object.entries(COINS).map(([key,c])=>{const seen=store.meta('nowpayments_net_'+key);return {key,...c,net:seen?Number(seen):c.net};});
+ // The coins NOWPayments takes right now; null = not known yet, so all of them. It pauses a coin when its network has trouble.
+ let taken=null,takenAt=0;
+ async function refresh(){
+  if(now()-takenAt<COINS_MS)return;takenAt=now();
+  try{
+   const list=(await api('/v1/currencies?fixed_rate=true')).currencies,keys=new Set(Array.isArray(list)?list.map(c=>String(c?.currency).toLowerCase()):[]);
+   // an answer without any of our coins is no answer
+   if(Object.keys(COINS).some(k=>keys.has(k)))taken=keys;
+  }catch(e){log.error('[deposits] coins',String(e.message).slice(0,120));}
+ }
+ const coinList=()=>Object.entries(COINS).filter(([key])=>!taken||taken.has(key)).map(([key,c])=>{const seen=store.meta('nowpayments_net_'+key);return {key,...c,net:seen?Number(seen):c.net};});
 
  async function create(user,{amount,currency}){
-  if(typeof currency!=='string'||!Object.hasOwn(COINS,currency))throw fail(400,'Choose BTC, LTC or USDT (TRC20 or BEP20)');
+  if(typeof currency!=='string'||!Object.hasOwn(COINS,currency))throw fail(400,'Choose a coin from the list');
+  if(taken&&!taken.has(currency))throw fail(409,`${COINS[currency].symbol} on ${COINS[currency].network} is paused right now. Choose another coin`);
   if(!Number.isInteger(amount)||amount<MIN_USD||amount>MAX_USD)throw fail(400,`Deposit a whole amount from ${MIN_USD} to ${MAX_USD} USD`);
   const id=randomBytes(16).toString('hex'),at=now();
   tx(()=>{
@@ -112,7 +128,7 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
    if(!p.payment_id||typeof p.pay_address!=='string'||!p.pay_address||!(Number(p.pay_amount)>0)||String(p.pay_currency).toLowerCase()!==currency)throw new Error('unexpected answer');
    const fee=feeOf(amount,Number(p.pay_amount),await plain);
    if(fee!==null)store.setMeta('nowpayments_net_'+currency,String(Math.max(0,fee-amount*SERVICE_FEE/100)));
-   q.created.run(String(p.payment_id),Number(p.pay_amount),p.pay_address,fee,now(),id);
+   q.created.run(String(p.payment_id),Number(p.pay_amount),p.pay_address,p.payin_extra_id?String(p.payin_extra_id):null,fee,now(),id);
   }catch(e){
    q.notCreated.run(now(),id);
    if(e.tooSmall)throw fail(400,`${amount} USD is below the current minimum for ${COINS[currency].symbol}. Try a larger amount`);
@@ -204,7 +220,7 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
   }finally{following=false;}
  }
 
- return {create,webhook,watch,follow,coins:coinList,
+ return {create,webhook,watch,follow,refresh,coins:coinList,
   mine:user=>q.mine.all(user).map(view),
   admin:()=>q.all.all().map(d=>({...view(d),user:d.user_id,paymentId:d.nowpayments_payment_id,review:d.review})),
   reviewed:id=>{const d=q.get.get(String(id));if(!d?.review)throw fail(404,'Nothing to review there');q.review.run(null,now(),d.id);return d;},
