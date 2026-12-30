@@ -1,3 +1,5 @@
+// The wallet page of our own chains (crypto/): addresses, withdrawals and the host's approvals.
+// Without them the wallet is a page of the lobby (lobby-wallet.js), and this one sends the visitor there.
 (()=>{
  "use strict";
  const by=id=>document.getElementById(id);
@@ -9,7 +11,7 @@
  const when=ms=>new Date(ms).toLocaleString();
  const link=(href,text)=>{const a=el("a",text);a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;};
  const PLACEHOLDER={evm:"0x…",tron:"T…",bitcoin:"bc1…",btcTestnet4:"tb1…",litecoin:"ltc1…",ltcTestnet:"tltc1…"};
- let data=null,codeRequired=false,promo=null;
+ let data=null,codeRequired=false,promo=null,np=null,shown=false;
 
  function error(msg){const e=by("error");e.textContent=msg||"";e.hidden=!msg;}
  async function get(path){const r=await fetch(path,{headers:{accept:"application/json"}});const b=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(b.error||"HTTP "+r.status),{status:r.status});return b;}
@@ -71,6 +73,16 @@
   return li;
  }
 
+ function renderNp(){
+  by("balance").textContent=money(np.balance);by("testnet").hidden=!np.sandbox;by("mode").textContent=np.sandbox?"Test mode":"Wallet";
+  by("deposit").hidden=by("npBox").hidden=false;
+  by("npList").replaceChildren(...(np.deposits.length?np.deposits.map(d=>{
+   const li=el("li");li.append(el("span",usd(d.usd)+" in "+d.symbol+" on "+d.network),el("span",window.spinDeposit.STATUS[d.status],"w-status"),el("small",when(d.at)));
+   if(d.status==="waiting"&&d.left>0){const b=el("button","Show address","btn");b.type="button";b.onclick=()=>window.spinDeposit.open(d.id);li.append(b);}
+   return li;
+  }):[el("li","No top-ups yet")]));
+ }
+
  function quote(){
   const [chain,token]=by("wToken").value.split("|"),c=chainOf(chain);if(!c)return;
   by("wTo").placeholder=PLACEHOLDER[c.family==="evm"?"evm":c.family==="tron"?"tron":c.key]||"";
@@ -82,11 +94,12 @@
   const d=data;
   by("balance").textContent=money(d.balance);
   by("testnet").hidden=!d.testnet;by("mode").textContent=d.testnet?"Testnet":"Wallet";
-  by("deposit").hidden=by("withdraw").hidden=false;
+  by("deposit").hidden=by("withdraw").hidden=by("chainBox").hidden=false;
+  by("wOff").hidden=d.canWithdraw;by("wForm").hidden=by("kycNote").hidden=by("limits").hidden=!d.canWithdraw;
   const groups=new Map();for(const c of d.chains){if(!c.address)continue;if(!groups.has(c.address))groups.set(c.address,[]);groups.get(c.address).push(c);}
   by("networks").replaceChildren(...[...groups].map(([a,nets])=>addressRow(a,nets)));
-  by("unitNote").textContent="Deposits turn into SD (SpinDollar) right away: 1 SD = "+usd(d.unitCents/100)+". USDC and USDT count 1:1; BTC and LTC at the market price when they confirm. Cents below a whole SD wait for your next deposit"+(d.changeCents?" (now "+d.changeCents+"¢)":"")+".";
-  by("deposits").replaceChildren(...(d.deposits.length?d.deposits.map(x=>{const li=el("li");li.append(el("span",x.amount+" "+x.token+" on "+x.network+(x.price?" at "+usd(x.price):"")),el("span","+"+money(x.units)),el("small",when(x.at)));if(x.explorer)li.append(link(x.explorer,"transaction"));return li;}):[el("li","No deposits yet")]));
+  by("unitNote").textContent="Top-ups turn into SD (SpinDollar) right away: 1 SD = "+usd(d.unitCents/100)+". USDC and USDT count 1:1; BTC and LTC at the market price when they confirm. Cents below a whole SD wait for your next top-up"+(d.changeCents?" (now "+d.changeCents+"¢)":"")+".";
+  by("deposits").replaceChildren(...(d.deposits.length?d.deposits.map(x=>{const li=el("li");li.append(el("span",x.amount+" "+x.token+" on "+x.network+(x.price?" at "+usd(x.price):"")),el("span","+"+money(x.units)),el("small",when(x.at)));if(x.explorer)li.append(link(x.explorer,"transaction"));return li;}):[el("li","No top-ups yet")]));
   by("kycNote").textContent=d.kyc==="approved"?"Identity verified."
    :d.kyc!=="none"?"We need to verify your identity (18+, one person, one account) before your next withdrawal. Status: "+d.kyc+"."
    :d.kycFreeLeft>0?"You can withdraw "+money(d.kycFreeLeft)+" more without an identity check. Above that we verify your identity (18+, one person, one account)."
@@ -121,9 +134,9 @@
    by("bonusLeft").textContent=money(o.wagerLeft)+" of wheel entries left to play by "+new Date(o.expires).toLocaleDateString()+". Then up to "+money(o.cashCap)+" becomes cash.";}
   else by("bonusLeft").textContent="";
   const f=p.firstDeposit;
-  by("fdOffer").hidden=!f.available;
+  by("fdOffer").hidden=!f.available||Boolean(np);
   by("fdOptin").checked=f.optedIn;
-  by("fdText").textContent=f.percent+"% first-deposit bonus, up to "+money(f.cap);
+  by("fdText").textContent=f.percent+"% first top-up bonus, up to "+money(f.cap);
   const r=p.referral;by("invite").hidden=!r;
   if(r){by("inviteLink").textContent=location.origin+"/r/"+r.code;by("invFriends").textContent=r.friends;by("invActive").textContent=r.active;by("invOpen").textContent=money(r.open);by("invPaid").textContent=money(r.paid);}
  }
@@ -140,20 +153,27 @@
 
  async function load(){
   try{renderPromo(await get("/api/promo"));}catch(e){if(e.status===401){by("signin").hidden=false;return;}}
+  let npError="";
+  try{np=await get("/api/deposits");renderNp();by("fdOffer").hidden=true;}catch(e){if(e.status!==404&&e.status!==401)npError=e.message;}
   try{
    data=await get("/api/wallet");render();
+   if(!shown&&location.hash==="#withdraw")by("withdraw").scrollIntoView();
+   shown=true;
    if(data.host){
     // a locked back office: approvals wait until it is unlocked with the authenticator code
     try{renderAdmin(await get("/api/admin/wallet"));}
     catch(e){if(e.status!==401)throw e;by("admin").hidden=true;by("adminLocked").hidden=false;}
    }
-   error("");
-  }catch(e){if(e.status===401){by("signin").hidden=false;}else if(e.status===404&&promo){/* crypto payments off: only the bonus and invite cards */}else error(e.message);}
+   error(npError);
+  }catch(e){if(e.status===401){by("signin").hidden=false;}else if(e.status===404)location.replace("/#/wallet");else error(e.message);}
  }
  async function act(work){try{const r=await work();if(r&&r.waiting)renderAdmin(r);await load();}catch(e){error(e.message);}}
 
- by("wToken").onchange=quote;by("wUnits").oninput=quote;
- by("wForm").onsubmit=e=>{e.preventDefault();const [chain,token]=by("wToken").value.split("|");
+ by("npOpen").onclick=()=>window.spinDeposit.open();
+ document.addEventListener("deposit:changed",()=>load());
+ by("wToken").onchange=by("wUnits").oninput=by("wTo").oninput=quote;
+ by("wForm").onsubmit=e=>{e.preventDefault();
+  const [chain,token]=by("wToken").value.split("|");
   act(()=>post("/api/withdraw",{chain,token,to:by("wTo").value.trim(),units:Number(by("wUnits").value)}));};
  by("kForm").onsubmit=e=>{e.preventDefault();
   act(()=>post("/api/admin/kyc",{user:by("kUser").value.trim(),status:by("kStatus").value,docNumber:by("kDoc").value,birthDate:by("kBirth").value,note:by("kNote").value}));};

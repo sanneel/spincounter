@@ -1,7 +1,8 @@
 /* Casino Chips lobby (Claude handoff): sidebar, account bar, game setup, entry chips and match cards.
    Values are the handoff's final ones (lobby.css, then club.css, then black.css), scoped to this page.
    style.css still styles the account pages and the match room; promo.css styles the banner. */
-:root{--side:222px;--pad:clamp(24px,3.1vw,74px);--orange:#ff7029;--hot:#ff8849;--mute:#aaa;--bold:800 15px/1.16 Club,Arial,sans-serif;--display:italic 20px/1 SprintDisplay,sans-serif}
+/* --pad: the page column is 2400px at most, in the middle of anything wider (cqw: the width of .canvas) */
+:root{--side:222px;--pad:max(clamp(24px,3.1vw,74px),(100cqw - 2400px)/2);--orange:#ff7029;--hot:#ff8849;--mute:#aaa;--bold:800 15px/1.16 Club,Arial,sans-serif;--display:italic 20px/1 SprintDisplay,sans-serif}
 body{background:#050505;color:#fafafa}
 :where(#menu,.accountbar,#config,#matches,.info-dialog) :where(button,a){color:inherit;cursor:pointer;border:0;background:none;padding:0;text-decoration:none;font:inherit}
 #menu :focus-visible,.accountbar :focus-visible,#matches :focus-visible,#config .modes button:focus-visible,#mapPick button:focus-visible{outline:2px solid #ff994e;outline-offset:-2px}
@@ -33,11 +34,14 @@ body{background:#050505;color:#fafafa}
 #menu .fold:hover{color:#fff}
 #shade{position:fixed;inset:0;z-index:7;background:#000b}
 
+/* a page of its own, without the menu: terms and the wallet of our own chains */
+.canvas.solo{margin-left:0}
+.solo>.accountbar .brand{display:flex}
+
 /* page column */
 .canvas{margin-left:var(--side);min-height:100vh;display:flex;flex-direction:column;container:main / inline-size}
 .canvas>main{flex:1;width:100%;padding:4px var(--pad) 40px}
-/* lobby sections sit next to the menu; past 1720px (where the banner stops growing) the extra width goes to the right */
-.canvas #home>:not(.promo){max-width:1720px;margin-left:0;margin-right:auto}
+.canvas #home>*{max-width:none;margin-left:0;margin-right:0}
 
 /* account bar */
 .accountbar{display:flex;align-items:center;gap:15px;height:84px;padding:0 var(--pad);font:var(--bold)}
@@ -50,10 +54,11 @@ body{background:#050505;color:#fafafa}
 .search input::-webkit-search-cancel-button{filter:invert(1) brightness(.7)}
 .search:focus-within{box-shadow:0 0 0 2px var(--orange)}
 #topWallet{display:flex;align-items:center;gap:12px;margin-left:auto}
-#topWallet .balance{display:flex;align-items:center;gap:9px;height:38px;padding:0 20px;border-radius:28px;background:#161616;color:#f8f8fb;font:var(--bold);white-space:nowrap}
-#topWallet .balance span{font:650 13px Club,sans-serif;color:var(--mute)}
-#topWallet .balance b{font:inherit}
-#topWallet .deposit{display:flex;align-items:center;justify-content:center;gap:.4em;height:38px;padding:0 18px;border-radius:40px;background:var(--orange);color:#160b04;font:850 14px/1 Club,sans-serif;white-space:nowrap;transition:background-color .15s}
+#topWallet .balance{display:flex;align-items:center;gap:9px;height:44px;padding:0 20px;border-radius:28px;background:#242424;color:#fff;font:var(--bold);white-space:nowrap}
+#topWallet .balance>span{font:650 13px Club,sans-serif;color:#d0d0d0}
+#topWallet .balance b{color:#fff;font:800 19px/1 Club,Arial,sans-serif}
+#topWallet .balance em{color:#ff994e;font:750 14px Club,sans-serif}
+#topWallet .deposit{display:flex;align-items:center;justify-content:center;gap:.4em;height:42px;padding:0 18px;border-radius:40px;background:var(--orange);color:#160b04;font:850 14px/1 Club,sans-serif;white-space:nowrap;transition:background-color .15s}
 #topWallet .deposit:hover{background:var(--hot)}
 #topWallet .deposit svg{width:13px;height:13px}
 #topWallet .me{position:relative;display:flex}
@@ -91,14 +96,17 @@ body{background:#050505;color:#fafafa}
 [data-mode="1"] .squad img{left:61%;top:-12%;height:210%}
 #config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.avif) center/cover no-repeat;z-index:-3}
 
-/* the Create table button: entry, levels and region are picked in the pop-up it opens */
+/* Quick Play: joins the fullest table after a look at the entry; the note says which one */
 #config>.deck{align-self:end;min-width:0}
 #config .go{display:flex;align-items:center;justify-content:center;gap:.4em;width:100%;height:50px;padding:0 1.2em;border:0;border-radius:40px;background:var(--orange);color:#160b04;font:850 18px/1 Club,sans-serif;white-space:nowrap;cursor:pointer;transition:background-color .15s}
 #config .go svg{width:.8em;height:.8em;fill:none;stroke:currentColor;stroke-width:3.6;stroke-linecap:round}
 #config .go:hover{background:var(--hot)}
 #config .go:active{scale:.98}
 #config .go:focus-visible{outline:2px solid #ff9d5d;outline-offset:3px}
-/* Party: under Create table, opens the party pop-up */
+#config .go{flex-direction:column;gap:2px}
+#config .go small{font:700 13px/1.2 Club,sans-serif;letter-spacing:0;opacity:.8}
+.deck-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* Create table, Party and Challenge a friend: each opens a pop-up */
 #config .party-btn{display:flex;align-items:center;justify-content:center;gap:.4em;width:100%;height:42px;margin-top:9px;border-radius:40px;background:#262626;color:#fff;font:750 15px/1 Club,sans-serif;white-space:nowrap;transition:background-color .15s}
 #config .party-btn svg{width:17px;height:17px}
 #config .party-btn:hover{background:#363636}
@@ -114,9 +122,10 @@ body{background:#050505;color:#fafafa}
 #matches>.line,.block>.line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:32px 0 18px}
 .canvas .line h1{display:flex;align-items:center;gap:10px;margin:0;font:820 clamp(22px,2.04cqw,34px) Club,sans-serif;letter-spacing:-.015em;text-transform:none;font-style:normal;line-height:1.16}
 .canvas .line h1 svg{width:19px;color:#999;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.line .sub{margin-top:6px;color:var(--mute);font:600 14px Club,sans-serif}
 .filters{display:flex;gap:4px}
 .lb-filters .choice{gap:4px}
-.filters button,.lb-filters .opt{height:32px;min-height:0;border:0;background:none;padding:0 13px;border-radius:40px;color:#cfcfcf;font:750 13px/1 Club,sans-serif;white-space:nowrap;transition:background-color .15s,color .15s}
+.filters button,.lb-filters .opt{appearance:none;cursor:pointer;height:32px;min-height:0;border:0;background:none;padding:0 13px;border-radius:40px;color:#cfcfcf;font:750 13px/1 Club,sans-serif;white-space:nowrap;transition:background-color .15s,color .15s}
 .filters button:hover,.lb-filters .opt:hover{background:#363636}
 .filters button[aria-pressed=true],.lb-filters .opt[aria-pressed=true]{background:#fff;color:#111;box-shadow:none}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0;padding:0;list-style:none}
@@ -192,7 +201,7 @@ body{background:#050505;color:#fafafa}
 .rv-tiles .opt:not([aria-pressed=true]) .coin-ic{background:#4a4a4a;color:#1d1d1d;box-shadow:none;text-shadow:none}
 .rv-tiles .opt:not([aria-pressed=true]):hover .coin-ic{background:#6a6a6a}
 /* tiles with a picture: the modes (the lobby's players) and the 5v5 maps */
-.rv-tiles.pics .opt{display:grid;gap:2px;isolation:isolate;align-content:end;justify-content:start;height:92px;padding:0 0 10px 12px;border-radius:13px;background:linear-gradient(145deg,#3d3d3d,#222);color:#fff;font:italic 23px/1 SprintDisplay,sans-serif;text-align:left;text-transform:uppercase;text-shadow:0 1px 4px #000a}
+.rv-tiles.pics .opt{display:grid;overflow:hidden;gap:2px;isolation:isolate;align-content:end;justify-content:start;height:92px;padding:0 0 10px 12px;border-radius:13px;background:linear-gradient(145deg,#3d3d3d,#222);color:#fff;font:italic 23px/1 SprintDisplay,sans-serif;text-align:left;text-transform:uppercase;text-shadow:0 1px 4px #000a}
 .rv-tiles.pics .opt:before{content:"";position:absolute;inset:0;z-index:-2;background:var(--photo,none) var(--at,center/cover) no-repeat}
 .rv-tiles.pics .opt:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#000c,transparent 78%)}
 .rv-tiles.pics .opt:hover:not(:disabled){background:linear-gradient(145deg,#3d3d3d,#222);filter:brightness(1.2)}
@@ -262,8 +271,8 @@ body{background:#050505;color:#fafafa}
 .rv-pay{margin-top:10px}
 .rv-pay .opt-sub{font:inherit;color:inherit;opacity:.75}
 .rv-pay .opt:disabled{background:#242424;color:#8a8a8a;cursor:not-allowed}
-.pt-code{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 6px;padding:14px 16px;border:1px solid #2a2a2a;border-radius:14px;background:#0e0e0e}
-.pt-code small{display:block;margin-bottom:4px;color:var(--mute);font:700 11px Club,sans-serif;text-transform:uppercase;letter-spacing:.08em}
+.pt-code{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 6px;padding:14px 16px;border-radius:14px;background:#0d0d0d}
+.pt-code small{display:block;margin-bottom:4px;color:var(--mute);font:650 13px Club,sans-serif}
 .pt-code b{color:var(--orange);font:italic 34px/1 SprintDisplay,sans-serif;letter-spacing:.06em}
 .pt-code button{flex:1 0 auto;max-width:100%;height:42px;padding:0 20px;border:0;border-radius:40px;background:var(--orange);color:#160b04;font:850 15px/1 Club,sans-serif;cursor:pointer;transition:background-color .15s}
 .pt-code button:hover{background:var(--hot)}
@@ -281,20 +290,64 @@ body{background:#050505;color:#fafafa}
 .pt-kick:hover:not(:disabled){background:#363636}
 .pt-leave{width:100%;height:42px;border:0;border-radius:40px;background:#262626;color:#fff;font:750 15px/1 Club,sans-serif;cursor:pointer;transition:background-color .15s}
 .pt-leave:hover:not(:disabled){background:#363636}
-.pt-or{display:flex;align-items:center;gap:10px;margin:18px 0 10px;color:var(--mute);font:700 11px Club,sans-serif;text-transform:uppercase;letter-spacing:.08em}
+.pt-or{display:flex;align-items:center;gap:10px;margin:18px 0 10px;color:var(--mute);font:650 13px Club,sans-serif}
 .pt-or:before,.pt-or:after{content:"";flex:1;height:1px;background:#2a2a2a}
 .pt-join{display:flex;gap:8px}
-.pt-join input{flex:1;min-width:0;height:50px;padding:0 20px;border:1px solid #333;border-radius:40px;outline:0;background:#101010;color:#fafafa;font:italic 26px/1 SprintDisplay,sans-serif;letter-spacing:.14em;text-transform:uppercase}
-.pt-join input:focus{border-color:var(--orange)}
+.pt-join input{flex:1;min-width:0;height:50px;padding:0 20px;border:0;border-radius:50px;outline:0;background:#0d0d0d;color:#fafafa;font:italic 26px/1 SprintDisplay,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+.pt-join input:focus{box-shadow:inset 0 0 0 1.5px var(--orange)}
 .pt-join input::placeholder{color:#555}
 .pt-join button{flex:none;height:50px;padding:0 22px;border:0;border-radius:40px;background:#262626;color:#fff;font:750 15px/1 Club,sans-serif;cursor:pointer;transition:background-color .15s}
 .pt-join button:hover:not(:disabled){background:#363636}
 .party-dialog .error{margin:12px 0 0}
+.party-dialog .rv-head{margin-bottom:16px}
 .rv-go{display:flex;align-items:center;justify-content:center;gap:.4em;width:100%;height:48px;border:0;border-radius:40px;background:var(--orange);color:#160b04;font:850 17px/1 Club,sans-serif;text-decoration:none;cursor:pointer;transition:background-color .15s}
 .rv-go:active:not(:disabled){scale:.985}
-.party-dialog .rv-head{margin-bottom:16px}
 .rv-go:hover:not(:disabled){background:var(--hot)}
 .rv-go:disabled{background:#242424;color:#8a8a8a;cursor:default}
+
+/* friends and challenges */
+#config .party-btn .count{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:22px;background:var(--orange);color:#110c07;font:800 12px Club,sans-serif}
+#config .party-btn .count[hidden]{display:none}
+.challenges{display:grid;gap:8px;margin:0 0 14px;padding:0;list-style:none}
+.challenges[hidden]{display:none}
+.challenges li{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 16px;border-radius:16px;background:#1c1c1c;box-shadow:inset 0 0 0 1px var(--orange);font:600 15px/1.4 Club,sans-serif}
+.challenges p{flex:1 1 200px;min-width:0;margin:0;overflow-wrap:anywhere}
+.fr-status{color:var(--mute);font:600 12px Club,sans-serif;white-space:nowrap}
+.fr-status.online{color:#4ade80}
+#friendsBox .field{margin-bottom:16px}
+#frStake{flex-wrap:nowrap;gap:5px}
+#frStake .opt{flex:1;min-width:0;padding:0 4px}
+#frStake .coin-ic{width:18px;height:18px;font-size:11px}
+.fr-go{flex:none;height:32px;padding:0 15px;border:0;border-radius:40px;background:var(--orange);color:#160b04;font:850 13px/1 Club,sans-serif;cursor:pointer;transition:background-color .15s}
+.fr-go:hover:not(:disabled){background:var(--hot)}
+.fr-go:disabled{background:#242424;color:#8a8a8a;cursor:default}
+.pl-friend{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
+.pl-friend:not(:has(>:not([hidden]))){display:none}
+.card-from{margin:0 0 8px;color:var(--orange);font:700 13px Club,sans-serif}
+.invite-link{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.invite-link[hidden]{display:none}
+.invite-link code{flex:1 1 220px;min-width:0;padding:12px 14px;border-radius:14px;background:#0d0d0d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.invite-link p{flex-basis:100%;margin:0}
+.invite-link p:empty{display:none}
+
+/* a player's profile, opened from their name */
+.pname{max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.pname:hover{text-decoration:underline;text-underline-offset:3px}
+.pname:focus-visible{outline:2px solid #ff9d5d;outline-offset:2px}
+.pl-who{display:flex;align-items:center;gap:12px;min-width:0}
+.pl-who h2{overflow-wrap:anywhere;font:800 22px/1.2 Club,sans-serif;text-transform:none}
+.pl-tags{display:flex;align-items:center;gap:8px;margin-top:12px;font:600 14px Club,sans-serif}
+.pl-tags:empty{display:none}
+.pl-list{display:grid;gap:8px;margin:0 0 16px;padding:0;list-style:none;font:600 14px Club,sans-serif}
+.pl-list li{display:grid;grid-template-columns:62px minmax(0,1fr) auto 84px;align-items:center;gap:10px}
+.pl-list li.muted{display:block}
+.pl-list small{color:var(--mute);text-align:right}
+.pl-report{display:grid;gap:12px}
+.pl-report label{display:grid;gap:6px;font:700 13px Club,sans-serif}
+.pl-report :is(select,textarea){width:100%;padding:12px 14px;border:0;border-radius:14px;background:#0d0d0d;color:#fafafa;font:600 15px/1.4 Club,sans-serif;resize:vertical}
+.alert-ask{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:14px;padding:10px 16px;border-radius:14px;background:#1c1c1c;color:#e5e2dd;font:600 14px/1.4 Club,sans-serif}
+.alert-ask[hidden]{display:none}
+.alert-ask span{flex:1 1 240px}
 
 /* hover clips (clips.js): the video fades in over the picture once it plays */
 video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s;pointer-events:none}
@@ -496,8 +549,59 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 /* footer */
 .canvas>footer{margin:0;padding:0 var(--pad);border:0}
 .canvas .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding:24px 0;border-top:1px solid #1e1e1e;color:#888;font:500 12px Club,sans-serif}
+.canvas .foot a{color:inherit;text-underline-offset:3px}
+.canvas .foot a:hover{color:#fff}
 .canvas .foot-brand{display:flex;align-items:center;gap:8px;color:#fafafa;font:var(--display);font-size:18px;text-transform:uppercase}
 .canvas .foot-brand .mark{width:20px}
+
+/* X Leaderboard: today's biggest wheel wins */
+#xbRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:0;padding:0;list-style:none}
+.xb-row{display:grid;grid-template-columns:22px 36px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:58px;padding:0 16px;border-radius:14px;background:#161616}
+.xb-row.me{box-shadow:inset 0 0 0 2px var(--orange)}
+.xb-rank{color:#999;font:800 14px Club,sans-serif;text-align:center}
+.xb-who{display:grid;line-height:1.3}
+.xb-who b,.xb-who .pname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:750 15px/1.3 Club,sans-serif}
+.xb-who small{color:var(--mute);font:650 13px Club,sans-serif}
+.xb-x{font:var(--display);font-size:30px;color:#fff}
+.xb-row:nth-child(-n+3) :is(.xb-x,.xb-rank){color:var(--hot)}
+.xb-row:first-child:not(.xb-open){background:linear-gradient(100deg,#5a2c15,#1d1613 75%)}
+.xb-row:first-child .xb-x{font-size:38px}
+.xb-none{grid-column:1/-1;padding:20px 16px;border-radius:14px;background:#161616;color:var(--mute);font:650 14px Club,sans-serif}
+.xb-row.xb-open{display:none;background:#0f0f0f}
+.xb-row.xb-open .xb-rank{color:#777}
+.xb-open i{width:36px;height:36px;border-radius:50%;background:#1b1b1b}
+.xb-open em{width:55%;height:8px;border-radius:4px;background:#1b1b1b}
+
+/* computers: the X Leaderboard sits under the Open matches filters, as wide as Quick Play above it */
+@container main (min-width:1161px){
+ #home{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(220px,1fr);grid-template-rows:repeat(4,auto) 1fr auto auto;column-gap:2.2%}
+ .canvas #home>*{grid-column:1/-1;min-width:0}
+ #banner{grid-row:1}
+ #invite{grid-row:2}
+ #config{grid-row:3}
+ #matches{display:contents}
+ #matches>.line{grid-area:4/1/auto/-1}
+ #rows{grid-area:5/1;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start}
+ #rows:has(>.noresults){align-content:stretch}
+ #rows>.noresults{display:flex;align-items:center;justify-content:center;gap:4px}
+ .canvas #home>#recentSec{grid-area:6/1;margin:0}
+ .canvas #home>#xboard{grid-area:5/2/span 2;align-self:start;margin:0;padding:18px 16px 16px;border-radius:18px;background:#161616}
+ .canvas #home>#faq{grid-row:7;margin:0}
+ #xboard .line{margin:0 0 14px}
+ #xbRows{grid-template-columns:minmax(0,1fr);gap:5px}
+ .xb-row{min-height:46px;background:#202020}
+ .xb-row .avatar,.xb-open i{width:32px;height:32px}
+ .xb-row.xb-open{display:grid;background:#1b1b1b}
+ .xb-open :is(i,em){background:#262626}
+ .xb-none{background:none;padding:0 0 8px}
+}
+@container main (min-width:1900px){
+ /* the buttons keep up with the bigger mode cards */
+ #config .go{height:64px;font-size:23px}
+ #config .go small{font-size:15px}
+ #config .party-btn{height:50px;font-size:17px}
+}
+@container main (min-width:2200px){#rows{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 /* folded sidebar */
 @media(min-width:901px){
@@ -517,12 +621,10 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #config .modes button>span:not(.squad){font-size:12px}
  #config .maps{margin-top:0}
  #config .field{margin-bottom:0}
- /* Create table and Party share one row */
- #config>.deck{display:flex;gap:10px;width:100%}
- #config .go{flex:2;width:auto}
- #config .party-btn{flex:1;width:auto;height:50px;margin-top:0}
+ #config>.deck{width:100%}
 }
 @container main (max-width:1060px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container main (max-width:640px){#xbRows{grid-template-columns:minmax(0,1fr);gap:6px}}
 @container main (max-width:790px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cardbody{gap:11px}}
 
 /* tablets and phones: the sidebar becomes a drawer */
@@ -536,7 +638,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .accountbar .brand{display:flex}
  /* the bottom tab bar: under the drawer's shade, above the page; the page ends above it */
  /* it floats over the page, which runs full-screen under it; it slides away while you scroll down (app.js) */
- #tabbar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:62px;padding:0 4px;border-radius:24px;background:#1b1b1bd9;box-shadow:inset 0 0 0 1px #ffffff12,0 10px 30px #000a;-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);transition:opacity .3s ease-out,transform .3s ease-out}
+ #tabbar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:62px;padding:0 4px;border-radius:24px;background:#1b1b1bd9;box-shadow:inset 0 0 0 1px #ffffff12,0 10px 30px #000a;-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);transition:opacity .3s ease-out,transform .3s ease-out}
  #tabbar.away{transform:translateY(14px);opacity:0;pointer-events:none;transition:opacity .7s ease,transform .7s ease}
  #tabbar>a,#tabbar>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:0;border:0;background:none;color:#8f8f8f;font:700 11px Club,sans-serif;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
  #tabbar svg{width:23px;height:23px}
@@ -548,10 +650,10 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .accountbar .brand{font-size:22px}
  .accountbar .mark{width:24px}
  .search{display:none}
- #topWallet .balance span{display:none}
+ #topWallet .balance>span{display:none}
  #topWallet .profile{padding:0}
  #topWallet .profile svg{display:none}
- #topWallet .balance,#topWallet .deposit{padding:0 15px}
+ #topWallet .balance,#topWallet .deposit{height:38px;padding:0 15px}
  #topWallet .avatar{width:36px;height:36px}
 }
 @media(max-width:640px){
@@ -561,7 +663,9 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .accountbar .brand{font-size:17px;gap:5px}
  .accountbar .brand .mark{width:18px}
  #topWallet{gap:8px}
- #topWallet .balance{padding:0;background:none;font-size:12px}
+ #topWallet .balance{flex-direction:column;align-items:flex-end;justify-content:center;gap:3px;padding:0;background:none;font-size:12px}
+ #topWallet .balance b{font-size:16px}
+ #topWallet .balance em{font-size:11px}
  #topWallet .deposit{height:32px;padding:0 12px;font-size:12px}
  #topWallet .deposit svg{display:none}
  #topWallet .avatar{width:30px;height:30px;font-size:11px}
@@ -618,3 +722,5 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .reel-frame{overflow-x:auto;-webkit-mask-image:none;mask-image:none}
  .canvas .feed.reel{animation:none}.canvas .feed.reel [aria-hidden=true]{display:none}
 }
+/* narrow phones: the level badge keeps its number, so a big balance with a bonus still fits */
+@media(max-width:440px){#topWallet .lvl-top small{display:none}}

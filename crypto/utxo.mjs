@@ -116,6 +116,7 @@ export function makeUtxoWatcher({key,chain,wallet,status,api,log=console,now=()=
 }
 
 // ---- signer side ----
+export function firstInput(signedHex){const i=btc.Transaction.fromRaw(Buffer.from(signedHex,'hex')).getInput(0);return hex(i.txid)+':'+i.index;}
 async function spendable(api,address){
  const list=await api.get(`/address/${address}/utxo`)||[];
  return list.map(u=>({txid:u.txid,index:u.vout,amount:BigInt(u.value)})).sort((a,b)=>a.amount>b.amount?-1:a.amount<b.amount?1:0);

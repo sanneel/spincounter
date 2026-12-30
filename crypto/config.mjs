@@ -91,12 +91,14 @@ export function parseCryptoConfig(env){
  const unitCents=int(env,'CRYPTO_UNIT_CENTS',100,1,100);
  const min=int(env,'WITHDRAW_MIN',10,1,1e7), max=int(env,'WITHDRAW_MAX',500,1,1e7), daily=int(env,'WITHDRAW_DAILY_MAX',1000,1,1e8);
  if(min>max||max>daily)throw new Error('Need WITHDRAW_MIN <= WITHDRAW_MAX <= WITHDRAW_DAILY_MAX');
+ const withdrawals=env.CRYPTO_WITHDRAWALS_ENABLED||'false';
+ if(!['true','false'].includes(withdrawals))throw new Error('CRYPTO_WITHDRAWALS_ENABLED must be true or false');
  // Withdrawals up to AUTO_APPROVE_MAX S$ are approved without the host, while all
  // auto-approved ones in the last 24 hours stay within AUTO_APPROVE_DAILY. Larger
  // ones wait for the host. 0 (the default) = the host approves every withdrawal.
  const autoMax=int(env,'AUTO_APPROVE_MAX',0,0,1e7),autoDaily=int(env,'AUTO_APPROVE_DAILY',200,0,1e8);
  if(autoMax>autoDaily)throw new Error('Need AUTO_APPROVE_MAX <= AUTO_APPROVE_DAILY');
- return {chains,testnet,xpub,hotWallet:families.has('evm')?getAddress(hot):null,signerToken,unitCents,limits:{min,max,daily,auto:autoMax},autoApprove:{max:autoMax,daily:autoDaily},priced,fixedPrices,
+ return {chains,testnet,xpub,hotWallet:families.has('evm')?getAddress(hot):null,signerToken,unitCents,withdrawals:withdrawals==='true',limits:{min,max,daily,auto:autoMax},autoApprove:{max:autoMax,daily:autoDaily},priced,fixedPrices,
   scanBatch:int(env,'CRYPTO_SCAN_BATCH',25,1,1000),
   coldWallet:env.COLD_WALLET_ADDRESS&&isAddress(env.COLD_WALLET_ADDRESS)?getAddress(env.COLD_WALLET_ADDRESS):null,
   // Anyone may hold only one account: KYC document numbers are kept as salted hashes, unique.
