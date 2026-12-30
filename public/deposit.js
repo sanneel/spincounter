@@ -8,17 +8,20 @@
  // "$10" is SD and gets the coin icon (coin.js); real dollars are "USD", or a $ on its own next to the number
  const money=n=>"$"+Number(n).toLocaleString("en-US");
  const dollars=n=>{const f=document.createDocumentFragment();f.append(el("i","$"),Number(n).toLocaleString("en-US"));return f;};
- const usd=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:2})+" USD";
+ const usd=n=>Number(n).toLocaleString("en-US",{minimumFractionDigits:Number.isInteger(Number(n))?0:2,maximumFractionDigits:2})+" USD";
  const QUICK=[25,50,100,250];
  const STATUS={waiting:"Waiting for your payment",confirming:"Payment seen, waiting for confirmations",confirmed:"Confirmed, finishing up",sending:"Almost done",finished:"Added to your balance",
-  partially_paid:"Less than the full amount arrived. We are checking it by hand",failed:"Failed",expired:"Expired. Do not send to this address",refunded:"Refunded"};
+  partially_paid:"Less than the full amount arrived. We are checking it by hand",failed:"Failed",expired:"Expired. Do not send to this address",refunded:"Refunded",
+  creating:"Preparing your trade offer",pending:"Preparing your trade offer",offer_sent:"Accept the trade offer in Steam",received:"Skins received, on hold",completed:"Added to your balance",cancelled:"No trade was made"};
  // what a card says; several statuses are one thing to the player
- const PHASE={waiting:"wait",confirming:"seen",confirmed:"seen",sending:"seen",finished:"done",partially_paid:"check",expired:"late",failed:"over",refunded:"over"};
+ const PHASE={waiting:"wait",confirming:"seen",confirmed:"seen",sending:"seen",finished:"done",partially_paid:"check",expired:"late",failed:"over",refunded:"over",
+  creating:"offer",pending:"offer",offer_sent:"offer",received:"hold",completed:"done",cancelled:"over"};
  const MARK={
   btc:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#f7931a"/><path d="M19 14v20M16 14h10.5a4.8 4.8 0 0 1 0 9.6H19M27.5 23.6a5.2 5.2 0 0 1 0 10.4H16M21.500 10v4M26 10v4M21.500 34v4M26 34v4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   ltc:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#345d9d"/><path d="M24 11 18.500 34H33M15 27.500l14-5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   usdttrc20:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#26a17b"/><path d="M14 14.500h20M24 14.500V36" fill="none" stroke="#fff" stroke-width="4.500" stroke-linecap="round"/><ellipse cx="24" cy="23.500" rx="12" ry="3.600" fill="none" stroke="#fff" stroke-width="2.200"/><circle cx="37" cy="37" r="11" fill="#1f1f1f"/><circle cx="37" cy="37" r="9" fill="#e5302a"/><path d="m32.500 33.500 9-1-4 9.500z" fill="#fff"/></svg>',
   usdtbsc:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#26a17b"/><path d="M14 14.500h20M24 14.500V36" fill="none" stroke="#fff" stroke-width="4.500" stroke-linecap="round"/><ellipse cx="24" cy="23.500" rx="12" ry="3.600" fill="none" stroke="#fff" stroke-width="2.200"/><circle cx="37" cy="37" r="11" fill="#1f1f1f"/><circle cx="37" cy="37" r="9" fill="#f0b90b"/><path d="m37 31.500 5.500 5.500-5.500 5.500-5.500-5.500z" fill="#15100e"/></svg>',
+  skins:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#ff7029"/><path d="M36 11c-9 2-16 7-20 15l5 5C29 27 34 20 36 11z" fill="#15100e"/><path d="m12.500 27 8.500 8.500M16 31.500 11.500 36" fill="none" stroke="#15100e" stroke-width="4" stroke-linecap="round"/></svg>',
  };
  const mark=key=>{const i=el("i","","dp-mark");i.innerHTML=MARK[key]||"";return i;};
  // d.left is the server's count: this computer's clock may be wrong
@@ -28,7 +31,7 @@
  async function get(path){const r=await fetch(path,{headers:{accept:"application/json"}});const b=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(b.error||"HTTP "+r.status),{status:r.status});return b;}
  async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json","x-spin-action":"1"},body:JSON.stringify(body)});const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||"HTTP "+r.status);return b;}
 
- let np=null,promo=null,coin=null,amount="50",openId=null,busy=false,clock=null;
+ let np=null,promo=null,coin=null,amount="50",openId=null,busy=false,clock=null,way="crypto";
 
  // An empty window in this style. The withdraw window (lobby-wallet.js) is one too.
  function frame(id,goBack){
@@ -47,7 +50,7 @@
   return {dlg,title,back,main,font,say:msg=>{err.textContent=msg||"";err.hidden=!msg;}};
  }
  const {dlg,title,back,main,font,say}=frame("dpTitle",()=>{openId=null;draw();});
- const test=el("p","Test mode. Send test coins only, never real ones: real funds sent here are lost.","dp-test");
+ const test=el("p","","dp-test");
  test.hidden=true;main.before(test);
  dlg.addEventListener("close",()=>drawCards());
 
@@ -77,11 +80,19 @@
   box.append(art,label,more);return box;
  }
 
+ // crypto or skins; without skins there is nothing to choose
+ function payWays(bar){
+  bar.append(el("span","Payment methods"));
+  if(!np.skins){bar.append(el("b","Crypto"));return;}
+  const box=el("div","","dp-ways");bar.classList.add("two");
+  for(const [key,label] of [["crypto","Crypto"],["skins","CS2 skins"]]){const b=button(label,"",()=>{if(way===key||busy)return;way=key;draw();});b.setAttribute("aria-pressed",String(way===key));box.append(b);}
+  bar.append(box);
+ }
  function drawForm(){
   title.textContent="Top up balance";back.hidden=true;
   const form=el("form","","dp-grid"),left=el("div","","dp-side"),right=el("div","","dp-pay"),bar=el("div","","dp-bar"),card=el("div","","dp-card");
   const field=el("label","","dp-amount"),input=el("input"),quick=el("div","","dp-quick"),total=el("div","","dp-total"),get=el("div","","dp-get"),go=el("button","","dp-go");
-  bar.append(el("span","Payment methods"),el("b","Crypto"));
+  payWays(bar);
   input.inputMode="numeric";input.autocomplete="off";input.value=amount;input.setAttribute("aria-label","Top up amount in USD");
   field.append(el("i","$"),input,el("small","Min. "+np.min+" USD"));go.type="submit";
   const chips=QUICK.filter(n=>n>=np.min&&n<=np.max).map(n=>{const b=button("","",()=>{amount=input.value=String(n);update();});b.append(dollars(n));b.dataset.n=n;return b;});
@@ -119,6 +130,121 @@
   update();main.replaceChildren(form);
  }
 
+ /* ---------- paying with CS2 skins ---------- */
+ const LINK="https://steamcommunity.com/my/tradeoffers/privacy";
+ const day=at=>new Date(at).toLocaleDateString("en-GB",{day:"numeric",month:"short"});
+ const price=c=>(c/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+ let bag=null,picked=new Set(),link="",askLink=false,fetching=false,freshBag=null;
+ const steamLink=(text,href,cls)=>{const a=el("a",text,cls);a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;};
+ const WEAR={"Factory New":"FN","Minimal Wear":"MW","Field-Tested":"FT","Well-Worn":"WW","Battle-Scarred":"BS"};
+ // "AK-47 | Vulcan (Field-Tested)": the gun, the skin, the wear
+ const nameOf=n=>{const m=/^(.*?)(?: \| (.*?))?(?: \(([^()]*)\))?$/.exec(n);return m.slice(1);};
+ function skinFace(s){
+  const box=el("span","","dp-pic");
+  if(/^[0-9a-f]{6}$/i.test(s.color||""))box.style.setProperty("--rare","#"+s.color);
+  if(s.image){const i=el("img");i.src=s.image;i.alt="";i.loading="lazy";i.referrerPolicy="no-referrer";i.onerror=()=>{i.replaceWith(mark("skins"));};box.append(i);}else box.append(mark("skins"));
+  return box;
+ }
+ function skinCard(s,change){
+  const label=el("label","","dp-skin"),input=el("input"),[gun,skin,wear]=nameOf(s.name),cost=el("b","","dp-price");
+  input.type="checkbox";input.checked=picked.has(s.id);input.onchange=()=>{input.checked?picked.add(s.id):picked.delete(s.id);change();};
+  cost.append(el("i","$"),price(s.cents));label.title=s.name;label.append(input,skinFace(s),el("small",[skin?gun:"CS2 item",WEAR[wear]||wear].filter(Boolean).join(", ")),el("strong",skin||gun),cost);return label;
+ }
+ // what happens after the button, in three lines
+ function plan(days){
+  const list=el("ol","","dp-plan");
+  for(const [head,line] of [["Accept in Steam","One trade offer from our partner CSBoard"],["On hold about "+days+" days","Steam can reverse a trade until then"],["SD on your balance","1 USD in skins is 1 SD"]]){const li=el("li");li.append(el("b",head),el("small",line));list.append(li);}
+  return list;
+ }
+ async function loadBag(){
+  if(fetching)return;fetching=true;say("");draw();
+  try{
+   const r=await post("/api/deposits/skins/quote",link.trim()?{tradeUrl:link.trim()}:{});
+   bag={items:r.items,ends:Date.now()+r.left};picked=new Set(r.items.map(i=>i.id).filter(id=>picked.has(id)));if(np.skins)np.skins.link=true;askLink=false;link="";fetching=false;draw();
+  }catch(e){fetching=false;bag=null;askLink||=!np.skins?.link||/trade link/i.test(e.message);draw();say(e.message);}
+ }
+ function drawSkins(){
+  title.textContent="Top up balance";back.hidden=true;freshBag=null;
+  const info=np.skins,form=el("form","","dp-grid dp-skinform"),left=el("div","","dp-side"),right=el("div","","dp-pay"),bar=el("div","","dp-bar"),total=el("div","","dp-total"),stack=el("div","","dp-stack"),get=el("div","","dp-get"),go=el("button","","dp-go");
+  payWays(bar);left.append(bar);go.type="submit";
+  const linkForm=askLink||!info.link;
+  if(linkForm){
+   const box=el("div","","dp-link"),field=el("label","","dp-amount dp-to"),input=el("input"),row=el("div");
+   input.value=link;input.placeholder="Paste your trade link";input.autocomplete="off";input.spellcheck=false;input.setAttribute("aria-label","Your Steam trade link");
+   input.oninput=()=>{link=input.value;update();};
+   row.append(steamLink("Find it on Steam",LINK,"dp-pill"));if(info.link)row.append(button("Back to my skins","dp-pill",()=>{askLink=false;link="";draw();if(!bag)loadBag();}));
+   field.append(input);box.append(mark("skins"),el("b","Your Steam trade link"),el("small","Steam sends the trade offer there. You paste it only once."),field,row);left.append(box);
+  }else if(fetching){
+   const grid=el("div","","dp-bag wait");grid.setAttribute("role","status");grid.setAttribute("aria-label","Loading your skins");
+   for(let i=0;i<8;i++)grid.append(el("span","","dp-skin"));left.append(grid);
+  }else if(bag?.items.length){
+   const head=el("div","","dp-baghead"),grid=el("div","","dp-bag");
+   head.append(el("h3",bag.items.length+(bag.items.length===1?" skin":" skins")+" you can use"),button("Change trade link","dp-text",()=>{askLink=true;draw();}));
+   grid.append(...bag.items.map(s=>skinCard(s,()=>update())));left.append(head,grid);
+  }else{
+   const box=el("div","","dp-link"),row=el("div");
+   if(bag){row.append(button("Change trade link","dp-pill",()=>{askLink=true;draw();}));box.append(mark("skins"),el("b","No skins to use yet"),el("small","Skins must be tradable and worth at least 1 USD. New ones can be traded after 7 days."),row);}
+   else box.append(mark("skins"),el("b","Your skins could not be loaded"),el("small","Check that your Steam inventory is public, then try again."));
+   left.append(box);
+  }
+  right.append(plan(info.holdDays));
+  const bonus=bonusBox(()=>update());if(bonus)right.append(bonus);
+  function update(){
+   const items=linkForm||!bag?[]:bag.items.filter(s=>picked.has(s.id)),cents=items.reduce((n,s)=>n+s.cents,0),n=Math.floor(cents/100),{min,max,maxItems}=info;
+   const old=!linkForm&&bag&&bag.ends<=Date.now(),plus=bonusOf(n),text=el("span"),sum=el("span");
+   stack.hidden=!items.length;stack.replaceChildren(...items.slice(0,5).map(skinFace));
+   if(items.length>5)stack.append(el("span","+"+(items.length-5)));
+   stack.append(button("Clear","dp-text",()=>{picked.clear();for(const i of form.querySelectorAll(".dp-skin input"))i.checked=false;update();}));
+   text.append(el("b","You will receive"),el("small",items.length?items.length+(items.length===1?" skin, ":" skins, ")+price(cents)+" USD":"Choose your skins"));sum.append(el("strong",money(n)));
+   if(plus)sum.append(el("small","+"+money(plus)+" bonus"));
+   get.replaceChildren(text,sum);
+   const load=linkForm||old||!bag||!bag.items.length;form.dataset.do=load?"load":"send";
+   go.disabled=busy||fetching||(linkForm?!link.trim():!load&&(cents<min*100||cents>max*100||items.length>maxItems));
+   go.textContent=busy||fetching?"One moment":linkForm?"Show my skins":old?"Refresh the prices":load?"Try again":items.length>maxItems?"Up to "+maxItems+" skins at a time":cents<min*100?"Choose skins from "+min+" USD":cents>max*100?"Up to "+usd(max):"Get the trade offer";
+  }
+  form.onsubmit=async e=>{
+   e.preventDefault();if(go.disabled)return;
+   if(form.dataset.do==="load"){loadBag();return;}
+   busy=true;say("");update();
+   try{const r=await post("/api/deposits/skins/create",{items:[...picked]});made++;bag=null;picked.clear();take({...np,deposits:[r.deposit,...np.deposits]});openId=r.deposit.id;busy=false;draw();changed();}
+   catch(x){busy=false;if(/Load your skins again/.test(x.message)&&bag)bag.ends=0;update();say(x.message);}
+  };
+  freshBag=update;total.append(stack,get,go);right.append(total);form.append(left,right);update();main.replaceChildren(form);
+  if(!linkForm&&!bag&&!fetching&&!drawSkins.tried){drawSkins.tried=true;loadBag();}
+ }
+ const REASON={offer_declined:"The trade offer was declined.",offer_expired:"The trade offer ran out of time.",cancelled_by_merchant:"You cancelled the trade offer.",reversed:"The trade was reversed in Steam."};
+ function facts(rows){
+  const list=el("dl","","dp-facts");
+  for(const [name,...value] of rows){const row=el("div"),dd=el("dd");dd.append(...value);row.append(el("dt",name),dd);list.append(row);}
+  return list;
+ }
+ function drawOffer(d){
+  title.textContent="Top up with skins";back.hidden=false;
+  const wrap=el("div","","dp-order dp-offer"),p=phase(d),items=el("div","","dp-row"),status=el("p",STATUS[d.status],"dp-status"+(p==="done"?" good":p==="over"?" bad":"")),id=d.offer?.id,bot=d.offer?.bot;
+  const count=d.items.length+(d.items.length===1?" skin":" skins"),note=t=>el("p",t,"dp-fine dp-mid"),gets=["You get",money(d.units)];
+  items.append(...d.items.map(s=>{const f=skinFace(s);f.title=s.name;return f;}));status.setAttribute("role","status");
+  wrap.append(items,status);
+  if(p!=="over")wrap.append(stepList(["Trade offer","On hold","Added"],p==="offer"?0:p==="hold"?1:3));
+  if(p==="offer"&&id){
+   const from=[];
+   if(bot?.avatar){const i=el("img");i.src=bot.avatar;i.alt="";i.referrerPolicy="no-referrer";i.onerror=()=>i.remove();from.push(i);}
+   from.push(bot?.name||"CSBoard");if(bot?.level)from.push(el("small","Level "+bot.level));
+   const rows=[["Offer number",id],["From",...from],["You give",count,el("small",usd(d.usd))],gets];
+   if(d.offer.ends)rows.push(["Accept before",new Date(d.offer.ends).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})]);
+   wrap.append(facts(rows),note("Accept only if the number, the name and the skins are the same in Steam."),steamLink("Open in Steam","https://steamcommunity.com/tradeoffer/"+id+"/","dp-go"));
+  }else if(p==="offer")wrap.append(el("p","This usually takes a few seconds. You can close this window, a notification tells you when the offer is there.","dp-fine"));
+  else if(p==="hold")wrap.append(facts([["You gave",count,el("small",usd(d.usd))],gets,["Added on",d.holdUntil?"about "+day(d.holdUntil):"in about a week"]]),note("Do not reverse the trade in Steam, or nothing is added."));
+  else if(p==="done")wrap.append(facts([["You gave",count,el("small",usd(d.usd))],["You got",money(d.units)],...(d.bonus>0?[["Bonus for SpinCounter","+"+money(d.bonus)]]:[])]));
+  else wrap.append(el("p",(REASON[d.reason]||"The trade did not go through.")+" Nothing was added to your balance.","dp-fine"));
+  if(p==="offer"&&id)wrap.append(button("Cancel the offer","dp-quiet",async e=>{
+   const b=e.currentTarget;b.disabled=true;say("");
+   try{const r=await post("/api/deposits/skins/cancel",{id:d.id});made++;take({...np,deposits:np.deposits.map(x=>x.id===d.id?r.deposit:x)});draw();changed();}catch(x){b.disabled=false;say(x.message);}
+  }));
+  else if(p==="over")wrap.append(button("New top-up","dp-go",()=>{openId=null;draw();}));
+  else wrap.append(button("Close","dp-go",()=>dlg.close()));
+  main.replaceChildren(wrap);main.dataset.shown=shownKey(d);
+ }
+
  function copyRow(label,text){
   const box=el("div","","dp-copy"),code=el("code",text);
   const row=el("div");row.append(code,copyButton(label,text,code));box.append(el("small",label),row);return box;
@@ -145,8 +271,9 @@
  }
  const minutes=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
  // what is on screen, so that polling redraws only when something changed
- const shownKey=d=>d.id+phase(d);
+ const shownKey=d=>d.id+phase(d)+(d.offer?.id||"")+(d.holdUntil||"");
  function drawPay(d){
+  if(d.kind==="skins"){drawOffer(d);return;}
   title.textContent="Top up "+usd(d.usd);back.hidden=false;
   const wrap=el("div","","dp-order"),where=d.symbol+" on "+d.network;
   if(payable(d)){
@@ -165,42 +292,46 @@
  }
  function draw(){
   const d=np.deposits.find(x=>x.id===openId);main.dataset.shown="";say("");
-  test.hidden=!np.sandbox;if(d)drawPay(d);else drawForm();dlg.scrollTop=0;
+  const skins=d?isSkins(d):way==="skins"&&np.skins;
+  test.hidden=!np.sandbox;test.textContent=skins?"Test mode. These skins are made up, and no trade offer is sent.":"Test mode. Send test coins only, never real ones: real funds sent here are lost.";if(d)drawPay(d);else if(way==="skins"&&np.skins)drawSkins();else drawForm();dlg.scrollTop=0;
  }
  // tells the wallet to reload its list
  const changed=()=>document.dispatchEvent(new CustomEvent("deposit:changed"));
 
  /* ---------- the cards ---------- */
- const KEY="depositTold",HIDE={seen:12,done:15,late:20},LATE_MS=2*3600e3; // seconds on screen; the others stay until closed
+ const KEY="depositTold",HIDE={seen:12,hold:20,done:15,late:20},LATE_MS=2*3600e3; // seconds on screen; the others stay until closed
  const box=el("div","","dp-notes"),cards=new Map(),last=new Map();
  // What the player was already told about each top-up, kept for the next visit. "" = started, nothing told yet.
  let told={};try{told=JSON.parse(localStorage.getItem(KEY))||{};}catch{}
  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(told));}catch{}};
- const moving=d=>["wait","seen"].includes(phase(d))||(phase(d)==="late"&&Date.now()-d.at<LATE_MS);
- const what=d=>usd(d.usd)+" in "+d.symbol;
+ const moving=d=>["wait","seen","offer","hold"].includes(phase(d))||(phase(d)==="late"&&Date.now()-d.at<LATE_MS);
+ const what=d=>usd(d.usd)+" in "+d.symbol,isSkins=d=>d.kind==="skins";
  const text=d=>({
   wait:["Waiting for your payment",what(d)],
   seen:["Payment seen",what(d)+". It is added once the network confirms it."],
-  done:["+"+money(d.usd)+" added to your balance",d.bonus>0?"+"+money(d.bonus)+" bonus for SpinCounter entries":what(d)],
+  offer:[d.offer?.id?"Your trade offer is ready":"Preparing your trade offer",what(d)],
+  hold:["Skins received",what(d)+". The SD is added "+(d.holdUntil?"about "+day(d.holdUntil):"in about 7 days")+"."],
+  done:["+"+money(isSkins(d)?d.units:d.usd)+" added to your balance",d.bonus>0?"+"+money(d.bonus)+" bonus for SpinCounter entries":what(d)],
   late:["Time to pay is up",what(d)+". Do not send coins to this address now."],
   check:["Less than the full amount arrived",what(d)+". We are checking it by hand."],
-  over:[d.status==="refunded"?"Top-up refunded":"Top-up failed",what(d)],
+  over:[d.status==="refunded"?"Top-up refunded":d.status==="cancelled"?"No trade was made":"Top-up failed",what(d)],
  })[phase(d)];
  function hide(id,p){told[id]=p;save();cards.get(id)?.node.remove();cards.delete(id);}
  function card(d,p){
   const node=el("section","","dp-note "+p),[head,body]=text(d),mid=el("div"),line=el("small",body);
   mid.append(el("b",head),line);
   if(p==="wait"){const left=el("span","","dp-left");left.setAttribute("role","timer");line.append(", ",left);mid.append(button("Show address","",()=>open(d.id)));}
+  if(p==="offer")mid.append(button("Show the offer","",()=>open(d.id)));
   if(p==="late")mid.append(button("New top-up","",()=>{hide(d.id,p);open();}));
   const close=button("×","dp-close",()=>hide(d.id,p));close.setAttribute("aria-label","Close: "+head);
-  node.append(mark(d.currency),mid,close);return {node,p,left:HIDE[p]||0};
+  node.append(mark(d.currency),mid,close);return {node,p,ready:Boolean(d.offer?.id),left:HIDE[p]||0};
  }
  function drawCards(){
   const list=(np?.deposits||[]).filter(d=>told[d.id]!==phase(d)&&!(dlg.open&&openId===d.id)).slice(0,3),want=new Set(list.map(d=>d.id));
   for(const [id,c] of cards)if(!want.has(id)){c.node.remove();cards.delete(id);}
   for(const d of list){
-   const p=phase(d);let c=cards.get(d.id);
-   if(c?.p!==p){
+   const p=phase(d),ready=Boolean(d.offer?.id);let c=cards.get(d.id);
+   if(c?.p!==p||c.ready!==ready){
     if(!box.isConnected){box.setAttribute("role","status");document.body.append(box);font();}
     const fresh=card(d,p);if(c)c.node.replaceWith(fresh.node);else box.append(fresh.node);cards.set(d.id,c=fresh);
    }
@@ -217,12 +348,12 @@
    if(!was||was===p)continue;
    news=true;
    if(p==="late")continue;
-   window.spinAlerts?.tell(p==="done"?"won":p==="seen"?null:"end",...text(d).map(s=>s.replace(/\$([\d.,]*\d)/g,"$1 SD")));
+   window.spinAlerts?.tell(p==="done"?"won":["seen","offer","hold"].includes(p)?null:"end",...text(d).map(s=>s.replace(/\$([\d.,]*\d)/g,"$1 SD")));
    if(p==="done")window.spinRefresh?.();
   }
   told=Object.fromEntries(np.deposits.map(d=>[d.id,told[d.id]]));save();
   const d=dlg.open&&np.deposits.find(x=>x.id===openId);
-  if(d&&!["wait","late"].includes(phase(d)))dlg.close();
+  if(d&&!isSkins(d)&&!["wait","late"].includes(phase(d)))dlg.close();
   drawCards();if(news)changed();
  }
 
@@ -233,7 +364,7 @@
   // the server asks NOWPayments about one payment per request: the open window's, or each in turn
   const list=(np?.deposits||[]).filter(moving),d=list.find(x=>dlg.open&&x.id===openId)||list[turn++%list.length],before=made;
   try{const data=await get("/api/deposits"+(d?"?watch="+d.id:""));if(on&&made===before)take(data);}
-  catch(e){if(e.status===404||e.status===401)off=true;}
+  catch(e){if(e.status===404||e.status===401)off=true;if(e.status===401&&dlg.open)say("You are signed out. Sign in again to see how it goes.");}
   loading=false;
  }
  // every second: the time left, cards that have been up long enough, and the next look at the server
@@ -241,10 +372,11 @@
   if(!np)return;
   const d=dlg.open&&np.deposits.find(x=>x.id===openId);
   if(d){if(main.dataset.shown!==shownKey(d))drawPay(d);const left=main.querySelector(".dp-left");if(left)left.textContent=minutes(d.ends-Date.now());}
+  else if(dlg.open&&bag&&!bag.old&&bag.ends<=Date.now()&&!busy){bag.old=true;freshBag?.();}
   if(!document.hidden&&!document.querySelector("dialog[open]"))for(const [id,c] of cards)if(c.left&&!c.node.matches(":hover,:focus-within")&&!--c.left)hide(id,c.p);
   drawCards();
   const list=np.deposits.filter(moving);
-  if(list.length&&Date.now()-loadedAt>=(d?5000:list.some(x=>phase(x)!=="late")?10000:60000))load();
+  if(list.length&&Date.now()-loadedAt>=(d&&phase(d)!=="hold"?5000:list.some(x=>!["late","hold"].includes(phase(x)))?10000:60000))load();
  }
  // The page calls this with true once the player is signed in and top-ups are on, and with false after signing out.
  function follow(yes){
@@ -259,9 +391,9 @@
   try{[data,promo]=await Promise.all([get("/api/deposits"),get("/api/promo").catch(()=>null)]);}
   catch(e){location.href=e.status===401?"/auth/steam":"/wallet";return;}
   if(!on){on=true;clock??=setInterval(tick,1000);}
-  openId=id;take(data);
+  openId=id;drawSkins.tried=false;take(data);
   // paid while the card was on screen: there is no address to show any more
-  if(id&&!["wait","late"].includes(last.get(id)))return;
+  if(id&&!["wait","late"].includes(last.get(id))&&!np.deposits.some(d=>d.id===id&&isSkins(d)))return;
   if(!np.coins.some(c=>c.key===coin))coin=np.coins.reduce((a,c)=>c.net!==null&&(a.net===null||c.net<a.net)?c:a).key; // the lowest known fee
   if(!dlg.isConnected)document.body.append(dlg);
   draw();if(!dlg.open)dlg.showModal();drawCards();

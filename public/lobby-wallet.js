@@ -105,7 +105,7 @@
 
  /* ---------- the wallet page ---------- */
  let on=false,filter="all",rows=[],promo=null,loadedAt=0,loading=false;
- const TONE={finished:"ok",paid:"ok",failed:"bad",rejected:"bad",partially_paid:"bad"};
+ const TONE={finished:"ok",completed:"ok",paid:"ok",failed:"bad",rejected:"bad",partially_paid:"bad"};
  function row(x){
   const li=el("li","","hist cash"),mid=el("div","","hist-mid"),side=el("div","","cash-side");
   mid.append(el("strong",x.name),el("small",x.symbol+" on "+x.network+", "+when(x.at)));
@@ -130,8 +130,8 @@
   loading=false;loadedAt=Date.now();promo=p;
   const over=d=>d.status==="waiting"&&d.left<=0;
   rows=[
-   ...(np?.deposits||[]).map(d=>({at:d.at,name:"Top-up",units:d.usd,currency:d.currency,symbol:d.symbol,network:d.network,tone:TONE[d.status],gone:over(d)||["expired","failed","refunded"].includes(d.status),
-    status:over(d)||d.status==="expired"?"Not paid":window.spinDeposit.STATUS[d.status],...(d.status==="waiting"&&!over(d)?{more:"Show address",open:()=>window.spinDeposit.open(d.id)}:{})})),
+   ...(np?.deposits||[]).map(d=>({at:d.at,name:"Top-up",units:d.units??d.usd,currency:d.currency,symbol:d.symbol,network:d.network,tone:TONE[d.status],gone:over(d)||["expired","failed","refunded","cancelled"].includes(d.status),
+    status:over(d)||d.status==="expired"?"Not paid":d.holdUntil&&d.status==="received"?"On hold until "+new Date(d.holdUntil).toLocaleDateString("en-GB",{day:"numeric",month:"short"}):window.spinDeposit.STATUS[d.status],...((d.status==="waiting"&&!over(d))||d.kind==="skins"?{more:d.kind==="skins"?"Details":"Show address",open:()=>window.spinDeposit.open(d.id)}:{})})),
    ...(wd?.withdrawals||[]).map(w=>({at:w.at,name:"Withdrawal",units:-w.units,currency:w.currency,symbol:w.symbol,network:w.network,tone:TONE[w.status],gone:["rejected","cancelled"].includes(w.status),
     status:STATUS[w.status],more:"Details",open:()=>withdraw(w.id)})),
   ].sort((a,b)=>b.at-a.at);

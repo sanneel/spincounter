@@ -86,6 +86,79 @@
 .dp-dialog .dp-go:hover:not(:disabled){background:var(--hot)}
 .dp-dialog .dp-go:disabled{background:#3a3a3a;color:#bbb;cursor:default}
 
+/* paying with skins */
+.dp-ways{display:flex;gap:4px}
+.dp-ways button{padding:7px 16px;border:0;border-radius:99px;background:none;color:#ccc;font-size:14px;font-weight:700;line-height:1.3;transition:background .15s,color .15s}
+.dp-ways button:hover{background:#333;color:#fff}
+.dp-ways button[aria-pressed=true]{background:#fff;color:#111}
+.dp-dialog a:not(.dp-go,.dp-pill){color:var(--hot);text-decoration:underline}
+.dp-dialog a.dp-go{display:grid;place-items:center;text-decoration:none}
+.dp-dialog a:focus-visible,.dp-skin:has(:focus-visible){outline:2px solid var(--hot);outline-offset:2px}
+/* only the list of skins scrolls; the total and the button stay where they are */
+.dp-dialog[open]:has(.dp-skinform){display:flex;flex-direction:column;height:min(720px,calc(100dvh - 32px));overflow:hidden}
+.dp-dialog:has(.dp-skinform)>*{flex:none}
+.dp-dialog:has(.dp-skinform)>.dp-main{flex:1;min-height:0}
+.dp-skinform{height:100%;min-height:0}
+.dp-skinform>*{min-height:0}
+.dp-skinform .dp-side{gap:14px;padding-bottom:0}
+.dp-skinform .dp-pay{gap:20px;overflow:auto}
+.dp-baghead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.dp-dialog .dp-baghead h3{margin:0}
+.dp-dialog .dp-text{padding:0;border:0;background:none;color:#aaa;font-size:13px}
+.dp-dialog .dp-text:hover{color:#fff;text-decoration:underline}
+.dp-bag{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:max-content;gap:10px;min-height:0;margin:0 -12px 0 -2px;padding:2px 12px 20px 2px;overflow:auto;scrollbar-width:thin;scrollbar-color:#3a3a3a transparent}
+.dp-skin{position:relative;display:grid;align-content:start;padding:8px 12px 12px;border-radius:14px;background:#1c1c1c;line-height:1.3;cursor:pointer;transition:background .15s,box-shadow .15s}
+.dp-skin:hover{background:#242424}
+.dp-skin:has(:checked){background:#2a1d16;box-shadow:inset 0 0 0 2px var(--orange)}
+.dp-skin input{position:absolute;opacity:0;pointer-events:none}
+.dp-skin :is(strong,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-dialog .dp-skin small{font-size:12px}
+.dp-skin strong{font-size:14px;font-weight:600}
+.dp-price{margin-top:6px;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.dp-price i{margin-right:2px;color:var(--hot)}
+.dp-skin::after{content:"";position:absolute;right:10px;top:10px;width:22px;height:22px;border-radius:50%;background:var(--orange);opacity:0;transform:scale(.6);transition:opacity .15s,transform .15s}
+.dp-skin::before{content:"";position:absolute;z-index:1;right:18px;top:15px;width:6px;height:10px;border:solid #15100e;border-width:0 2.5px 2.5px 0;opacity:0;transform:rotate(45deg);transition:opacity .15s}
+.dp-skin:has(:checked)::before{opacity:1}
+.dp-skin:has(:checked)::after{opacity:1;transform:none}
+.dp-bag.wait{overflow:hidden}
+.dp-bag.wait .dp-skin{min-height:176px;cursor:default;animation:dp-wait 1.2s ease-in-out infinite alternate}
+@keyframes dp-wait{to{opacity:.45}}
+/* the picture stands in a soft light of its rarity colour */
+.dp-pic{--rare:#8a8a8a;position:relative;display:grid;place-items:center;aspect-ratio:4/3;background:radial-gradient(closest-side,color-mix(in srgb,var(--rare) 30%,transparent),transparent)}
+.dp-pic img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+/* the trade link, or why there is nothing to choose */
+.dp-link{display:grid;justify-items:center;gap:6px;width:min(400px,100%);margin:auto;padding-bottom:20px;text-align:center}
+.dp-link>.dp-mark{width:52px;height:52px;margin-bottom:8px}
+.dp-link>b{font-size:20px;line-height:1.25}
+.dp-link small{font-size:14px;line-height:1.45}
+.dp-link .dp-amount{width:100%;height:54px;margin-top:14px}
+.dp-link>div{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
+.dp-dialog .dp-pill{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border:0;border-radius:99px;background:#262626;color:#fff;font-size:14px;font-weight:700;text-decoration:none}
+.dp-dialog .dp-pill:hover{background:#363636}
+.dp-plan{counter-reset:step;display:grid;margin:0;padding:2px 0 0;list-style:none}
+.dp-plan li{position:relative;counter-increment:step;display:grid;padding:0 0 18px 42px;line-height:1.35}
+.dp-plan li:last-child{padding-bottom:0}
+.dp-plan li::before{content:counter(step);position:absolute;left:0;top:4px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#2c2c2c;color:#fff;font-size:13px;font-weight:700}
+.dp-plan li:not(:last-child)::after{content:"";position:absolute;left:13px;top:36px;bottom:0;width:2px;background:#2c2c2c}
+.dp-plan b{font-weight:700}
+.dp-stack{display:flex;align-items:center;padding:12px 16px 0}
+.dp-stack .dp-pic,.dp-stack>span{flex:none;display:grid;place-items:center;width:46px;height:46px;margin-right:-8px;padding:5px;border-radius:50%;background-color:#1a1a1a;box-shadow:0 0 0 3px #262626;font-size:13px;font-weight:700}
+.dp-stack .dp-text{margin-left:auto}
+.dp-stack .dp-mark{width:100%;height:100%}
+
+/* a trade offer */
+.dp-row{display:flex;flex-wrap:wrap;gap:10px;max-height:232px;overflow:auto;scrollbar-width:thin;scrollbar-color:#3a3a3a transparent}
+.dp-row .dp-pic{flex:0 0 112px;padding:8px;border-radius:14px;background-color:#222}
+.dp-row .dp-pic:only-child{flex-basis:100%;aspect-ratio:auto;height:190px}
+.dp-offer{gap:14px;padding-bottom:16px}
+.dp-offer .dp-status{font-size:22px;line-height:1.2}
+.dp-facts{display:grid;margin:0}
+.dp-facts>div{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px;border-top:1px solid var(--line)}
+.dp-facts>div:first-child{border:0}
+.dp-facts dt{color:var(--mute);font-size:14px}
+.dp-facts dd{display:flex;align-items:center;gap:8px;min-width:0;margin:0;font-weight:700;overflow-wrap:anywhere}
+.dp-facts img{width:26px;height:26px;border-radius:50%}
+
 /* pay: the amount and the address to send to */
 .dp-dialog:has(.dp-order){width:min(560px,94vw)}
 .dp-order{display:grid;gap:16px;padding:20px 24px 28px}
@@ -166,6 +239,27 @@ div.dp-coin:hover{background:#1f1f1f}
  .dp-grid{display:block;min-height:0}
  .dp-side{gap:8px;padding:12px 16px}
  .dp-bar{display:none}
+ .dp-bar.two{display:block;min-height:0;padding:4px}
+ .dp-bar.two>span{display:none}
+ .dp-ways button{flex:1}
+ .dp-dialog[open]:has(.dp-skinform){height:100dvh;border-radius:0}
+ .dp-skinform{display:flex;flex-direction:column}
+ .dp-skinform .dp-side{flex:1;gap:10px}
+ .dp-skinform .dp-pay{flex:none;gap:10px;padding-top:10px;box-shadow:0 -14px 24px #0009}
+ .dp-bag{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:16px}
+ .dp-plan{grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;text-align:center}
+ .dp-plan li,.dp-plan li:last-child{justify-items:center;padding:0}
+ .dp-plan li::before{position:static;width:22px;height:22px;margin-bottom:3px;font-size:12px}
+ .dp-plan li:not(:last-child)::after{left:calc(50% + 18px);right:calc(-50% + 10px);top:10px;bottom:auto;width:auto}
+ .dp-plan small{display:none}
+ /* once skins are chosen, the room goes to them */
+ .dp-skinform:has(.dp-skin :checked) .dp-plan{display:none}
+ .dp-stack{padding:8px 12px 0}
+ .dp-stack .dp-pic,.dp-stack>span{width:36px;height:36px;padding:3px}
+ .dp-row .dp-pic{flex-basis:92px}
+ .dp-row .dp-pic:only-child{height:150px}
+ .dp-offer .dp-status{font-size:19px}
+ .dp-facts>div{min-height:38px}
  .dp-coins{gap:8px}
  .dp-coin{min-height:62px;gap:3px;padding:7px 4px}
  .dp-coin span{gap:6px}
@@ -209,5 +303,11 @@ div.dp-coin:hover{background:#1f1f1f}
  .dp-order .dp-steps{font-size:12px}
  .dp-status{font-size:15px}
  .dp-dialog :is(.dp-test,.dp-error){margin:8px 16px;padding:7px 12px;font-size:12px}
+}
+/* too low for a list of its own: the whole window scrolls */
+@media (max-height:560px){
+ .dp-dialog[open]:has(.dp-skinform){display:block;height:auto;overflow:auto}
+ .dp-skinform{height:auto}
+ .dp-bag{overflow:visible}
 }
 @media (prefers-reduced-motion:reduce){.dp-dialog,.dp-dialog *,.dp-note{animation:none!important;transition:none!important}}

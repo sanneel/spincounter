@@ -26,7 +26,8 @@ import {makePlayerKeys} from './playerkey.mjs';
 import {makeFriends} from './friends.mjs';
 import {makeClips,sendFile} from './clips.mjs';
 import {makePacks,parsePacks} from './packs.mjs';
-import {makeCsboard,fixtureSupplier} from './csboard.mjs';
+import {makeCsboard,fixtureSupplier,fixtureSeller} from './csboard.mjs';
+import {makeSkinDeposits,parseSkinDeposits} from './skin-deposits.mjs';
 import {makeStatic} from './static.mjs';
 import {makeTelemetry} from './telemetry.mjs';
 import {parseSecret,verify as verifyCode} from './totp.mjs';
@@ -97,7 +98,7 @@ function mockProvider(env){
  };
 }
 
-export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenProvider,chainClients,cryptoManual=false,skinSupplier}={}){
+export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenProvider,chainClients,cryptoManual=false,skinSupplier,skinSeller}={}){
  // every call to an outside service goes through this timed fetch (telemetry.mjs)
  const telemetry=makeTelemetry(env,{fetcher:rawFetcher}),fetcher=telemetry.fetch(rawFetcher);
  const origin = new URL(env.APP_ORIGIN||env.RENDER_EXTERNAL_URL||'http://127.0.0.1:3000').origin;
@@ -134,7 +135,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  const leetify=env.LEETIFY_API_KEY?makeLeetify({key:env.LEETIFY_API_KEY,fetcher}):local&&mode==='mock'?fixtureLeetify():null;
  // Without DATABASE_PATH (tests) everything lives in memory and ends with the process.
  // CRYPTO_PAYMENTS=on: real deposits and withdrawals (crypto/), new accounts start at 0.
- const cryptoConfig=parseCryptoConfig(env),npConfig=parseNowpayments(env,cryptoConfig),realMoney=Boolean(cryptoConfig||npConfig);
+ const cryptoConfig=parseCryptoConfig(env),npConfig=parseNowpayments(env,cryptoConfig),skinConfig=parseSkinDeposits(env,npConfig),realMoney=Boolean(cryptoConfig||npConfig);
  const store=openStore(env.DATABASE_URL||env.DATABASE_PATH||':memory:',{startBalance:realMoney?0:START_BALANCE,durable:realMoney,ca:env.DATABASE_CA||null}),ledger=store.ledger;
  checkMoneyMode(store,{crypto:realMoney,reset:env.CRYPTO_RESET_TEST_BALANCES==='yes'});
  // Promotions (promotions.mjs). The salt for linked-account
@@ -146,6 +147,8 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients,notify:makeAlerts(env,{fetcher}).send,hooks:walletHooks}):null;
  if(crypto&&!cryptoManual)crypto.start();
  const deposits=npConfig?makeDeposits({store,config:npConfig,fetcher,callbackUrl:origin+'/api/webhooks/nowpayments',notify:makeAlerts(env).send,onDeposit:walletHooks.onDeposit}):null;
+ // Top-ups with CS2 skins, a second way to pay in the same window. Test payments go with made-up skins.
+ const skinDeposits=skinConfig?makeSkinDeposits({store,config:skinConfig,fetcher,seller:skinSeller||(skinConfig.test?fixtureSeller(PACKS_RAW):makeCsboard({key:skinConfig.key,fetcher})),notify:makeAlerts(env).send,onDeposit:walletHooks.onDeposit}):null;
  const payouts=npConfig?.withdrawals?makePayouts({store,config:npConfig,fetcher,notify:makeAlerts(env).send,onWithdrawal:walletHooks.onWithdrawal}):null;
  const walletInfo=realMoney?{testnet:cryptoConfig?.testnet??npConfig.sandbox,withdraw:Boolean(payouts||cryptoConfig?.withdrawals),own:Boolean(crypto)}:null; // own: our chains, with a page of their own (/wallet)
  const signerKey=cryptoConfig?hashed(cryptoConfig.signerToken):null;
@@ -330,11 +333,12 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
   if(!REPORT_REASONS.includes(b.reason))throw fail(400,'Choose a reason');
   store.saveReport({reporter:id,target:who,reason:b.reason,note:String(b.note||'').replace(/\s+/g,' ').trim().slice(0,300),tableId:s.where});
  }
- async function body(req){
+ async function rawBody(req){
   const chunks=[];let bytes=0;
   for await(const buf of req){bytes+=buf.length;if(bytes>65536)throw fail(413,'request too large');chunks.push(buf)}
-  try{return JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{throw fail(400,'invalid JSON')}
+  return Buffer.concat(chunks);
  }
+ async function body(req){const raw=await rawBody(req);try{return JSON.parse(raw.toString('utf8'))}catch{throw fail(400,'invalid JSON')}}
  // Demo matches (demo.mjs): made-up players keep tables open and fill the results. On by default only on
  // Render in simulation mode; DEMO_MATCHES=on or off decides elsewhere. Never with real payments.
  const demoOn=!realMoney&&mode==='mock'&&(env.DEMO_MATCHES==='on'||(env.DEMO_MATCHES!=='off'&&Boolean(env.RENDER)));
@@ -353,6 +357,8 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  const packTimer=packs?setInterval(packTick,60e3).unref():null;
  const payoutTimer=payouts?setInterval(()=>void payouts.follow().catch(e=>console.error('[withdrawals] follow',String(e?.message||e).slice(0,200))),30e3).unref():null;
  const depositTimer=deposits?setInterval(()=>void deposits.follow().catch(e=>console.error('[deposits] follow',String(e?.message||e).slice(0,200))),30e3).unref():null;
+ void skinDeposits?.refresh();
+ const skinTimer=skinDeposits?setInterval(()=>void skinDeposits.follow().catch(e=>console.error('[skins] follow',String(e?.message||e).slice(0,200))),30e3).unref():null;
  let polling=false;
  const timer=setInterval(async()=>{if(polling)return;polling=true;try{store.flush();await lobby.tick()}catch(e){console.error('[lobby] tick:',String(e?.message||e).slice(0,200))}finally{polling=false}},4000).unref();
  // Route names for the timings: IDs and codes taken out, so the numbers add up per route.
@@ -364,7 +370,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
   return req.method+' '+name;
  }
  const server=createServer({requestTimeout:12000,headersTimeout:10000,maxHeaderSize:16384},(req,res)=>telemetry.handle(req,res,routeName(req),async()=>{
-  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.fastly.steamstatic.com https://avatars.cloudflare.steamstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.fastly.steamstatic.com https://avatars.cloudflare.steamstatic.com https://community.fastly.steamstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
   res.setHeader('Cross-Origin-Opener-Policy','same-origin');if(secure)res.setHeader('Strict-Transport-Security','max-age=31536000');
   try{
    const u=new URL(req.url,origin),p=u.pathname,method=req.method,params=u.searchParams,id=session(req);
@@ -432,8 +438,9 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    if(method==='GET'&&p==='/api/deposits'){
     if(!deposits)throw fail(404,'Deposits are off');
     if(!id)throw fail(401,'Sign in with Steam first');
-    if(params.has('watch'))deposits.watch(id,params.get('watch')); // the next poll shows what it finds
-    return reply(res,200,{sandbox:npConfig.sandbox,min:MIN_USD,max:MAX_USD,coins:deposits.coins(),serviceFee:SERVICE_FEE,balance:ledger.balance(id),canWithdraw:Boolean(payouts||cryptoConfig?.withdrawals),deposits:deposits.mine(id)});
+    if(params.has('watch')){deposits.watch(id,params.get('watch'));void skinDeposits?.watch(id,params.get('watch'));} // the next poll shows what it finds
+    return reply(res,200,{sandbox:npConfig.sandbox,min:MIN_USD,max:MAX_USD,coins:deposits.coins(),serviceFee:SERVICE_FEE,balance:ledger.balance(id),canWithdraw:Boolean(payouts||cryptoConfig?.withdrawals),skins:skinDeposits?.info(id)??null,
+     deposits:[...deposits.mine(id),...(skinDeposits?.mine(id)??[])].sort((a,b)=>b.at-a.at)});
    }
    if(method==='GET'&&p==='/api/admin/wallet'){
     if(!crypto)throw fail(404,'Crypto payments are off');
@@ -466,7 +473,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     if(p==='/api/admin/partners')return reply(res,200,partners.adminView());
     if(p==='/api/admin/skins')return reply(res,200,{on:Boolean(packs),delivery,codeRequired:!codeFree,skins:packs?packs.requests():[],funds:packs&&env.CSBOARD_API_KEY?await packs.funds():null});
     if(p==='/api/admin/withdrawals'){if(!payouts)throw fail(404,'Withdrawals are off');return reply(res,200,{codeRequired:!codeFree,auto:payouts.auto,withdrawals:(await payouts.admin()).map(w=>({...w,player:person(w.user).name,banned:bans.has(w.user)}))});}
-    if(p==='/api/admin/deposits'){if(!deposits)throw fail(404,'Deposits are off');return reply(res,200,{deposits:deposits.admin().map(d=>({...d,player:person(d.user).name}))});}
+    if(p==='/api/admin/deposits'){if(!deposits)throw fail(404,'Deposits are off');return reply(res,200,{deposits:[...deposits.admin(),...(skinDeposits?.admin()??[])].sort((a,b)=>Boolean(b.review)-Boolean(a.review)||b.at-a.at).map(d=>({...d,player:person(d.user).name})),skins:skinDeposits?.state()??null});}
     if(p==='/api/admin/log')return reply(res,200,{log:store.logs(200)});
     if(p==='/api/admin/speed')return reply(res,200,telemetry.view());
     if(p==='/api/admin/promo')return reply(res,200,{...promotions.adminView(),edge:wheelMath(wheel).edge,codeRequired:!codeFree});
@@ -518,6 +525,11 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     const result=await provider.acceptEvent({authorization:req.headers.authorization,body:await body(req)});
     if(!result?.accepted)throw fail(401,'invalid event');
     await lobby.event(result.providerId,result.bracketEvent);
+    return reply(res,200,{ok:true});
+   }
+   if(method==='POST'&&p==='/api/webhooks/csboard'){
+    if(!skinDeposits)throw fail(404,'not found');
+    await skinDeposits.webhook(await rawBody(req),req.headers['x-csboard-signature']);
     return reply(res,200,{ok:true});
    }
    if(method==='POST'&&p==='/api/webhooks/nowpayments'){
@@ -590,7 +602,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      else if(p==='/api/admin/commission'){const next=parseCommission(b);store.setMeta('commission',JSON.stringify({percent:next}));store.log(id,'commission',null,commission+'% → '+next+'%');commission=next;}
      else if(p==='/api/admin/pause'){paused=b.on===true;store.setMeta('tables_paused',paused?'yes':'no');store.log(id,paused?'matches-paused':'matches-open');}
      else if(p==='/api/admin/risk'){const next=parseRisk({...riskConfig,...b.config});store.setMeta('risk',JSON.stringify(next));riskConfig=next;averages=null;store.log(id,'risk-settings',null,JSON.stringify(next));}
-     else if(p==='/api/admin/deposit-reviewed'){if(!deposits)throw fail(404,'Deposits are off');const d=deposits.reviewed(b.id);store.log(id,'deposit-reviewed',d.user_id,d.id+': '+d.review);}
+     else if(p==='/api/admin/deposit-reviewed'){if(!deposits)throw fail(404,'Deposits are off');const d=skinDeposits?.reviewed(b.id)||deposits.reviewed(b.id);store.log(id,'deposit-reviewed',d.user_id,d.id+': '+d.review);}
      else if(p.startsWith('/api/admin/withdrawal-')){
       if(!payouts)throw fail(404,'Withdrawals are off');
       const what=p.slice('/api/admin/withdrawal-'.length);let w;
@@ -618,6 +630,15 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      const b=await body(req);
      if(p==='/api/withdraw')return reply(res,200,{withdrawal:await payouts.request(id,{address:b?.address,units:b?.units})});
      if(p==='/api/withdraw/cancel'){payouts.cancel(id,b?.id);return reply(res,200,{ok:true});}
+     throw fail(404,'not found');
+    }
+    if(p.startsWith('/api/deposits/skins/')){
+     if(!skinDeposits)throw fail(404,'Top-ups with skins are off');
+     const b=await body(req);
+     if(p==='/api/deposits/skins/cancel')return reply(res,200,{deposit:await skinDeposits.cancel(id,b?.id)});
+     if(bans.has(id))throw fail(403,'Your account is banned: '+bans.get(id).reason);
+     if(p==='/api/deposits/skins/quote')return reply(res,200,await skinDeposits.quote(id,b?.tradeUrl));
+     if(p==='/api/deposits/skins/create')return reply(res,200,{deposit:await skinDeposits.create(id,b?.items)});
      throw fail(404,'not found');
     }
     if(p==='/api/deposits/create'){
@@ -686,13 +707,13 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  }));
  const sweep=setInterval(()=>{try{store.expireSessions();promotions.expire();}catch(e){console.error('[sweep]',String(e?.message||e).slice(0,200));}},3600e3).unref();
  let sent;
- server.on('close',()=>{clearInterval(timer);clearInterval(sweep);clearInterval(demoTimer);clearInterval(packTimer);clearInterval(payoutTimer);clearInterval(depositTimer);crypto?.stop();sent=telemetry.flush().finally(()=>telemetry.close());});
+ server.on('close',()=>{clearInterval(timer);clearInterval(sweep);clearInterval(demoTimer);clearInterval(packTimer);clearInterval(payoutTimer);clearInterval(depositTimer);clearInterval(skinTimer);crypto?.stop();sent=telemetry.flush().finally(()=>telemetry.close());});
  // Before an update or a restart: answers what is already asked (a payout may be on its way), then lets go of the database.
  const stop=()=>new Promise(done=>{
   const end=()=>{clearTimeout(late);server.closeAllConnections();store.close();void Promise.resolve(sent).finally(done);},late=setTimeout(end,15e3);
   server.close(end);server.closeIdleConnections();
  });
- return {server,origin,local,store,crypto,demo,deposits,payouts,files,stop};
+ return {server,origin,local,store,crypto,demo,deposits,skinDeposits,payouts,files,stop};
 }
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
  const {server,local,files,stop}=build({DATABASE_PATH:fileURLToPath(new URL('./data/spincounter.db',import.meta.url)),...process.env});server.listen(Number(process.env.PORT||3000),process.env.LISTEN_HOST||(local?'127.0.0.1':'0.0.0.0'),()=>{console.log('SpinCounter listening');files.warm();});
