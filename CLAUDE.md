@@ -102,7 +102,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 
 ## Known gaps
 - No-shows are forfeits only on servers with SpinBracket 0.4.0 or newer. SpinCounter tables without `SPIN_BRACKET_ONE_SERVER=yes` still refund when a match never starts or runs past the time limit, so keep it on for real money.
-- The two-arena map (`aim_spin_switch`) needs SpinBracket 0.6.0 and has no entry in `maps.json` yet, because its workshop ID is not known. The site accepts two semifinals at once only when the plugin reports `arenas: 2`. It was run in a simulator with a fake CounterStrikeSharp, never on a real server.
+- The two-arena map (`aim_spin_switch`, workshop 3866356163, SpinCounter's map in `maps.json`) needs SpinBracket 0.6.0 on every server that runs a bracket; an older plugin would play both semifinals wrongly on it. The site accepts two semifinals at once only when the plugin reports `arenas: 2`. It was run in a simulator with a fake CounterStrikeSharp, never on a real server.
 - A SpinCounter match that runs past `MATCH_TIMEOUT_MINUTES` is refunded, which a losing player could try to reach by stalling.
 - Tables, queues and parties live in memory. A restart refunds held stakes but ends running matches, and can leave a rented server on.
 - No limit on what the house can lose: a stake of 1000 with a 100x slice pays 100,000.

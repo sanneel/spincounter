@@ -33,10 +33,10 @@ T spawns at x = -704 and CT at x = 704 in both (constants at the top of `TwinCou
 - A missing rifle or AWP is given again during the freeze and once more when the duel starts. It never cancels the bracket: a player who drops the gun on purpose must not get a refund.
 - Test bots are not supported on this map: the bracket is canceled and refunded.
 
-**Order of installing:** deploy the website first, then the plugin. An older website refuses the result of overlapping semifinals. Use 0.6.0 for this map, not 0.5.0: the website takes two semifinals at once only from a plugin that reports two arenas.
+**Order of installing:** deploy the website first, then the plugin right after, with no SpinCounter table open in between. An older website refuses the result of overlapping semifinals, and an older plugin cannot run this map. `SPIN_BRACKET_ONE_SERVER=yes` must be on: without it MatchZy runs the matches and puts the two players in different arenas. Use 0.6.0 for this map, not 0.5.0: the website takes two semifinals at once only from a plugin that reports two arenas.
 **Map setting:** give SpinCounter the map with its own entry in `maps.json`, and keep the one-arena map for normal 1v1 tables
 (MatchZy would spawn the two players in different arenas):
-`{ "name": "Two arenas", "map": "<workshop ID>", "formats": ["1v1", "1v1awp"], "kinds": ["spin"] }`
+`{ "name": "Two arenas", "map": "3866356163", "formats": ["1v1", "1v1awp"], "kinds": ["spin"] }`
 
 ## During a match
 - If a player of a running match leaves, that match pauses (on the two-arena map the other arena plays on); they have 90 seconds to come back (3 minutes in total per match), then the opponent wins it.
