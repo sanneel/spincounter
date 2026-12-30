@@ -12,39 +12,36 @@
  const left=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return two(Math.floor(s/3600))+":"+two(Math.floor(s/60)%60)+":"+two(s%60);};
  let data=null,tick=0,busy=false;
 
- // three packs, same odds, different colours: [light, main, dark, edge, ink]
- const PACKS=[{name:"Orange",c:["#ffb066","#ff7029","#c2410c","#ff8a3d","#ffd2a8"]},
-  {name:"Violet",c:["#d8ccff","#8b5cf6","#5b21b6","#a78bfa","#ede9fe"]},
-  {name:"Teal",c:["#a7f7ea","#14b8a6","#0f766e","#2dd4bf","#ccfbf1"]}];
- // a foil bag with a crimped top that tears off
- const packSvg=(i,[l,m,d,e,ink])=>`<svg class="db-pack" viewBox="0 0 200 270" aria-hidden="true">
+ // three packs, same odds, different colours: the foil picture, the glow behind it and the chip's edge
+ const PACKS=[{name:"Orange",art:"/assets/daily/pack-orange.avif",glow:"#ff7029",edge:["#ffc58f","#d98146"]},
+  {name:"Violet",art:"/assets/daily/pack-violet.avif",glow:"#a63be0",edge:["#f0e6f5","#a392ad"]},
+  {name:"Teal",art:"/assets/daily/pack-teal.avif",glow:"#14c2bd",edge:["#f2f5f5","#9aa5a6"]}];
+ // The foil is a picture, cut along a zigzag so the top tears off. The chip and the words are drawn over it, so they stay
+ // sharp at any size. The pictures load when the dialog opens (foil()).
+ const TEAR=Array.from({length:27},(_,k)=>"L"+(130-k*5)+" "+(k%2?16.5:18.5)).join("");
+ const packSvg=(i,edge)=>`<svg class="db-pack" viewBox="0 0 130 191" aria-hidden="true">
   <defs>
-   <linearGradient id="dbFoil${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${l}"/><stop offset=".35" stop-color="${m}"/><stop offset=".7" stop-color="${d}"/><stop offset="1" stop-color="${e}"/></linearGradient>
-   <linearGradient id="dbShine${i}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-   <pattern id="dbCrimp${i}" width="6" height="22" patternUnits="userSpaceOnUse"><rect width="3" height="22" fill="#00000038"/></pattern>
-   <clipPath id="dbBody${i}"><path d="M18 40 Q100 30 182 40 L188 236 Q100 246 12 236Z"/></clipPath>
+   <linearGradient id="dbEdge${i}" x2=".4" y2="1"><stop stop-color="${edge[0]}"/><stop offset="1" stop-color="${edge[1]}"/></linearGradient>
+   <linearGradient id="dbPlate${i}" y2=".25"><stop stop-color="#8d9294"/><stop offset=".3" stop-color="#e9ebec"/><stop offset=".55" stop-color="#aeb3b5"/><stop offset=".8" stop-color="#dfe2e3"/><stop offset="1" stop-color="#8d9294"/></linearGradient>
+   <linearGradient id="dbShine${i}"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+   <clipPath id="dbBody${i}"><path d="M130 191${TEAR}V191Z"/></clipPath>
+   <clipPath id="dbTop${i}"><path d="M0 0H130${TEAR}Z"/></clipPath>
+   <clipPath id="dbFoil${i}"><path d="M10 19H120L118 60V140L122 174H8L12 140V60Z"/></clipPath>
   </defs>
   <g class="db-body">
-   <path d="M18 40 Q100 30 182 40 L188 236 Q100 246 12 236Z" fill="url(#dbFoil${i})"/>
-   <g clip-path="url(#dbBody${i})">
-    <path d="M100 138 L30 40 L60 40Z M100 138 L140 40 L170 40Z M100 138 L188 120 L188 150Z M100 138 L12 160 L12 190Z M100 138 L80 246 L120 246Z" fill="#fff" opacity=".12"/>
-    <rect class="db-shine" x="-120" y="30" width="70" height="230" fill="url(#dbShine${i})" transform="skewX(-18)"/>
-   </g>
-   <circle cx="100" cy="122" r="44" fill="#0b0b0b" opacity=".88"/>
-   <circle cx="100" cy="122" r="44" fill="none" stroke="${ink}" stroke-width="3" stroke-dasharray="10 7"/>
-   <text x="100" y="117" class="db-pack-big">DAILY</text>
-   <text x="100" y="139" class="db-pack-small" fill="${ink}">BONUS</text>
-   <rect x="38" y="186" width="124" height="30" rx="5" fill="#f4efe9"/>
-   <text x="100" y="206" class="db-pack-label">SPINCOUNTER</text>
-   <path d="M12 230 Q100 240 188 230 L190 254 Q100 262 10 254Z" fill="${d}"/>
-   <path d="M12 230 Q100 240 188 230 L190 254 Q100 262 10 254Z" fill="url(#dbCrimp${i})"/>
+   <image width="130" height="191" clip-path="url(#dbBody${i})"/>
+   <g clip-path="url(#dbFoil${i})"><rect class="db-shine" x="-80" y="15" width="46" height="165" fill="url(#dbShine${i})"/></g>
+   <circle cx="65.8" cy="86.5" r="43.2" fill="#141313"/>
+   <circle cx="65.8" cy="86.5" r="39.8" fill="none" stroke="url(#dbEdge${i})" stroke-width="6" pathLength="360" stroke-dasharray="21 24" stroke-dashoffset="10.5"/>
+   <circle cx="65.8" cy="86.5" r="36.6" fill="#141212" stroke="#cfc6bd" stroke-opacity=".55" stroke-width=".6"/>
+   <text x="66" y="93.8" class="db-pack-big" textLength="58" lengthAdjust="spacingAndGlyphs">DAILY</text>
+   <text x="66.5" y="104.6" class="db-pack-small" textLength="52">BONUS</text>
+   <rect x="14.7" y="139.7" width="102.5" height="19" rx="3" fill="url(#dbPlate${i})" stroke="#6b7072" stroke-width=".5"/>
+   <text x="66" y="153.3" class="db-pack-label" textLength="91" lengthAdjust="spacingAndGlyphs">SPINCOUNTER</text>
   </g>
-  <g class="db-top">
-   <path d="M16 14 Q100 6 184 14 L182 40 Q100 30 18 40Z" fill="${d}"/>
-   <path d="M16 14 Q100 6 184 14 L182 40 Q100 30 18 40Z" fill="url(#dbCrimp${i})"/>
-   <path d="M18 40 L26 35 L34 41 L42 35 L50 41 L58 35 L66 41 L74 35 L82 41 L90 35 L98 41 L106 35 L114 41 L122 35 L130 41 L138 35 L146 41 L154 35 L162 41 L170 35 L178 41 L182 40" fill="none" stroke="${ink}" stroke-width="1.5"/>
-  </g>
+  <g class="db-top"><image width="130" height="191" clip-path="url(#dbTop${i})"/></g>
  </svg>`;
+ const foil=()=>stages.forEach((b,i)=>b.querySelectorAll("image").forEach(x=>{if(!x.hasAttribute("href"))x.setAttribute("href",PACKS[i].art);}));
  const COIN=`<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="#ffbf48"/><circle cx="60" cy="60" r="56" fill="none" stroke="#b45309" stroke-width="4"/>
   <circle cx="60" cy="60" r="44" fill="none" stroke="#b45309" stroke-width="3" stroke-dasharray="6 6"/><path d="M28 38 A44 44 0 0 1 72 18" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="6" stroke-linecap="round"/></svg>`;
 
@@ -54,8 +51,8 @@
  const title=el("h2","Daily Bonus");title.id="dbTitle";
  const row=el("div","","db-packs");
  const stages=PACKS.map((p,i)=>{
-  const b=el("button","","db-stage");b.type="button";b.style.setProperty("--glow",p.c[1]);b.setAttribute("aria-label","Open the "+p.name.toLowerCase()+" pack");
-  b.innerHTML=packSvg(i,p.c);const coin=el("div","","db-coin");coin.innerHTML=COIN;coin.append(el("b"));b.append(coin);
+  const b=el("button","","db-stage");b.type="button";b.style.setProperty("--glow",p.glow);b.setAttribute("aria-label","Open the "+p.name.toLowerCase()+" pack");
+  b.innerHTML=packSvg(i,p.edge);const coin=el("div","","db-coin");coin.innerHTML=COIN;coin.append(el("b"));b.append(coin);
   b.onclick=()=>open(i);row.append(b);return b;
  });
  const status=el("p","","db-status"),action=el("div","","db-action"),rules=el("details","","db-rules");
@@ -144,7 +141,7 @@
  window.spinDaily={
   async open(){
    if(!dlg.isConnected)document.body.append(dlg);
-   reset();status.textContent="";action.replaceChildren();
+   foil();reset();status.textContent="";action.replaceChildren();
    dlg.showModal();await load(5000);draw();
   },
  };
