@@ -12,17 +12,14 @@
  const left=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return two(Math.floor(s/3600))+":"+two(Math.floor(s/60)%60)+":"+two(s%60);};
  let data=null,tick=0,busy=false;
 
- // three packs, same odds, different colours: the foil picture, the glow behind it and the chip's edge
- const PACKS=[{name:"Orange",art:"/assets/daily/pack-orange.avif",glow:"#ff7029",edge:["#ffc58f","#d98146"]},
-  {name:"Violet",art:"/assets/daily/pack-violet.avif",glow:"#a63be0",edge:["#f0e6f5","#a392ad"]},
-  {name:"Teal",art:"/assets/daily/pack-teal.avif",glow:"#14c2bd",edge:["#f2f5f5","#9aa5a6"]}];
- // The foil is a picture, cut along a zigzag so the top tears off. The chip and the words are drawn over it, so they stay
- // sharp at any size. The pictures load when the dialog opens (foil()).
+ // three packs, same odds, different colours: the picture and the glow behind it
+ const PACKS=[{name:"Orange",art:"/assets/daily/pack-orange.avif",glow:"#ff7029"},
+  {name:"Violet",art:"/assets/daily/pack-violet.avif",glow:"#a63be0"},
+  {name:"Teal",art:"/assets/daily/pack-teal.avif",glow:"#14c2bd"}];
+ // The picture is cut along a zigzag, so the top tears off. It loads when the dialog opens (foil()).
  const TEAR=Array.from({length:27},(_,k)=>"L"+(130-k*5)+" "+(k%2?16.5:18.5)).join("");
- const packSvg=(i,edge)=>`<svg class="db-pack" viewBox="0 0 130 191" aria-hidden="true">
+ const packSvg=i=>`<svg class="db-pack" viewBox="0 0 130 191" aria-hidden="true">
   <defs>
-   <linearGradient id="dbEdge${i}" x2=".4" y2="1"><stop stop-color="${edge[0]}"/><stop offset="1" stop-color="${edge[1]}"/></linearGradient>
-   <linearGradient id="dbPlate${i}" y2=".25"><stop stop-color="#8d9294"/><stop offset=".3" stop-color="#e9ebec"/><stop offset=".55" stop-color="#aeb3b5"/><stop offset=".8" stop-color="#dfe2e3"/><stop offset="1" stop-color="#8d9294"/></linearGradient>
    <linearGradient id="dbShine${i}"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
    <clipPath id="dbBody${i}"><path d="M130 191${TEAR}V191Z"/></clipPath>
    <clipPath id="dbTop${i}"><path d="M0 0H130${TEAR}Z"/></clipPath>
@@ -31,13 +28,6 @@
   <g class="db-body">
    <image width="130" height="191" clip-path="url(#dbBody${i})"/>
    <g clip-path="url(#dbFoil${i})"><rect class="db-shine" x="-80" y="15" width="46" height="165" fill="url(#dbShine${i})"/></g>
-   <circle cx="65.8" cy="86.5" r="43.2" fill="#141313"/>
-   <circle cx="65.8" cy="86.5" r="39.8" fill="none" stroke="url(#dbEdge${i})" stroke-width="6" pathLength="360" stroke-dasharray="21 24" stroke-dashoffset="10.5"/>
-   <circle cx="65.8" cy="86.5" r="36.6" fill="#141212" stroke="#cfc6bd" stroke-opacity=".55" stroke-width=".6"/>
-   <text x="66" y="93.8" class="db-pack-big" textLength="58" lengthAdjust="spacingAndGlyphs">DAILY</text>
-   <text x="66.5" y="104.6" class="db-pack-small" textLength="52">BONUS</text>
-   <rect x="14.7" y="139.7" width="102.5" height="19" rx="3" fill="url(#dbPlate${i})" stroke="#6b7072" stroke-width=".5"/>
-   <text x="66" y="153.3" class="db-pack-label" textLength="91" lengthAdjust="spacingAndGlyphs">SPINCOUNTER</text>
   </g>
   <g class="db-top"><image width="130" height="191" clip-path="url(#dbTop${i})"/></g>
  </svg>`;
@@ -52,7 +42,7 @@
  const row=el("div","","db-packs");
  const stages=PACKS.map((p,i)=>{
   const b=el("button","","db-stage");b.type="button";b.style.setProperty("--glow",p.glow);b.setAttribute("aria-label","Open the "+p.name.toLowerCase()+" pack");
-  b.innerHTML=packSvg(i,p.edge);const coin=el("div","","db-coin");coin.innerHTML=COIN;coin.append(el("b"));b.append(coin);
+  b.innerHTML=packSvg(i);const coin=el("div","","db-coin");coin.innerHTML=COIN;coin.append(el("b"));b.append(coin);
   b.onclick=()=>open(i);row.append(b);return b;
  });
  const status=el("p","","db-status"),action=el("div","","db-action"),rules=el("details","","db-rules");
