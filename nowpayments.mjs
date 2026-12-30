@@ -12,6 +12,8 @@ export const COINS={
 export const SERVICE_FEE=1.5; // percent, for payments where the player pays the fee
 export const MIN_USD=10,MAX_USD=5000,PER_DAY=10;
 const DAY=24*3600e3,CHECK_MS=10e3;
+// How long the server keeps asking about a payment by itself, and how many it asks about in one go.
+const FOLLOW_MS=7*DAY,FOLLOW_MAX=20;
 // The player pays NOWPayments' fees on top. Such a payment always has a fixed price, held for 10 minutes; then it expires.
 const PAY_MS=10*60e3;
 // A late or repeated webhook never moves a deposit back.
@@ -57,13 +59,13 @@ const coins=n=>n===null?null:Number(n).toFixed(8).replace(/\.?0+$/,'');
 
 export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=async()=>{},onDeposit=()=>{},log=console,now=()=>Date.now()}){
  const {db,tx,credit,bonusOf}=store.money,mode=config.sandbox?'sandbox':'live',was=store.meta('nowpayments_mode');
- if(was&&was!==mode)throw new Error(`This database was used with NOWPayments ${was}. Start ${mode} from an empty DATABASE_PATH`);
+ if(was&&was!==mode)throw new Error(`This database was used with NOWPayments ${was}. Start ${mode} from an empty database`);
  store.setMeta('nowpayments_mode',mode);
  // "deposits" is already the self-custody table in crypto/wallet.mjs
  db.exec(`CREATE TABLE IF NOT EXISTS nowpayments_deposits(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,nowpayments_payment_id TEXT UNIQUE,pay_currency TEXT NOT NULL,pay_amount REAL,pay_address TEXT,
    price_amount INTEGER NOT NULL,status TEXT NOT NULL,actually_paid REAL NOT NULL DEFAULT 0,credited INTEGER NOT NULL DEFAULT 0,review TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS nowpayments_deposits_user ON nowpayments_deposits(user_id,created_at DESC);`);
- const has=new Set(db.prepare('PRAGMA table_info(nowpayments_deposits)').all().map(c=>c.name));
+ const has=db.columns('nowpayments_deposits');
  for(const c of ['fee','bonus'])if(!has.has(c))db.exec(`ALTER TABLE nowpayments_deposits ADD COLUMN ${c} REAL`);
  const q={
   add:db.prepare("INSERT INTO nowpayments_deposits(id,user_id,pay_currency,price_amount,status,created_at,updated_at) VALUES(?,?,?,?,'creating',?,?)"),
@@ -76,6 +78,7 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
   move:db.prepare('UPDATE nowpayments_deposits SET status=?,actually_paid=?,nowpayments_payment_id=?,updated_at=? WHERE id=?'),
   credit:db.prepare("UPDATE nowpayments_deposits SET credited=1,status='finished',actually_paid=?,nowpayments_payment_id=?,updated_at=? WHERE id=? AND credited=0"),
   review:db.prepare('UPDATE nowpayments_deposits SET review=?,updated_at=? WHERE id=?'),
+  open:db.prepare("SELECT * FROM nowpayments_deposits WHERE status IN ('waiting','confirming','confirmed','sending','expired') AND nowpayments_payment_id IS NOT NULL AND created_at>?"),
   mine:db.prepare('SELECT * FROM nowpayments_deposits WHERE user_id=? AND pay_address IS NOT NULL ORDER BY created_at DESC LIMIT 20'),
   all:db.prepare('SELECT * FROM nowpayments_deposits WHERE pay_address IS NOT NULL OR review IS NOT NULL ORDER BY review IS NOT NULL DESC,created_at DESC LIMIT 200'),
  };
@@ -175,17 +178,33 @@ export function makeDeposits({store,config,callbackUrl,fetcher=fetch,notify=asyn
  // Crediting still goes through settle().
  const checked=new Map();
  async function watch(user,id){
-  const open=()=>{const d=q.get.get(String(id));return d?.user_id===user&&d.nowpayments_payment_id&&(STAGE[d.status]<STAGE.partially_paid||d.status==='expired')?d:null;};
-  const d=open(),at=now();if(!d||at-(checked.get(d.id)||0)<CHECK_MS)return;
-  if(checked.size>500)checked.clear();
-  checked.set(d.id,at);
+  const d=stillOpen(id);
+  if(d?.user_id===user&&now()-(checked.get(d.id)||0)>=CHECK_MS)await check(d);
+ }
+ const stillOpen=id=>{const d=q.get.get(String(id));return d?.nowpayments_payment_id&&(STAGE[d.status]<STAGE.partially_paid||d.status==='expired')?d:null;};
+ // false = NOWPayments did not answer
+ async function check(d){
+  checked.set(d.id,now());
   try{
-   const paymentId=d.nowpayments_payment_id,p=await api('/v1/payment/'+encodeURIComponent(paymentId)),status=String(p.payment_status),fresh=open();
+   const paymentId=d.nowpayments_payment_id,p=await api('/v1/payment/'+encodeURIComponent(paymentId)),status=String(p.payment_status),fresh=stillOpen(d.id);
    if(fresh&&String(p.payment_id)===paymentId&&p.order_id===d.id&&Object.hasOwn(STAGE,status)&&status!==fresh.status)await apply(fresh,status,paymentId,Number(p.actually_paid)||0);
-  }catch(e){log.error('[deposits] watch',d.id,String(e.message).slice(0,120));}
+   return true;
+  }catch(e){log.error('[deposits] check',d.id,String(e.message).slice(0,120));return false;}
+ }
+ // On a timer, for everyone: a webhook can get lost while no page is open. New payments are asked about every
+ // minute, older ones less and less often. The one that waited longest goes first.
+ let following=false;
+ async function follow(){
+  if(following)return;following=true;
+  try{
+   const at=now(),last=d=>checked.get(d.id)||0,open=q.open.all(at-FOLLOW_MS),ids=new Set(open.map(d=>d.id));
+   for(const id of checked.keys())if(!ids.has(id))checked.delete(id);
+   const due=open.filter(d=>at-last(d)>=Math.max(60e3,(at-d.created_at)/10)).sort((a,b)=>last(a)-last(b)||b.created_at-a.created_at);
+   for(const d of due.slice(0,FOLLOW_MAX))if(!await check(d))break;
+  }finally{following=false;}
  }
 
- return {create,webhook,watch,coins:coinList,
+ return {create,webhook,watch,follow,coins:coinList,
   mine:user=>q.mine.all(user).map(view),
   admin:()=>q.all.all().map(d=>({...view(d),user:d.user_id,paymentId:d.nowpayments_payment_id,review:d.review})),
   reviewed:id=>{const d=q.get.get(String(id));if(!d?.review)throw fail(404,'Nothing to review there');q.review.run(null,now(),d.id);return d;},

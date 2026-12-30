@@ -30,15 +30,20 @@ export const COMMISSION_DEFAULT=10, COMMISSION_MAX=30;
 // A party is at most one 5v5 team.
 export const PARTY_MAX=FORMATS['5v5'].size;
 const OFFICIAL_MAP=/^(?:de|cs|aim|awp|fy|ar|dz|gd)_[a-z0-9_]{1,24}$/, WORKSHOP_ID=/^\d{6,20}$/;
-// Map list from maps.json: [{name, map, formats}]. map is an official map name or a workshop ID.
+// Map list from maps.json: [{name, map, formats, kinds}]. map is an official map name or a workshop ID.
+// kinds is optional: ["spin"] keeps a map for SpinCounter only, and SpinCounter then plays on it.
 export function parseMapPool(raw){
  const list=Array.isArray(raw?.maps)?raw.maps:[];
  return list.map(m=>{
   const name=String(m?.name||'').trim().slice(0,40),map=String(m?.map||'').trim(),formats=Array.isArray(m?.formats)?m.formats.filter(f=>FORMATS[f]):[];
-  if(!name||!(OFFICIAL_MAP.test(map)||WORKSHOP_ID.test(map))||!formats.length)throw new Error('maps.json: bad entry '+JSON.stringify(m).slice(0,80));
-  return {name,map,formats};
+  const kinds=m?.kinds===undefined?null:Array.isArray(m.kinds)&&m.kinds.length&&m.kinds.every(k=>Object.hasOwn(KINDS,k))?[...m.kinds]:undefined;
+  if(!name||!(OFFICIAL_MAP.test(map)||WORKSHOP_ID.test(map))||!formats.length||kinds===undefined)throw new Error('maps.json: bad entry '+JSON.stringify(m).slice(0,80));
+  return {name,map,formats,kinds};
  });
 }
+// The maps a table can use, first one the default: a map kept for this kind of table comes before the shared ones.
+export const mapsFor=(pool,kind,format)=>pool.filter(m=>m.formats.includes(format)&&(!m.kinds||m.kinds.includes(kind)))
+ .sort((a,b)=>Number(Boolean(b.kinds))-Number(Boolean(a.kinds)));
 // A pasted workshop link or bare ID -> the numeric ID, else null.
 export function workshopId(text){
  const s=String(text||'').trim(),m=s.match(/[?&]id=(\d{6,20})/);
@@ -70,7 +75,7 @@ export function startFailure(e){
  return 'The server could not start: '+msg.slice(0,140)+tail;
 }
 
-// Money in memory, for a lobby without a database. store.mjs has the same three moves on disk.
+// Money in memory, for a lobby without a database. store.mjs has the same moves on disk.
 export function memoryLedger(balances){
  const held=new Map();
  const balance=id=>balances.get(id)??START_BALANCE;
@@ -78,6 +83,7 @@ export function memoryLedger(balances){
  return {balance,
   hold(id,table,amount){add(id,-amount);held.set(table+' '+id,amount);},
   release(id,table){const key=table+' '+id;if(held.has(key)){add(id,held.get(key));held.delete(key);}},
+  shrink(id,table,amount){const key=table+' '+id;add(id,held.get(key)-amount);held.set(key,amount);},
   settle(table,payouts){for(const key of held.keys())if(key.startsWith(table+' '))held.delete(key);for(const [id,n] of payouts)add(id,n);},
  };
 }
@@ -264,19 +270,19 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   for(const p of payers){
    if(out.has(p))continue;
    const n=seats(t).filter(s=>(s.paidBy||s.id)===p).length;
-   ledger.release(p,t.id);if(n)ledger.hold(p,t.id,t.stake*n,{useBonus:false});
+   if(n)ledger.shrink(p,t.id,t.stake*n);else ledger.release(p,t.id);
   }
   return out;
  }
  // Last change of seats; a full table starts its ready check.
  function touch(t){t.touchedAt=now();t.fullAt=isFull(t)?(t.fullAt||now()):0;}
- function chooseMap(format,name,custom){
+ function chooseMap(kind,format,name,custom){
   if(custom!==undefined&&custom!==null&&String(custom).trim()){
    if(!allowCustomMap)throw fail(400,'Custom workshop maps are disabled on this server');
    const id=workshopId(custom);if(!id)throw fail(400,'Could not read the workshop link. Paste a link or a map ID.');
    return {name:'Workshop '+id,map:id,custom:true};
   }
-  const options=mapPool.filter(m=>m.formats.includes(format));
+  const options=mapsFor(mapPool,kind,format);
   if(name){const m=options.find(x=>x.name===name);if(!m)throw fail(400,'This map is not available for this format');return {name:m.name,map:m.map};}
   return options[0]?{name:options[0].name,map:options[0].map}:null;
  }
@@ -289,7 +295,7 @@ export function makeLobby({provider,mapPool=[],allowCustomMap=true,slotCount=1,f
   const where=region||(regions.length===1?regions[0]:null);
   // SpinCounter and 1v1 always play on their format's default map: a map or workshop link sent in is ignored.
   const fixedMap=kind==='spin'||format==='1v1';
-  const chosen=fixedMap?chooseMap(format):chooseMap(format,map,customMap);
+  const chosen=fixedMap?chooseMap(kind,format):chooseMap(kind,format,map,customMap);
   leaveFinished(uid);
   if(byUser.has(uid))throw fail(409,'You are already at another table');
   let openCount=0;for(const x of tables.values())if(x.phase==='open')openCount++;

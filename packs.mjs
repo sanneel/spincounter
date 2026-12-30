@@ -59,16 +59,16 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
   CREATE TABLE IF NOT EXISTS trade_urls(user TEXT PRIMARY KEY,url TEXT NOT NULL);`);
  const q={
   seed:db.prepare('SELECT seed FROM pack_seeds WHERE user=?'),
-  setSeed:db.prepare('INSERT OR REPLACE INTO pack_seeds(user,seed) VALUES(?,?)'),
+  setSeed:db.prepare('INSERT INTO pack_seeds(user,seed) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET seed=excluded.seed'),
   add:db.prepare("INSERT INTO skins(id,user,pack,name,image,rarity,price,value,status,proof,at,updated) VALUES(?,?,?,?,?,?,?,?,'owned',?,?,?)"),
-  mine:db.prepare("SELECT * FROM skins WHERE user=? AND status NOT IN ('sold','sent') ORDER BY at DESC,rowid DESC LIMIT 200"),
+  mine:db.prepare("SELECT * FROM skins WHERE user=? AND status NOT IN ('sold','sent') ORDER BY at DESC,id LIMIT 200"),
   one:db.prepare('SELECT * FROM skins WHERE id=?'),
   by:db.prepare('SELECT s.*,p.name AS player FROM skins s LEFT JOIN profiles p ON p.user=s.user WHERE s.status=? ORDER BY s.updated LIMIT 200'),
   move:db.prepare('UPDATE skins SET status=?,note=?,updated=? WHERE id=? AND status=?'),
   ask:db.prepare('UPDATE skins SET trade_url=? WHERE id=?'),
   order:db.prepare('UPDATE skins SET order_id=?,cost=? WHERE id=?'),
   url:db.prepare('SELECT url FROM trade_urls WHERE user=?'),
-  setUrl:db.prepare('INSERT OR REPLACE INTO trade_urls(user,url) VALUES(?,?)'),
+  setUrl:db.prepare('INSERT INTO trade_urls(user,url) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET url=excluded.url'),
  };
  let offers=[],pricedAt=0,loading=null;
 

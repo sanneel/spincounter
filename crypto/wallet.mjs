@@ -31,7 +31,7 @@ export function checkMoneyMode(store,{crypto,reset=false}){
  if(!crypto){if(mode==='crypto')throw new Error('This database holds real-money balances: start it with CRYPTO_PAYMENTS=on or the NOWPAYMENTS_ settings');return;}
  if(mode==='crypto')return;
  const rows=db.prepare('SELECT user,balance FROM balances WHERE balance>0').all();
- if(rows.length&&!reset)throw new Error(`The database has ${rows.length} test balance(s). Start from an empty DATABASE_PATH, or set CRYPTO_RESET_TEST_BALANCES=yes once to zero them`);
+ if(rows.length&&!reset)throw new Error(`The database has ${rows.length} test balance(s). Start from an empty database, or set CRYPTO_RESET_TEST_BALANCES=yes once to zero them`);
  tx(()=>{for(const r of rows)credit(r.user,-r.balance,'test_reset',null);});
  store.setMeta('money_mode','crypto');
 }
@@ -62,13 +62,12 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
   -- status: approved, rejected, pending (being checked) or required (the host flagged the player).
   CREATE TABLE IF NOT EXISTS kyc(user TEXT PRIMARY KEY,status TEXT NOT NULL,doc_hash TEXT UNIQUE,birth_date TEXT,decided_by TEXT,at INTEGER NOT NULL,note TEXT);`);
  // columns added with BTC/LTC/TRON: the coin price used (cents per coin) and the S$ kept for the network fee
- const cols=t=>db.prepare(`PRAGMA table_info(${t})`).all().map(c=>c.name);
- if(!cols('deposits').includes('price_cents'))db.exec('ALTER TABLE deposits ADD COLUMN price_cents INTEGER');
- if(!cols('withdrawals').includes('price_cents'))db.exec('ALTER TABLE withdrawals ADD COLUMN price_cents INTEGER');
- if(!cols('withdrawals').includes('fee_units'))db.exec('ALTER TABLE withdrawals ADD COLUMN fee_units INTEGER NOT NULL DEFAULT 0');
+ if(!db.columns('deposits').has('price_cents'))db.exec('ALTER TABLE deposits ADD COLUMN price_cents INTEGER');
+ if(!db.columns('withdrawals').has('price_cents'))db.exec('ALTER TABLE withdrawals ADD COLUMN price_cents INTEGER');
+ if(!db.columns('withdrawals').has('fee_units'))db.exec('ALTER TABLE withdrawals ADD COLUMN fee_units INTEGER NOT NULL DEFAULT 0');
  // databases from before: their EVM addresses become index + evm address rows
- db.exec(`INSERT OR IGNORE INTO player_index(user,idx,created) SELECT user,idx,created FROM deposit_addresses;
-  INSERT OR IGNORE INTO chain_addresses(addr_key,address,user,idx) SELECT 'evm',address,user,idx FROM deposit_addresses;`);
+ db.exec(`INSERT INTO player_index(user,idx,created) SELECT user,idx,created FROM deposit_addresses WHERE true ON CONFLICT DO NOTHING;
+  INSERT INTO chain_addresses(addr_key,address,user,idx) SELECT 'evm',address,user,idx FROM deposit_addresses WHERE true ON CONFLICT DO NOTHING;`);
 
  const q={
   idx:db.prepare('SELECT idx FROM player_index WHERE user=?'),
@@ -79,13 +78,13 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
   allAddr:db.prepare('SELECT user,idx,address FROM chain_addresses WHERE addr_key=? ORDER BY idx'),
   someAddr:db.prepare('SELECT user,idx,address FROM chain_addresses WHERE addr_key=? AND idx>? ORDER BY idx LIMIT ?'),
   edgeAddr:db.prepare('SELECT addr_key,idx,address FROM chain_addresses WHERE addr_key=? AND (idx=(SELECT MIN(idx) FROM chain_addresses WHERE addr_key=?) OR idx=(SELECT MAX(idx) FROM chain_addresses WHERE addr_key=?))'),
-  addDeposit:db.prepare('INSERT OR IGNORE INTO deposits(chain,txid,log_index,block,address,user,token,raw,cents,units,at,price_cents) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)'),
+  addDeposit:db.prepare('INSERT INTO deposits(chain,txid,log_index,block,address,user,token,raw,cents,units,at,price_cents) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING'),
   setDepositUnits:db.prepare('UPDATE deposits SET units=? WHERE chain=? AND txid=? AND log_index=?'),
   knownDeposit:db.prepare('SELECT 1 FROM deposits WHERE chain=? AND txid=? LIMIT 1'),
   hasDeposit:db.prepare('SELECT 1 FROM deposits WHERE chain=? AND txid=? AND log_index=?'),
   deposits:db.prepare('SELECT * FROM deposits WHERE user=? ORDER BY at DESC LIMIT ?'),
   change:db.prepare('SELECT cents FROM wallet_change WHERE user=?'),
-  setChange:db.prepare('INSERT OR REPLACE INTO wallet_change(user,cents) VALUES(?,?)'),
+  setChange:db.prepare('INSERT INTO wallet_change(user,cents) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET cents=excluded.cents'),
   addW:db.prepare('INSERT INTO withdrawals(id,user,chain,token,to_address,units,raw,status,created,fee_units) VALUES(?,?,?,?,?,?,?,?,?,?)'),
   w:db.prepare('SELECT * FROM withdrawals WHERE id=?'),
   wUser:db.prepare('SELECT * FROM withdrawals WHERE user=? ORDER BY created DESC LIMIT ?'),
@@ -105,7 +104,7 @@ export function makeWallet({store,config,prices=null,verifiers={},now=()=>Date.n
   inFlight:db.prepare("SELECT * FROM withdrawals WHERE chain=? AND status IN ('signed','sent') ORDER BY created"),
   kyc:db.prepare('SELECT * FROM kyc WHERE user=?'),
   kycByDoc:db.prepare('SELECT user FROM kyc WHERE doc_hash=?'),
-  setKyc:db.prepare('INSERT OR REPLACE INTO kyc(user,status,doc_hash,birth_date,decided_by,at,note) VALUES(?,?,?,?,?,?,?)'),
+  setKyc:db.prepare('INSERT INTO kyc(user,status,doc_hash,birth_date,decided_by,at,note) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user) DO UPDATE SET status=excluded.status,doc_hash=excluded.doc_hash,birth_date=excluded.birth_date,decided_by=excluded.decided_by,at=excluded.at,note=excluded.note'),
   kycList:db.prepare('SELECT * FROM kyc ORDER BY at DESC LIMIT ?'),
  };
 

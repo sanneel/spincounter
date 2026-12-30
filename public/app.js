@@ -1101,8 +1101,8 @@
     by("ready").disabled=by("leave").disabled=busy;
     const active=["waiting","playing","complete","error"].includes(t.phase);
     show("matchBox",active);
-    // in a one-server bracket everyone joins the same server right away (spectators watch until their match)
-    const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&validAddress(address);
+    // in a one-server bracket everyone joins the same server right away; a player who is out was removed from it
+    const address=cur?.address||t.server?.address,connectable=t.phase==="playing"&&!t.out&&validAddress(address);
     show("connection",connectable);
     // time to join is short, so the server goes above the wheel once it has landed
     by("tableView").classList.toggle("join",connectable&&spin&&!t.out&&by("stage").classList.contains("landed"));
@@ -1194,6 +1194,7 @@
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
     }else if(me&&["profile","matches"].includes(route)){renderAccount(route);loadProfile();}
+    window.spinDeposit?.follow(Boolean(me&&state.wallet));
     window.spinWallet?.show(route==="wallet"?me:null,Boolean(state.wallet?.withdraw)&&!state.wallet.own);
     window.spinPacks?.show(route,me?.key);
     // a match that just ended changes the profile
@@ -1290,7 +1291,7 @@
     actionError="";window.scrollTo(0,0);render();
   });
   /* ---------- the shell: menu, account bar, search and short notes ---------- */
-  const body=document.body,phone=matchMedia("(max-width:900px)");
+  const body=document.body,phone=matchMedia("(max-width:900px)"),laptop=matchMedia("(max-width:1200px)");
   const ICONS={
     tables:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",
@@ -1318,18 +1319,25 @@
     if(on)document.querySelector("#menu .fold").focus();
   }
   // Desktop: the menu folds to icons, and stays folded on the next visit.
+  // Small laptops start folded every time: opening it there is for this visit only.
+  function startFold(){
+    let saved="";try{saved=localStorage.getItem("menu");}catch{}
+    body.classList.toggle("compact",laptop.matches||saved==="compact");
+    updateFold();
+  }
   function updateFold(){
     const label=phone.matches?"Close menu":body.classList.contains("compact")?"Expand menu":"Collapse menu";
     const fold=document.querySelector("#menu .fold");
     fold.querySelector("span").textContent=phone.matches?"Close menu":"Collapse menu";
     fold.setAttribute("aria-label",label);fold.title=label;
+    // folded, the icons have no names next to them
+    for(const n of document.querySelectorAll("#menu nav>*"))if(n.dataset.icon)n.title=!phone.matches&&body.classList.contains("compact")?n.firstElementChild.nextSibling.data.trim():"";
   }
-  try{body.classList.toggle("compact",localStorage.getItem("menu")==="compact");}catch{}
-  updateFold();
+  startFold();
   document.querySelector("#menu .fold").addEventListener("click",()=>{
     if(phone.matches){drawer(false);by("tabMenu").focus();return;}
     const compact=body.classList.toggle("compact");
-    try{localStorage.setItem("menu",compact?"compact":"open");}catch{}
+    if(!laptop.matches)try{localStorage.setItem("menu",compact?"compact":"open");}catch{}
     updateFold();
   });
   by("tabMenu").addEventListener("click",()=>drawer(!body.classList.contains("drawer")));
@@ -1345,6 +1353,7 @@
     clearTimeout(barTimer);barTimer=setTimeout(()=>bar.classList.remove("away"),350);
   },{passive:true});
   phone.addEventListener("change",()=>{drawer(false);updateFold();});
+  laptop.addEventListener("change",startFold);
   // The account menu under the avatar.
   function closeMenu(){if(by("meMenu").hidden)return;show("meMenu",false);by("meBtn").setAttribute("aria-expanded","false");}
   by("meBtn").addEventListener("click",e=>{e.stopPropagation();const open=by("meMenu").hidden;show("meMenu",open);by("meBtn").setAttribute("aria-expanded",String(open));});

@@ -1,0 +1,298 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: SpinCounter, one web server and one private PostgreSQL. Steps are in deploy/aws/README.md. The stack's name is where its settings are in Parameter Store.
+
+Parameters:
+  DomainName:
+    Type: String
+    Default: spincounter.pro
+    Description: The site's address, without https:// or www
+    AllowedPattern: "[a-z0-9-]+(\\.[a-z0-9-]+)+"
+  AlertEmail:
+    Type: String
+    Description: Gets an email when the site stops answering
+    AllowedPattern: "[^@\\s]+@[^@\\s]+"
+  ServerType:
+    Type: String
+    Default: t4g.small
+    AllowedValues: [t4g.small, t4g.medium, t4g.large, c7g.large]
+  DbClass:
+    Type: String
+    Default: db.t4g.micro
+    AllowedValues: [db.t4g.micro, db.t4g.small, db.t4g.medium, db.m7g.large]
+  DbVersion:
+    Type: String
+    Default: "18"
+  DbStandby:
+    Type: String
+    Default: "no"
+    AllowedValues: ["yes", "no"]
+    Description: A second copy of the database that takes over when the first fails. Doubles the database's price.
+  BackupDays:
+    Type: Number
+    Default: 14
+    MinValue: 1
+    MaxValue: 35
+    Description: How far back the database can be restored, to any second. A free-plan account may allow fewer.
+  Image:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+
+Conditions:
+  Standby: !Equals [!Ref DbStandby, "yes"]
+
+Resources:
+  # Network: the web server is reachable on 80 and 443 only, the database only from the web server.
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: spincounter}]
+  Gateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayLink:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref Gateway
+  WebSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      # needed until the fixed address is attached: the first start already downloads things
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: spincounter-web}]
+  WebRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  WebRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayLink
+    Properties:
+      RouteTableId: !Ref WebRoutes
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref Gateway
+  WebRoutesLink:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref WebSubnet
+      RouteTableId: !Ref WebRoutes
+  DbSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.10.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags: [{Key: Name, Value: spincounter-db-a}]
+  DbSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.11.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags: [{Key: Name, Value: spincounter-db-b}]
+  WebFirewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SpinCounter web server. No SSH, use Session Manager
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: sends visitors to https}
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: the site}
+        - {IpProtocol: udp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: the site over HTTP/3}
+  DbFirewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SpinCounter database, reachable from the web server only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref WebFirewall}
+
+  # Database
+  DbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: SpinCounter database login
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"spincounter"}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+  DbSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: SpinCounter database
+      SubnetIds: [!Ref DbSubnetA, !Ref DbSubnetB]
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: postgres
+      EngineVersion: !Ref DbVersion
+      DBInstanceClass: !Ref DbClass
+      DBName: spincounter
+      MasterUsername: !Sub "{{resolve:secretsmanager:${DbSecret}:SecretString:username}}"
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DbSecret}:SecretString:password}}"
+      AllocatedStorage: "20"
+      MaxAllocatedStorage: 100
+      StorageType: gp3
+      StorageEncrypted: true
+      PubliclyAccessible: false
+      VPCSecurityGroups: [!Ref DbFirewall]
+      DBSubnetGroupName: !Ref DbSubnets
+      MultiAZ: !If [Standby, true, false]
+      # next to the web server: every query makes the site wait for the answer
+      AvailabilityZone: !If [Standby, !Ref "AWS::NoValue", !Select [0, !GetAZs ""]]
+      BackupRetentionPeriod: !Ref BackupDays
+      PreferredBackupWindow: 02:00-03:00
+      PreferredMaintenanceWindow: tue:03:30-tue:04:30
+      AutoMinorVersionUpgrade: true
+      CopyTagsToSnapshot: true
+      DeletionProtection: true
+
+  # Web server
+  Releases:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+  WebRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: spincounter
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParametersByPath
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/*
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref DbSecret
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${Releases.Arn}/*
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Releases.Arn
+              - Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition: {StringEquals: {"cloudwatch:namespace": !Ref "AWS::StackName"}}
+  WebProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref WebRole]
+  Web:
+    Type: AWS::EC2::Instance
+    DependsOn: [WebRoute, WebRoutesLink]
+    Properties:
+      ImageId: !Ref Image
+      InstanceType: !Ref ServerType
+      SubnetId: !Ref WebSubnet
+      SecurityGroupIds: [!Ref WebFirewall]
+      IamInstanceProfile: !Ref WebProfile
+      MetadataOptions: {HttpTokens: required, HttpPutResponseHopLimit: 1}
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: {VolumeSize: 16, VolumeType: gp3, Encrypted: true}
+      Tags: [{Key: Name, Value: spincounter-web}]
+      # Runs once, on a new machine: remembers where things are and installs the release that was live, if any.
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          cat >/etc/spincounter.conf <<'EOF'
+          STACK=${AWS::StackName}
+          AWS_DEFAULT_REGION=${AWS::Region}
+          DOMAIN=${DomainName}
+          BUCKET=${Releases}
+          DB_HOST=${Database.Endpoint.Address}
+          DB_SECRET=${DbSecret}
+          EOF
+          cat >/usr/local/bin/spincounter-update <<'EOF'
+          #!/bin/bash
+          # spincounter-update RELEASE: puts a release from the bucket live
+          set -euo pipefail
+          set -a; . /etc/spincounter.conf; set +a
+          [[ "$1" =~ ^[0-9a-f]{7,40}$ ]] || { echo "not a release: $1" >&2; exit 1; }
+          dir=/opt/spincounter/releases/$1
+          rm -rf "$dir.new"; mkdir -p "$dir.new"
+          aws s3 cp --only-show-errors "s3://$BUCKET/releases/$1.tgz" - | tar -xz -C "$dir.new" --no-same-owner
+          bash "$dir.new/deploy/aws/setup.sh" "$1"
+          EOF
+          chmod 755 /usr/local/bin/spincounter-update
+          dnf -y -q install tar gzip xz
+          . /etc/spincounter.conf
+          live=$(aws s3 cp --only-show-errors "s3://$BUCKET/live" - || true)
+          if [ -n "$live" ]; then /usr/local/bin/spincounter-update "$live"; fi
+  Address:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayLink
+    Properties:
+      Domain: vpc
+      Tags: [{Key: Name, Value: spincounter}]
+  AddressLink:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt Address.AllocationId
+      InstanceId: !Ref Web
+
+  # Alerts
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription: [{Protocol: email, Endpoint: !Ref AlertEmail}]
+  # The server opens the site by its own address every minute and reports it. No report counts as down too.
+  SiteDown:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: SpinCounter does not answer
+      Namespace: !Ref AWS::StackName
+      MetricName: Up
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  DbSpaceLow:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The SpinCounter database has less than 2 GB of disk left
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions: [{Name: DBInstanceIdentifier, Value: !Ref Database}]
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 2000000000
+      ComparisonOperator: LessThanThreshold
+      AlarmActions: [!Ref Alerts]
+
+Outputs:
+  SiteAddress:
+    Description: Point the domain and www here (A records), and give this address to NOWPayments and Steam if they ask for the server's IP
+    Value: !Ref Address
+  ServerId:
+    Value: !Ref Web
+  ReleaseBucket:
+    Value: !Ref Releases

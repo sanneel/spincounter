@@ -4,7 +4,7 @@
 .sc-slider *{box-sizing:border-box}
 .sc-slider button{cursor:pointer;appearance:none;border:0;background:none;color:inherit;font:inherit;margin:0;padding:0;transform:none;height:auto}
 .sc-slider button:focus-visible,.sc-slider:focus-visible{outline:2px solid #fff;outline-offset:-2px}
-.sc-stage{position:relative;overflow:hidden;height:clamp(228px,22.4cqw,385px);border-radius:inherit}
+.sc-stage{position:relative;overflow:clip;height:clamp(228px,22.4cqw,385px);border-radius:inherit}
 .sc-slide{--tone:#ffbf48;position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s;isolation:isolate;
  background:radial-gradient(ellipse 54% 135% at 6% 98%,color-mix(in srgb,var(--tone) 23%,#080808),transparent 98%),#010101}
 .sc-slide.active{opacity:1;visibility:visible;z-index:1}

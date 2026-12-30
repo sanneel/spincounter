@@ -1,0 +1,6 @@
+[Unit]
+Description=Security updates of the system (a new kernel starts with the next reboot)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dnf -y upgrade --releasever=latest

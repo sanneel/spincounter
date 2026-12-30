@@ -154,7 +154,7 @@
  async function load(){
   try{renderPromo(await get("/api/promo"));}catch(e){if(e.status===401){by("signin").hidden=false;return;}}
   let npError="";
-  try{np=await get("/api/deposits");renderNp();by("fdOffer").hidden=true;}catch(e){if(e.status!==404&&e.status!==401)npError=e.message;}
+  try{np=await get("/api/deposits");renderNp();window.spinDeposit.follow(true);by("fdOffer").hidden=true;}catch(e){if(e.status!==404&&e.status!==401)npError=e.message;}
   try{
    data=await get("/api/wallet");render();
    if(!shown&&location.hash==="#withdraw")by("withdraw").scrollIntoView();

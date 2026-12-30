@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {DEFAULT_WHEEL,parseWheel,wheelMath} from './wheel.mjs';
 import {DEFAULT_RISK,parseRisk,levelAverages,assess,BASELINE} from './risk.mjs';
 import {makeLeetify,fixtureLeetify} from './leetify.mjs';
-import {makeLobby,parseMapPool,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE,COMMISSION_DEFAULT,COMMISSION_MAX} from './tables.mjs';
+import {makeLobby,parseMapPool,mapsFor,FORMATS,KINDS,STAKE_MIN,STAKE_MAX,START_BALANCE,COMMISSION_DEFAULT,COMMISSION_MAX} from './tables.mjs';
 import {parseCryptoConfig} from './crypto/config.mjs';
 import {makeCryptoService} from './crypto/monitor.mjs';
 import {makeAlerts} from './crypto/alerts.mjs';
@@ -135,7 +135,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  // Without DATABASE_PATH (tests) everything lives in memory and ends with the process.
  // CRYPTO_PAYMENTS=on: real deposits and withdrawals (crypto/), new accounts start at 0.
  const cryptoConfig=parseCryptoConfig(env),npConfig=parseNowpayments(env,cryptoConfig),realMoney=Boolean(cryptoConfig||npConfig);
- const store=openStore(env.DATABASE_PATH||':memory:',{startBalance:realMoney?0:START_BALANCE}),ledger=store.ledger;
+ const store=openStore(env.DATABASE_URL||env.DATABASE_PATH||':memory:',{startBalance:realMoney?0:START_BALANCE,durable:realMoney,ca:env.DATABASE_CA||null}),ledger=store.ledger;
  checkMoneyMode(store,{crypto:realMoney,reset:env.CRYPTO_RESET_TEST_BALANCES==='yes'});
  // Promotions (promotions.mjs). The salt for linked-account
  // hashes is made once and kept in the database.
@@ -146,7 +146,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients,notify:makeAlerts(env,{fetcher}).send,hooks:walletHooks}):null;
  if(crypto&&!cryptoManual)crypto.start();
  const deposits=npConfig?makeDeposits({store,config:npConfig,fetcher,callbackUrl:origin+'/api/webhooks/nowpayments',notify:makeAlerts(env).send,onDeposit:walletHooks.onDeposit}):null;
- const payouts=npConfig?.withdrawals?makePayouts({store,config:npConfig,fetcher,notify:makeAlerts(env).send}):null;
+ const payouts=npConfig?.withdrawals?makePayouts({store,config:npConfig,fetcher,notify:makeAlerts(env).send,onWithdrawal:walletHooks.onWithdrawal}):null;
  const walletInfo=realMoney?{testnet:cryptoConfig?.testnet??npConfig.sandbox,withdraw:Boolean(payouts||cryptoConfig?.withdrawals),own:Boolean(crypto)}:null; // own: our chains, with a page of their own (/wallet)
  const signerKey=cryptoConfig?hashed(cryptoConfig.signerToken):null;
  const fromSigner=req=>Boolean(signerKey)&&eq(hashed(String(req.headers.authorization||'').replace(/^Bearer /,'')),signerKey);
@@ -185,6 +185,9 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  // The house's share of a 1v1 or 5v5 pot, in whole percent (tables.mjs): also set in the back office.
  const parseCommission=raw=>{const n=Number(raw?.percent);if(!Number.isInteger(n)||n<0||n>COMMISSION_MAX)throw Object.assign(new Error('Commission must be a whole percent from 0 to '+COMMISSION_MAX),{code:400});return n;};
  let commission=readMeta('commission',parseCommission,COMMISSION_DEFAULT);
+ // Set before an update: matches that already have their players go on, nobody can start or join another one.
+ // Kept in the database, so it is still on after the restart until the host lifts it.
+ let paused=store.meta('tables_paused')==='yes';
  // The partner program (partners.mjs): the smallest view count and payout are set in the back office.
  let program=readMeta('partners',parseProgram,parseProgram({}));
  const partners=makePartners({store,fetcher,program:()=>program});
@@ -219,7 +222,10 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  }
  const flagOf=user=>{if(!flags.has(user)){const c=store.check(user);flags.set(user,c?{warning:c.warning,tag:c.tag}:null);}return flags.get(user);};
  const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,faceit,ledger,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
-  maxOpen:setting('MAX_OPEN_TABLES',5000,1,1e6),onResult:r=>{saveResult(r);try{promotions.onResult(r,wheelMath(wheel).edge);}catch(e){console.error('[promo] result:',String(e?.message||e).slice(0,200));}for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,commission:()=>commission,canPlay,playerKey:keyOf,tag:u=>flagOf(u)?.tag||null,
+  maxOpen:setting('MAX_OPEN_TABLES',5000,1,1e6),onResult:r=>{const edge=wheelMath(wheel).edge;
+   store.surely(()=>saveResult(r));
+   for(const u of r.players)try{store.surely(()=>promotions.onResult({...r,players:[u]},edge));}catch(e){console.error('[promo] result:',String(e?.message||e).slice(0,200));}
+   for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,commission:()=>commission,canPlay,playerKey:keyOf,tag:u=>flagOf(u)?.tag||null,
   readySeconds:setting('READY_SECONDS',90,1,3600),openExpireMin:setting('OPEN_MATCH_MINUTES',45,1,1440),bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:setting('SERVER_IDLE_STOP_MINUTES',10,1,1440)});
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
@@ -279,7 +285,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    if(name)setProfile(id,{name,avatar:AVATAR.test(avatar||'')?avatar:null});
   }catch{}
  }
- const maps=Object.fromEntries(Object.keys(FORMATS).map(f=>[f,mapPool.filter(m=>m.formats.includes(f)).map(m=>({name:m.name,workshop:/^\d+$/.test(m.map)}))]));
+ const maps=Object.fromEntries(Object.keys(FORMATS).map(f=>[f,mapsFor(mapPool,'classic',f).map(m=>({name:m.name,workshop:/^\d+$/.test(m.map)}))]));
  // The page asks for this every few seconds: answer "nothing changed" when it can, compress when it cannot.
  function sendState(req,res,id){
   if(id){if(seen.size>=MAX_SESSIONS)seen.clear();seen.set(id,Date.now());}
@@ -345,9 +351,10 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  const packTick=()=>packs?.tick().catch(e=>console.error('[packs]',String(e?.message||e).slice(0,200)));
  void packTick();
  const packTimer=packs?setInterval(packTick,60e3).unref():null;
- const payoutTimer=payouts?setInterval(()=>void payouts.follow(),30e3).unref():null;
+ const payoutTimer=payouts?setInterval(()=>void payouts.follow().catch(e=>console.error('[withdrawals] follow',String(e?.message||e).slice(0,200))),30e3).unref():null;
+ const depositTimer=deposits?setInterval(()=>void deposits.follow().catch(e=>console.error('[deposits] follow',String(e?.message||e).slice(0,200))),30e3).unref():null;
  let polling=false;
- const timer=setInterval(async()=>{if(polling)return;polling=true;try{await lobby.tick()}catch(e){console.error('[lobby] tick:',String(e?.message||e).slice(0,200))}finally{polling=false}},4000).unref();
+ const timer=setInterval(async()=>{if(polling)return;polling=true;try{store.flush();await lobby.tick()}catch(e){console.error('[lobby] tick:',String(e?.message||e).slice(0,200))}finally{polling=false}},4000).unref();
  // Route names for the timings: IDs and codes taken out, so the numbers add up per route.
  function routeName(req){
   const p=String(req.url||'').split('?')[0];
@@ -376,7 +383,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    }
    if(method==='GET'&&p==='/api/partners')return reply(res,200,{program,banners:PARTNER_BANNERS,me:id?{...person(id),status:partners.status(id)}:null});
    if(method==='GET'&&p==='/api/partners/me'){if(!id)throw fail(401,'Sign in with Steam first');return reply(res,200,{me:person(id),program,...partners.view(id)});}
-   if(method==='GET'&&p==='/healthz')return reply(res,200,{ok:true});
+   if(method==='GET'&&p==='/healthz'){try{store.ping();}catch{return reply(res,503,{ok:false});}return reply(res,200,{ok:true});}
    // A referral link: remember the code for 30 days, then the lobby.
    const refLink=p.match(/^\/r\/([A-Za-z0-9]{4,12})$/);
    if(method==='GET'&&refLink){res.setHeader('Set-Cookie',setCookie('sc_ref',refLink[1].toUpperCase(),30*86400));return redirect(res,'/');}
@@ -440,7 +447,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     if(p==='/api/admin/overview'){
      const day=24*3600e3,at=Date.now(),periods={today:at-at%day,week:at-7*day,month:at-30*day,all:0};
      return reply(res,200,{periods:Object.fromEntries(Object.entries(periods).map(([k,since])=>[k,store.overview(since)])),
-      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),reports:store.openReports(),lobby:lobby.adminView(),partnersWaiting:partners.waiting(),mode,crypto:Boolean(crypto),deposits:Boolean(deposits),withdrawals:payouts?.waiting()??null,
+      wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),reports:store.openReports(),paused,lobby:lobby.adminView(),partnersWaiting:partners.waiting(),mode,crypto:Boolean(crypto),deposits:Boolean(deposits),withdrawals:payouts?.waiting()??null,
       sources:{faceit:faceit?(env.FACEIT_API_KEY?'live':'fixture'):'off',leetify:leetify?(env.LEETIFY_API_KEY?'live':'fixture'):'off'},
       averages:avg(),baseline:BASELINE,codeRequired:!codeFree,unlockMinutes:unlockMin});
     }
@@ -581,6 +588,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      // money leaves the house: an authenticator code, as for withdrawals
      else if(p==='/api/admin/promo/pay'){checkCode(b.code,id,'pay referrals');return reply(res,200,promotions.payReferrals(id));}
      else if(p==='/api/admin/commission'){const next=parseCommission(b);store.setMeta('commission',JSON.stringify({percent:next}));store.log(id,'commission',null,commission+'% → '+next+'%');commission=next;}
+     else if(p==='/api/admin/pause'){paused=b.on===true;store.setMeta('tables_paused',paused?'yes':'no');store.log(id,paused?'matches-paused':'matches-open');}
      else if(p==='/api/admin/risk'){const next=parseRisk({...riskConfig,...b.config});store.setMeta('risk',JSON.stringify(next));riskConfig=next;averages=null;store.log(id,'risk-settings',null,JSON.stringify(next));}
      else if(p==='/api/admin/deposit-reviewed'){if(!deposits)throw fail(404,'Deposits are off');const d=deposits.reviewed(b.id);store.log(id,'deposit-reviewed',d.user_id,d.id+': '+d.review);}
      else if(p.startsWith('/api/admin/withdrawal-')){
@@ -645,6 +653,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     if(p==='/api/party/leave'){lobby.partyLeave(id);return reply(res,200,snapshot(id));}
     if(p==='/api/party/kick'){const b=await body(req);lobby.partyKick(id,String(b.member||'').slice(0,16));return reply(res,200,snapshot(id));}
     const b=['/api/tables','/api/join','/api/play','/api/mock-result','/api/remove-bot','/api/challenge','/api/challenge/decline'].includes(p)?await body(req):{};
+    if(paused&&['/api/tables','/api/join','/api/play','/api/challenge'].includes(p))throw fail(503,'New matches are paused for a short update. Matches that are already running go on');
     // A level limit is checked against a fresh (cached 10 min) FACEIT answer, and the smurf rules run on it.
     // A party leader's members are checked too, since they may sit down with the leader.
     if(p==='/api/tables'||p==='/api/join'||p==='/api/play'||p==='/api/challenge'){if(faceit)await Promise.all(lobby.partyMembers(id).filter(m=>m!==id).map(m=>faceit.get(m).catch(()=>null)).concat(faceit.get(id)));await checkPlayer(id).catch(()=>{});}
@@ -675,10 +684,17 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    if(!res.headersSent)reply(res,known?e.code:500,{error:known?e.message:'Server error'});else res.end();
   }
  }));
- const sweep=setInterval(()=>{store.expireSessions();try{promotions.expire();}catch(e){console.error('[promo] expire:',e.message);}},3600e3).unref();
- server.on('close',()=>{clearInterval(timer);clearInterval(sweep);clearInterval(demoTimer);clearInterval(packTimer);clearInterval(payoutTimer);crypto?.stop();void telemetry.flush().finally(()=>telemetry.close());});
- return {server,origin,local,store,crypto,demo,payouts,files};
+ const sweep=setInterval(()=>{try{store.expireSessions();promotions.expire();}catch(e){console.error('[sweep]',String(e?.message||e).slice(0,200));}},3600e3).unref();
+ let sent;
+ server.on('close',()=>{clearInterval(timer);clearInterval(sweep);clearInterval(demoTimer);clearInterval(packTimer);clearInterval(payoutTimer);clearInterval(depositTimer);crypto?.stop();sent=telemetry.flush().finally(()=>telemetry.close());});
+ // Before an update or a restart: answers what is already asked (a payout may be on its way), then lets go of the database.
+ const stop=()=>new Promise(done=>{
+  const end=()=>{clearTimeout(late);server.closeAllConnections();store.close();void Promise.resolve(sent).finally(done);},late=setTimeout(end,15e3);
+  server.close(end);server.closeIdleConnections();
+ });
+ return {server,origin,local,store,crypto,demo,deposits,payouts,files,stop};
 }
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
- const {server,local,files}=build({DATABASE_PATH:fileURLToPath(new URL('./data/spincounter.db',import.meta.url)),...process.env});server.listen(Number(process.env.PORT||3000),local?'127.0.0.1':'0.0.0.0',()=>{console.log('SpinCounter test lobby listening');files.warm();});
+ const {server,local,files,stop}=build({DATABASE_PATH:fileURLToPath(new URL('./data/spincounter.db',import.meta.url)),...process.env});server.listen(Number(process.env.PORT||3000),process.env.LISTEN_HOST||(local?'127.0.0.1':'0.0.0.0'),()=>{console.log('SpinCounter listening');files.warm();});
+ for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{console.log('Stopping');void stop().finally(()=>process.exit(0));});
 }

@@ -1,4 +1,5 @@
 // The top up window. Any link to /wallet opens it, except the menu's own Wallet link.
+// It only gives the address. How the payment is doing is told by a card in the corner, on any page with this script.
 // Without NOWPayments (/api/deposits answers 404) the link goes to the wallet page as before.
 (()=>{
  "use strict";
@@ -11,8 +12,8 @@
  const QUICK=[25,50,100,250];
  const STATUS={waiting:"Waiting for your payment",confirming:"Payment seen, waiting for confirmations",confirmed:"Confirmed, finishing up",sending:"Almost done",finished:"Added to your balance",
   partially_paid:"Less than the full amount arrived. We are checking it by hand",failed:"Failed",expired:"Expired. Do not send to this address",refunded:"Refunded"};
- const STEP={waiting:0,confirming:1,confirmed:1,sending:1,finished:3};
- const STEPS=["Send the coins","Network confirms","Added to your balance"];
+ // what a card says; several statuses are one thing to the player
+ const PHASE={waiting:"wait",confirming:"seen",confirmed:"seen",sending:"seen",finished:"done",partially_paid:"check",expired:"late",failed:"over",refunded:"over"};
  const MARK={
   btc:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#f7931a"/><path d="M19 14v20M16 14h10.5a4.8 4.8 0 0 1 0 9.6H19M27.5 23.6a5.2 5.2 0 0 1 0 10.4H16M21.500 10v4M26 10v4M21.500 34v4M26 34v4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   ltc:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#345d9d"/><path d="M24 11 18.500 34H33M15 27.500l14-5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -23,10 +24,11 @@
  // d.left is the server's count: this computer's clock may be wrong
  const timed=list=>{for(const d of list)d.ends=Date.now()+d.left;return list;};
  const payable=d=>d.status==="waiting"&&d.ends>Date.now();
+ const phase=d=>d.status==="waiting"&&!payable(d)?"late":PHASE[d.status];
  async function get(path){const r=await fetch(path,{headers:{accept:"application/json"}});const b=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(b.error||"HTTP "+r.status),{status:r.status});return b;}
  async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json","x-spin-action":"1"},body:JSON.stringify(body)});const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||"HTTP "+r.status);return b;}
 
- let np=null,promo=null,coin=null,amount="50",openId=null,busy=false,timer=null,clock=null;
+ let np=null,promo=null,coin=null,amount="50",openId=null,busy=false,clock=null;
 
  // An empty window in this style. The withdraw window (lobby-wallet.js) is one too.
  function frame(id,goBack){
@@ -47,7 +49,7 @@
  const {dlg,title,back,main,font,say}=frame("dpTitle",()=>{openId=null;draw();});
  const test=el("p","Test mode. Send test coins only, never real ones: real funds sent here are lost.","dp-test");
  test.hidden=true;main.before(test);
- dlg.addEventListener("close",()=>{clearInterval(timer);clearInterval(clock);timer=clock=null;});
+ dlg.addEventListener("close",()=>drawCards());
 
  const valid=()=>/^\d+$/.test(amount)&&Number(amount)>=np.min&&Number(amount)<=np.max;
  // about what the payment service adds for n dollars; without a payment in that coin yet only the least is known
@@ -111,7 +113,7 @@
   form.onsubmit=async e=>{
    e.preventDefault();if(!valid()||busy)return;
    busy=true;say("");update();
-   try{const r=await post("/api/deposits/create",{amount:Number(amount),currency:coin});np.deposits.unshift(...timed([r.deposit]));openId=r.deposit.id;busy=false;draw();changed();}
+   try{const r=await post("/api/deposits/create",{amount:Number(amount),currency:coin});made++;take({...np,deposits:[r.deposit,...np.deposits]});openId=r.deposit.id;busy=false;draw();changed();}
    catch(x){busy=false;update();say(x.message);}
   };
   update();main.replaceChildren(form);
@@ -136,9 +138,6 @@
   side.append(el("b","Scan to pay"),el("small",label),code,copyButton(label,address,code));
   box.append(window.spinQr.draw(address),side);return box;
  }
- function steps(d){
-  return stepList(STEPS,STEP[d.status]);
- }
  function stepList(names,at){
   const list=el("ol","","dp-steps");
   names.forEach((s,i)=>{const li=el("li",s,i<at?"done":i===at?"now":"");if(i===at)li.setAttribute("aria-current","step");list.append(li);});
@@ -146,29 +145,23 @@
  }
  const minutes=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
  // what is on screen, so that polling redraws only when something changed
- const shownKey=d=>d.id+d.status+payable(d);
+ const shownKey=d=>d.id+phase(d);
  function drawPay(d){
   title.textContent="Top up "+usd(d.usd);back.hidden=false;
-  const wrap=el("div","","dp-order"),top=el("div","","dp-coinline"),name=el("span"),where=d.symbol+" on "+d.network;
-  name.append(el("b",d.symbol),el("small",d.network));top.append(mark(d.currency),name);wrap.append(top);
-  const late=d.status==="waiting"&&!payable(d);
-  if(payable(d))wrap.append(el("p","Send only "+where+". Coins sent on any other network are lost.","dp-warn"),
-   copyRow("Amount that must arrive, "+(d.fee===null?"payment fee included":"with the "+(d.fee/d.usd*100).toFixed(1)+"% fee ("+d.fee.toFixed(2)+" USD)"),d.amount),scan("Address ("+where+")",d.address),el("p","If less arrives, it is not added until we check it by hand.","dp-fine"));
-  if(d.status in STEP)wrap.append(steps(d));
-  if(late)wrap.append(el("p","The time to pay is up. Do not send coins now: start a new top-up. If you already sent them, keep this open and they will show up here.","dp-fine"));
-  const status=el("p","","dp-status"+(d.status==="finished"?" good":d.status in STEP?"":" bad")),now=el("span",late?"Time is up":STATUS[d.status]);
-  now.setAttribute("role","status");status.append(now);wrap.append(status);
-  // outside the status text: a screen reader would read every second aloud
-  if(payable(d)){const left=el("span",minutes(d.ends-Date.now()),"dp-left");left.setAttribute("role","timer");status.append(left);}
-  if(late||d.status==="expired")wrap.append(button("New top-up","dp-go",()=>{openId=null;draw();}));
-  if(d.status==="finished")wrap.append(el("p","+"+money(d.usd),"dp-won"),...(d.bonus>0?[el("p","+"+money(d.bonus)+" bonus for SpinCounter entries","dp-extra")]:[]),button("Done","dp-go",()=>dlg.close()));
+  const wrap=el("div","","dp-order"),where=d.symbol+" on "+d.network;
+  if(payable(d)){
+   const status=el("p","Time left to pay","dp-status"),left=el("span",minutes(d.ends-Date.now()),"dp-left");
+   left.setAttribute("role","timer");status.append(left);
+   wrap.append(el("p","Send only "+where+". Coins sent on any other network are lost.","dp-warn"),
+    copyRow("Amount that must arrive, "+(d.fee===null?"payment fee included":"with the "+(d.fee/d.usd*100).toFixed(1)+"% fee ("+d.fee.toFixed(2)+" USD)"),d.amount),scan("Address ("+where+")",d.address),
+    el("p","If less arrives, it is not added until we check it by hand.","dp-fine"),status,
+    button("Close and keep browsing","dp-go",()=>dlg.close()),el("p","You get a notification when the payment arrives.","dp-fine dp-mid"));
+  }else{
+   const top=el("div","","dp-coinline"),name=el("span"),status=el("p","Time is up","dp-status");
+   name.append(el("b",d.symbol),el("small",d.network));top.append(mark(d.currency),name);status.setAttribute("role","status");
+   wrap.append(top,status,el("p","Do not send coins to this address now. If you already sent them, you get a notification when they arrive.","dp-fine"),button("New top-up","dp-go",()=>{openId=null;draw();}));
+  }
   main.replaceChildren(wrap);main.dataset.shown=shownKey(d);
- }
- // every second: the time left, and a redraw when it runs out
- function tick(){
-  const d=openId&&np.deposits.find(x=>x.id===openId);if(!d)return;
-  if(main.dataset.shown!==shownKey(d))drawPay(d);
-  const left=main.querySelector(".dp-left");if(left)left.textContent=minutes(d.ends-Date.now());
  }
  function draw(){
   const d=np.deposits.find(x=>x.id===openId);main.dataset.shown="";say("");
@@ -176,28 +169,107 @@
  }
  // tells the wallet to reload its list
  const changed=()=>document.dispatchEvent(new CustomEvent("deposit:changed"));
- async function poll(){
-  if(!openId||document.visibilityState!=="visible")return;
-  try{np=await get("/api/deposits?watch="+openId);}catch{return;}
-  timed(np.deposits);
-  const d=np.deposits.find(x=>x.id===openId);
-  if(d&&dlg.open&&main.dataset.shown!==shownKey(d)){drawPay(d);changed();}
+
+ /* ---------- the cards ---------- */
+ const KEY="depositTold",HIDE={seen:12,done:15,late:20},LATE_MS=2*3600e3; // seconds on screen; the others stay until closed
+ const box=el("div","","dp-notes"),cards=new Map(),last=new Map();
+ // What the player was already told about each top-up, kept for the next visit. "" = started, nothing told yet.
+ let told={};try{told=JSON.parse(localStorage.getItem(KEY))||{};}catch{}
+ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(told));}catch{}};
+ const moving=d=>["wait","seen"].includes(phase(d))||(phase(d)==="late"&&Date.now()-d.at<LATE_MS);
+ const what=d=>usd(d.usd)+" in "+d.symbol;
+ const text=d=>({
+  wait:["Waiting for your payment",what(d)],
+  seen:["Payment seen",what(d)+". It is added once the network confirms it."],
+  done:["+"+money(d.usd)+" added to your balance",d.bonus>0?"+"+money(d.bonus)+" bonus for SpinCounter entries":what(d)],
+  late:["Time to pay is up",what(d)+". Do not send coins to this address now."],
+  check:["Less than the full amount arrived",what(d)+". We are checking it by hand."],
+  over:[d.status==="refunded"?"Top-up refunded":"Top-up failed",what(d)],
+ })[phase(d)];
+ function hide(id,p){told[id]=p;save();cards.get(id)?.node.remove();cards.delete(id);}
+ function card(d,p){
+  const node=el("section","","dp-note "+p),[head,body]=text(d),mid=el("div"),line=el("small",body);
+  mid.append(el("b",head),line);
+  if(p==="wait"){const left=el("span","","dp-left");left.setAttribute("role","timer");line.append(", ",left);mid.append(button("Show address","",()=>open(d.id)));}
+  if(p==="late")mid.append(button("New top-up","",()=>{hide(d.id,p);open();}));
+  const close=button("×","dp-close",()=>hide(d.id,p));close.setAttribute("aria-label","Close: "+head);
+  node.append(mark(d.currency),mid,close);return {node,p,left:HIDE[p]||0};
+ }
+ function drawCards(){
+  const list=(np?.deposits||[]).filter(d=>told[d.id]!==phase(d)&&!(dlg.open&&openId===d.id)).slice(0,3),want=new Set(list.map(d=>d.id));
+  for(const [id,c] of cards)if(!want.has(id)){c.node.remove();cards.delete(id);}
+  for(const d of list){
+   const p=phase(d);let c=cards.get(d.id);
+   if(c?.p!==p){
+    if(!box.isConnected){box.setAttribute("role","status");document.body.append(box);font();}
+    const fresh=card(d,p);if(c)c.node.replaceWith(fresh.node);else box.append(fresh.node);cards.set(d.id,c=fresh);
+   }
+   const left=c.node.querySelector(".dp-left");if(left)left.textContent=minutes(d.ends-Date.now())+" left";
+  }
+ }
+ // Every answer from the server comes through here.
+ function take(data){
+  np=data;timed(np.deposits);let news=false;
+  for(const d of np.deposits){
+   const p=phase(d),was=last.get(d.id);last.set(d.id,p);
+   // an old one this browser knows nothing about is no news
+   if(!(d.id in told)||(p==="late"&&!moving(d)))told[d.id]=moving(d)?"":p;
+   if(!was||was===p)continue;
+   news=true;
+   if(p==="late")continue;
+   window.spinAlerts?.tell(p==="done"?"won":p==="seen"?null:"end",...text(d).map(s=>s.replace(/\$([\d.,]*\d)/g,"$1 SD")));
+   if(p==="done")window.spinRefresh?.();
+  }
+  told=Object.fromEntries(np.deposits.map(d=>[d.id,told[d.id]]));save();
+  const d=dlg.open&&np.deposits.find(x=>x.id===openId);
+  if(d&&!["wait","late"].includes(phase(d)))dlg.close();
+  drawCards();if(news)changed();
+ }
+
+ /* ---------- following the payments ---------- */
+ let on=false,off=false,loading=false,loadedAt=0,turn=0,made=0;
+ async function load(){
+  if(loading||off)return;loading=true;loadedAt=Date.now();
+  // the server asks NOWPayments about one payment per request: the open window's, or each in turn
+  const list=(np?.deposits||[]).filter(moving),d=list.find(x=>dlg.open&&x.id===openId)||list[turn++%list.length],before=made;
+  try{const data=await get("/api/deposits"+(d?"?watch="+d.id:""));if(on&&made===before)take(data);}
+  catch(e){if(e.status===404||e.status===401)off=true;}
+  loading=false;
+ }
+ // every second: the time left, cards that have been up long enough, and the next look at the server
+ function tick(){
+  if(!np)return;
+  const d=dlg.open&&np.deposits.find(x=>x.id===openId);
+  if(d){if(main.dataset.shown!==shownKey(d))drawPay(d);const left=main.querySelector(".dp-left");if(left)left.textContent=minutes(d.ends-Date.now());}
+  if(!document.hidden&&!document.querySelector("dialog[open]"))for(const [id,c] of cards)if(c.left&&!c.node.matches(":hover,:focus-within")&&!--c.left)hide(id,c.p);
+  drawCards();
+  const list=np.deposits.filter(moving);
+  if(list.length&&Date.now()-loadedAt>=(d?5000:list.some(x=>phase(x)!=="late")?10000:60000))load();
+ }
+ // The page calls this with true once the player is signed in and top-ups are on, and with false after signing out.
+ function follow(yes){
+  if(yes===on)return;on=yes;
+  if(on){off=false;clock??=setInterval(tick,1000);load();}
+  else{clearInterval(clock);clock=null;np=null;last.clear();drawCards();}
  }
 
  async function open(id=null){
   font();
-  try{[np,promo]=await Promise.all([get("/api/deposits"),get("/api/promo").catch(()=>null)]);}
+  let data;
+  try{[data,promo]=await Promise.all([get("/api/deposits"),get("/api/promo").catch(()=>null)]);}
   catch(e){location.href=e.status===401?"/auth/steam":"/wallet";return;}
-  timed(np.deposits);
+  if(!on){on=true;clock??=setInterval(tick,1000);}
+  openId=id;take(data);
+  // paid while the card was on screen: there is no address to show any more
+  if(id&&!["wait","late"].includes(last.get(id)))return;
   if(!np.coins.some(c=>c.key===coin))coin=np.coins.reduce((a,c)=>c.net!==null&&(a.net===null||c.net<a.net)?c:a).key; // the lowest known fee
   if(!dlg.isConnected)document.body.append(dlg);
-  openId=id;draw();if(!dlg.open)dlg.showModal();
-  timer??=setInterval(poll,5000);clock??=setInterval(tick,1000);
+  draw();if(!dlg.open)dlg.showModal();drawCards();
  }
- window.spinDeposit={open,STATUS,kit:{el,button,money,mark,get,post,frame,stepList}};
+ window.spinDeposit={open,follow,STATUS,kit:{el,button,money,mark,get,post,frame,stepList}};
 
- // back from the wallet app: look at once
- document.addEventListener("visibilitychange",()=>{if(timer)poll();});
+ // back from the wallet app or another tab: look at once
+ document.addEventListener("visibilitychange",()=>{if(on&&!document.hidden&&Date.now()-loadedAt>3000)load();});
  document.addEventListener("click",e=>{
   const a=e.target.closest?.('a[href="/wallet"]');
   if(!a||a.id==="walletLink"||e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;

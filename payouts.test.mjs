@@ -188,3 +188,14 @@ test('automatic: what stops a payout before it is made',async t=>{
  const other=(await (async()=>{await host('reject');return ask(BSC,10);})()).body.withdrawal.id;
  assert.equal((await call(HOST,'/api/admin/withdrawal-send',{id:other})).status,409,'approve first');
 });
+
+test('two accounts paid out to one address are linked, but only once the host has approved',async t=>{
+ const {ask,call,give,app}=await setup(t),linked=()=>app.store.money.db.prepare('SELECT COUNT(*) AS n FROM links a JOIN links b ON a.kind=b.kind AND a.hash=b.hash WHERE a.user=? AND b.user=?').get(PLAYER,OTHER).n;
+ give(OTHER,100);
+ const approve=async id=>assert.equal((await call(HOST,'/api/admin/withdrawal-approve',{id})).status,200);
+ await approve((await ask()).body.withdrawal.id);
+ const other=(await ask(BSC.toLowerCase(),10,OTHER)).body.withdrawal.id;assert.equal(linked(),0,'anyone can type in an address');
+ await approve(other);assert.equal(linked(),1);
+ const open=await call(PLAYER,'/api/tables',{kind:'classic',format:'1v1',stake:10});assert.equal(open.status,200,open.body.error);
+ const join=await call(OTHER,'/api/join',{tableId:open.body.table.id});assert.equal(join.status,403);assert.match(join.body.error,/linked/);
+});

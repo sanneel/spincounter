@@ -1,6 +1,6 @@
 # SpinCounter
 
-CS2 wagering lobby. Players sign in with Steam, sit at tables, play on DatHost servers through MatchZy or our SpinBracket plugin, and the site settles the stakes. `render.yaml` runs it on test points. Crypto payments exist, are off by default and have only been set up for testnets.
+CS2 wagering lobby. Players sign in with Steam, sit at tables, play on DatHost servers through MatchZy or our SpinBracket plugin, and the site settles the stakes. `render.yaml` runs it on test points; `deploy/aws/` is for the live site. Crypto payments exist, are off by default and have only been set up for testnets.
 
 Node 22.13 or newer, ES modules, no framework and no build step. The browser code is plain HTML, CSS and JS in `public/`.
 
@@ -8,6 +8,7 @@ Node 22.13 or newer, ES modules, no framework and no build step. The browser cod
 - Install: `npm ci`
 - All tests: `npm test`
 - One file: `node --test security.test.mjs`
+- The same tests on a real PostgreSQL, started on this computer: `npm run test:pg`, or `npm run test:pg store.test.mjs`. Run it after any change to SQL
 - Run locally: `LOCAL_TEST_LOGIN=yes PORT=3000 npm start`, then open http://127.0.0.1:3000. This gives ten fake Steam accounts, a mock game server and `/admin` without a code. The first account is the host.
 - Load test: `node loadtest.mjs`
 
@@ -20,7 +21,9 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `static.mjs` | Sends the files in `public/`: compressed once, `?v=<hash>` added to every link so browsers keep them for a year |
 | `telemetry.mjs` | Times every route and outside call; the back office's Speed tab and OpenTelemetry |
 | `tables.mjs` | Tables, seats, ready check, server queue, brackets, settlement, parties |
-| `store.mjs` | SQLite: balances, holds, ledger, bonus, sessions, results, bans, player reports, admin log |
+| `pg.mjs`, `pg-worker.mjs` | PostgreSQL behind the same calls as `node:sqlite` |
+| `deploy/aws/` | The AWS server and database, the update script, the guide |
+| `store.mjs` | The database: balances, holds, ledger, bonus, sessions, results, bans, player reports, admin log |
 | `playerkey.mjs` | The key players see instead of someone's SteamID |
 | `friends.mjs` | Friend requests and friends lists |
 | `wheel.mjs` | Wheel odds and the provably fair spin |
@@ -38,14 +41,14 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `public/app.js`, `public/admin.js` | Lobby and back office pages |
 | `public/lobby-wallet.js` | The Wallet page in the lobby and the withdraw window (NOWPayments money) |
 | `public/wallet.js` | The `/wallet` page for the own-chain money in `crypto/`; without it, `/wallet` goes to the lobby's Wallet |
-| `public/deposit.js`, `public/deposit.css` | The top up window: every link to `/wallet` opens it, except the menu's Wallet link. Its frame is also the withdraw window's |
+| `public/deposit.js`, `public/deposit.css` | The top up window: every link to `/wallet` opens it, except the menu's Wallet link. Its frame is also the withdraw window's. Also the cards in the corner that say how a top-up is doing after the window is closed |
 | `payouts.mjs` | Withdrawal requests for the NOWPayments money; the host sends the coins by hand, or releases an automatic payout |
 | `public/qr.js` | Draws the QR code of a payment address |
 | `public/terms.html` | Terms and Conditions at `/terms`. The owner's text for the planned skins and Points model; do not reword it. The draft notice stays until the site works that way (no wheel, no packs) and the brackets are filled in |
 | `public/packs.js`, `public/packs.css` | Pack page with the tear, My skins. No page links to them: packs are off the site for now |
 | `public/alerts.js`, `public/ticker.js` | Sound, browser notifications, tab title and the timer that keeps running in a hidden tab |
 
-More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs and CSBoard), `CRYPTO.md` (payments), `NOWPAYMENTS.md` (NOWPayments deposits, setup on Render), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt` and `CRYPTO.md` are in Georgian; keep them in Georgian.
+More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs and CSBoard), `CRYPTO.md` (payments), `NOWPAYMENTS.md` (NOWPayments deposits, setup on Render), `deploy/aws/README.md` (AWS), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt`, `CRYPTO.md` and `deploy/aws/README.md` are in Georgian; keep them in Georgian.
 
 ## Rules for money
 - Every balance change goes through `store.mjs` inside `tx()` and writes a ledger row. Never update a balance on its own. `tx()` cannot be nested.
@@ -57,6 +60,13 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - Packs give back 90% of their price on average (`PACK_RETURN`). If a price or chance moved since the player saw it, the opening is refused and nothing is taken. Bonus S$ never pays for packs.
 - A skin is marked `sending` before CSBoard is called. An unclear answer stays `sending`: never buy again and never hand the skin back while the order could still exist.
 - The odds a player saw when joining do not change for that table (wheel and commission).
+
+## Database
+- `DATABASE_URL` (postgres://) uses PostgreSQL, `DATABASE_PATH` a SQLite file. The live site is on PostgreSQL; SQLite is for this computer and the tests.
+- Write SQL that runs on both: `ON CONFLICT` instead of `INSERT OR`, `GREATEST` instead of `MAX(a,b)`, `IS DISTINCT FROM`, `COUNT(*) FILTER`, every selected column in `GROUP BY`, `db.columns(table)` instead of `PRAGMA`. Column types are SQLite's; `toPg()` in `pg.mjs` changes them. An amount that can hold cents is `NUMERIC`, never `INTEGER`.
+- Queries are synchronous on purpose: nothing runs between reading a balance and changing it. The site waits for each one, so keep them few and fast, and the database in the same zone.
+- Postgres can be away for a moment. Then a change throws an error with `offline: true` and nothing is saved. What a finished match owes goes through `store.surely()` and is written when the database is back. If a COMMIT gets no answer, the process ends and the next start reads what was saved.
+- One server process per database. A second one is refused.
 
 ## Rules for security
 - The web server never holds a private key. The signer does not trust the website: it checks every payout against its own limits and its own journal.
@@ -71,7 +81,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - Never send a player someone else's SteamID, balance or party codes. Use `keyOf(id)` from `playerkey.mjs`; profiles (`/api/player/:key`) show no money.
 - A new file in `public/` is served only after it is added to `PUBLIC` (pages: `assets`) in `server.mjs`. A new style sheet for the lobby goes in `LOBBY_CSS` there: the lobby loads them all as `/site.css`.
 - Webhooks are checked with a separate token per match. Keep the exact roster and score checks.
-- Secrets live in the Render dashboard or on the signer machine. Never in the code, the docs, the tests or a log line.
+- Secrets live in the Render dashboard, in AWS Parameter Store or on the signer machine. Never in the code, the docs, the tests or a log line.
 
 ## Working here
 - Match the code around you: short names, one space of indentation, few helper layers, no new dependency without a good reason.
@@ -87,18 +97,20 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - Turning on `CRYPTO_PAYMENTS` or `CRYPTO_MAINNET` anywhere, or sending any transaction.
 - Setting any `NOWPAYMENTS_` key anywhere, or `CRYPTO_WITHDRAWALS_ENABLED=true`.
 - Setting `SKIN_DELIVERY=yes` or `CSBOARD_API_KEY` anywhere, or buying a skin.
-- Deploying, or changing `render.yaml`.
+- Deploying, changing `render.yaml`, or creating or changing anything on AWS.
 - Deleting or migrating data in an existing database.
 
 ## Known gaps
-- No-shows are forfeits only on servers with SpinBracket 0.4.0. SpinCounter tables without `SPIN_BRACKET_ONE_SERVER=yes` still refund when a match never starts or runs past the time limit, so keep it on for real money.
+- No-shows are forfeits only on servers with SpinBracket 0.4.0 or newer. SpinCounter tables without `SPIN_BRACKET_ONE_SERVER=yes` still refund when a match never starts or runs past the time limit, so keep it on for real money.
+- The two-arena map (`aim_spin_switch`, workshop 3866356163, SpinCounter's map in `maps.json`) needs SpinBracket 0.6.0 on every server that runs a bracket; an older plugin would play both semifinals wrongly on it. The site accepts two semifinals at once only when the plugin reports `arenas: 2`. It was run in a simulator with a fake CounterStrikeSharp, never on a real server.
 - A SpinCounter match that runs past `MATCH_TIMEOUT_MINUTES` is refunded, which a losing player could try to reach by stalling.
 - Tables, queues and parties live in memory. A restart refunds held stakes but ends running matches, and can leave a rented server on.
 - No limit on what the house can lose: a stake of 1000 with a 100x slice pays 100,000.
+- `deploy/aws/` was checked with linters and the database connection with a local PostgreSQL. It has not run on AWS yet.
 - Render's free plan has no disk, so balances and sign-ins are lost on every restart there.
 - The live score comes from `spin_round_end` (SpinBracket) and `round_end` (MatchZy) and is only for show. The MatchZy field names are assumed to match `map_result`; if they differ, no score appears.
 - Reading CSBoard prices, listings and balance was checked against the live site. Buying was tested against fakes only, no real skin has been bought yet.
 - CSBoard money is bought by hand. If its balance runs out, sending is refused and the player keeps the skin.
 - Alerts need the page to stay open. Phones may pause it in the background.
-- NOWPayments was tested against fakes only, not yet against its sandbox. A deposit whose webhook never arrives stays uncredited until NOWPayments sends it again.
+- NOWPayments was tested against fakes only, not yet against its sandbox. If a webhook never arrives, the server finds the payment by asking about it for 7 days; after that it stays uncredited.
 - Nothing has been checked against live DatHost, MatchZy or the plugin on a real server.

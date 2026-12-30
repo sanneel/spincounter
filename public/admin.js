@@ -104,6 +104,9 @@
       if(s.blocked){const b=el("button","Unblock","btn sm");b.type="button";b.title="Only after checking the server by hand in the DatHost panel";b.onclick=()=>act("/api/admin/unblock-server",{slot:s.n},"Server "+s.n+" unblocked");li.append(b);}
       return li;
     }));
+    const running=lv.tables.filter(t=>["waiting","playing"].includes(t.phase)).length;
+    set("pauseNote",data.paused?"Paused: nobody can start or join a match. "+(running?running+(running===1?" match is":" matches are")+" still running. Wait for "+(running===1?"it":"them")+" before you restart the server.":"No match is running, so the server can restart now. It stays paused after the restart."):"Open. Pause before you restart the server: a restart stops running matches and refunds them.");
+    set("pauseBtn",data.paused?"Allow new matches":"Pause new matches");by("pauseBtn").classList.toggle("primary",data.paused);
     const list=lv.tables.filter(t=>liveFilter==="all"||["open","waiting","playing"].includes(t.phase));
     set("liveSub",list.length+(list.length===1?" match":" matches")+" · "+lv.queue+" in the server queue");
     if(!list.length){by("liveList").replaceChildren(el("p","Nothing running right now.","muted empty"));return;}
@@ -128,6 +131,7 @@
       return c;
     }));
   }
+  by("pauseBtn").onclick=()=>act("/api/admin/pause",{on:!data.paused},data.paused?"New matches are allowed":"New matches are paused");
   function kv2(parent,rows){const d=el("div",undefined,"kv inline");for(const [k,v] of rows){const x=el("div");x.append(el("span",k),el("b",v));d.append(x);}parent.append(d);}
 
   /* ---------- players ---------- */

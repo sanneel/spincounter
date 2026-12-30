@@ -159,7 +159,7 @@ test('5v5 picks its map from the list or a pasted workshop link; SpinCounter and
  // 1v1 and SpinCounter: a map or a link sent in is ignored, the default map is used
  assert.equal((await post('/api/tables',a,{kind:'classic',format:'1v1',stake:5,map:'Mirage',customMap:'3070284539'})).status,200);
  assert.equal((await post('/api/tables',c,{kind:'spin',format:'1v1',stake:5,map:'Inferno'})).status,200);
- let list=(await state(e)).tables;assert.deepEqual(list.map(x=>x.map).sort(),['Workshop 3070284539','aim_map','aim_map']);
+ let list=(await state(e)).tables;assert.deepEqual(list.map(x=>x.map).sort(),['Two arenas','Workshop 3070284539','aim_map']);
  await post('/api/join',b,{tableId:list.find(x=>x.kind==='classic'&&x.format==='1v1').id});
  for(const u of [a,b])await post('/api/ready',u);await tick();
  assert.equal(starts[0].map,'3847693853');

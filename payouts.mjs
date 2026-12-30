@@ -24,12 +24,12 @@ export function readAddress(to){
  return currency?{currency,address:/^(bc|ltc)1/i.test(a)?a.toLowerCase():a}:null;
 }
 
-export function makePayouts({store,config,fetcher=fetch,notify=async()=>{},log=console,now=()=>Date.now()}){
+export function makePayouts({store,config,fetcher=fetch,notify=async()=>{},onWithdrawal=()=>{},log=console,now=()=>Date.now()}){
  const {db,tx,credit}=store.money;
  db.exec(`CREATE TABLE IF NOT EXISTS nowpayments_withdrawals(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,pay_currency TEXT NOT NULL,address TEXT NOT NULL,
    units INTEGER NOT NULL,status TEXT NOT NULL,txid TEXT,note TEXT,decided_by TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS nowpayments_withdrawals_user ON nowpayments_withdrawals(user_id,created_at DESC);`);
- const has=new Set(db.prepare('PRAGMA table_info(nowpayments_withdrawals)').all().map(c=>c.name));
+ const has=db.columns('nowpayments_withdrawals');
  // the payout at NOWPayments: its batch, its own id, the coins sent and its last known status
  for(const [c,type] of [['batch_id','TEXT'],['payout_id','TEXT'],['amount','REAL'],['payout_status','TEXT']])if(!has.has(c))db.exec(`ALTER TABLE nowpayments_withdrawals ADD COLUMN ${c} ${type}`);
  const q={
@@ -42,7 +42,7 @@ export function makePayouts({store,config,fetcher=fetch,notify=async()=>{},log=c
   today:db.prepare('SELECT COUNT(*) AS n FROM nowpayments_withdrawals WHERE user_id=? AND created_at>?'),
   ours:db.prepare('SELECT 1 FROM nowpayments_deposits WHERE lower(pay_address)=lower(?) LIMIT 1'),
   sending:db.prepare("SELECT * FROM nowpayments_withdrawals WHERE status='approved' AND batch_id IS NOT NULL AND payout_status!='rejected'"),
-  prepared:db.prepare("UPDATE nowpayments_withdrawals SET batch_id=?,payout_id=?,amount=?,payout_status='creating',updated_at=? WHERE id=? AND status='approved' AND batch_id IS ?"),
+  prepared:db.prepare("UPDATE nowpayments_withdrawals SET batch_id=?,payout_id=?,amount=?,payout_status='creating',updated_at=? WHERE id=? AND status='approved' AND batch_id IS NOT DISTINCT FROM ?"),
   payout:db.prepare("UPDATE nowpayments_withdrawals SET payout_status=?,updated_at=? WHERE id=? AND status='approved' AND batch_id=?"),
   // only from the status the caller saw, so two clicks cannot both count
   move:db.prepare('UPDATE nowpayments_withdrawals SET status=?,note=?,txid=?,decided_by=?,updated_at=? WHERE id=? AND status=?'),
@@ -177,7 +177,15 @@ export function makePayouts({store,config,fetcher=fetch,notify=async()=>{},log=c
   for(const w of q.sending.all())if(!busy.has(w.id))await alone(w.id,()=>check(w)).catch(e=>log.error('[withdrawals] check',w.id,String(e.message).slice(0,80)));
  }
 
- function approve(by,id){const w=find(id);if(w.status!=='requested')throw fail(409,'Only a new request can be approved');move(w,'approved',{by});return w;}
+ function approve(by,id){
+  const w=find(id);if(w.status!=='requested')throw fail(409,'Only a new request can be approved');
+  move(w,'approved',{by});
+  // Accounts paid out to one address are linked (promotions.mjs), under the same key as in crypto/wallet.mjs.
+  // Not on a request: anyone could type in someone else's address.
+  const a=w.address,chain={usdtbsc:'evm',usdttrc20:'tron',btc:'bitcoin',ltc:'litecoin'}[w.pay_currency];
+  try{onWithdrawal(w.user_id,chain+':'+(chain==='tron'?a:a.toLowerCase()));}catch(e){log.error('[withdrawals] onWithdrawal',String(e?.message||e).slice(0,200));}
+  return w;
+ }
  const reject=(by,id,note)=>alone(String(id),async()=>{
   const w=find(id);if(w.status!=='requested'&&w.status!=='approved')throw fail(409,'This withdrawal is already closed');
   return giveBack(await noPayout(w),'rejected',by,String(note||'').trim().slice(0,200)||null);

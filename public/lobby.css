@@ -16,7 +16,7 @@ body{background:#050505;color:#fafafa}
 #menu .brand,.accountbar .brand{display:flex;align-items:center;gap:8px;font:var(--display);font-size:27px;text-transform:uppercase;letter-spacing:-.5px;color:#fafafa;text-decoration:none}
 
 /* sidebar */
-#menu{position:fixed;inset:12px auto 12px 12px;z-index:8;display:flex;flex-direction:column;width:calc(var(--side) - 12px);height:calc(100dvh - 24px);border-radius:24px;background:#161616;color:#fafafa;overflow:auto;scrollbar-width:thin}
+#menu{position:fixed;inset:12px auto 12px 12px;z-index:8;display:flex;flex-direction:column;width:calc(var(--side) - 12px);height:calc(100dvh - 24px);border-radius:24px;background:#161616;color:#fafafa;overflow:auto;scrollbar-width:thin;scrollbar-color:#3a3a3a transparent}
 #menu .brandline{display:flex;align-items:center;justify-content:center;min-height:84px;padding:0 18px}
 #menu nav{padding:7px 12px}
 #menu nav small{display:block;margin:15px 0 10px 14px;color:#8c92a6;font:800 10px Club,sans-serif;letter-spacing:1.4px;text-transform:uppercase}
@@ -29,7 +29,7 @@ body{background:#050505;color:#fafafa}
 #menu nav b{margin-left:auto;padding:4px 7px;border-radius:7px;background:#ff7e2822;font:800 12px Club,sans-serif}
 #menu nav.support{margin-top:auto;padding:15px 12px 8px}
 #menu .support button{height:40px;color:#bcbcbc;font-size:13px}
-#menu .fold{display:flex;align-items:center;justify-content:center;gap:9px;min-height:42px;margin:2px 12px 12px;border-radius:25px;background:#050505;color:#bcbcbc;font:var(--bold);font-size:13px}
+#menu .fold{position:sticky;bottom:12px;z-index:1;flex:none;box-shadow:0 0 0 12px #161616;display:flex;align-items:center;justify-content:center;gap:9px;min-height:42px;margin:2px 12px 12px;border-radius:25px;background:#050505;color:#bcbcbc;font:var(--bold);font-size:13px}
 #menu .fold svg{width:17px}
 #menu .fold:hover{color:#fff}
 #shade{position:fixed;inset:0;z-index:7;background:#000b}
@@ -49,14 +49,17 @@ body{background:#050505;color:#fafafa}
 #tabbar{display:none}
 .search{display:flex;align-items:center;gap:10px;height:44px;padding:0 17px;border-radius:25px;background:#161616;color:var(--mute)}
 .search svg{width:18px;height:18px}
-.search input{width:158px;appearance:none;outline:none;border:0;background:none;color:#fafafa;font:650 14px Club,sans-serif}
+.search input{width:158px;min-width:0;text-overflow:ellipsis;appearance:none;outline:none;border:0;background:none;color:#fafafa;font:650 14px Club,sans-serif}
 .search input::placeholder{color:#999}
 .search input::-webkit-search-cancel-button{filter:invert(1) brightness(.7)}
 .search:focus-within{box-shadow:0 0 0 2px var(--orange)}
 #topWallet{display:flex;align-items:center;gap:12px;margin-left:auto}
-#topWallet .balance{display:flex;align-items:center;gap:9px;height:44px;padding:0 20px;border-radius:28px;background:#242424;color:#fff;font:var(--bold);white-space:nowrap}
+/* the frame is the border's own background layer */
+#topWallet .balance{display:flex;align-items:center;gap:10px;height:46px;padding:0 12px 0 18px;border:2px solid transparent;border-radius:28px;background:linear-gradient(#171310,#171310) padding-box,linear-gradient(120deg,#ff994e,#ff7029 35%,#5a2c15 75%,#ff7029) border-box;color:#fff;font:var(--bold);white-space:nowrap}
 #topWallet .balance>span{font:650 13px Club,sans-serif;color:#d0d0d0}
-#topWallet .balance b{color:#fff;font:800 19px/1 Club,Arial,sans-serif}
+#topWallet .balance b{color:#fff;font:800 20px/1 Club,Arial,sans-serif}
+#topWallet .balance b .amt{gap:8px}
+#topWallet .balance b .coin-ic{font-size:23px}
 #topWallet .balance em{color:#ff994e;font:750 14px Club,sans-serif}
 #topWallet .deposit{display:flex;align-items:center;justify-content:center;gap:.4em;height:42px;padding:0 18px;border-radius:40px;background:var(--orange);color:#160b04;font:850 14px/1 Club,sans-serif;white-space:nowrap;transition:background-color .15s}
 #topWallet .deposit:hover{background:var(--hot)}
@@ -280,12 +283,12 @@ body{background:#050505;color:#fafafa}
 .pt-code button:hover{background:var(--hot)}
 #ptCopied:empty{display:none}
 .party-dialog .field-label{margin-top:14px}
-.pt-list{display:grid;gap:6px;margin:8px 0 16px;padding:0;list-style:none}
+.pt-list{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:8px 0 16px;padding:0;list-style:none}
 .pt-row{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 10px;border-radius:12px;background:#1f1f1f}
 .pt-row.me{box-shadow:inset 0 0 0 1px #ff702966}
-.pt-row strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 15px Club,sans-serif}
+.pt-row strong{flex:1 1 80px;min-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 15px Club,sans-serif}
 .pt-row .you{margin-left:8px;color:var(--orange);font-size:10px;font-weight:800}
-.pt-tags{display:flex;align-items:center;gap:6px}
+.pt-tags{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 6px}
 .pt-lead{padding:3px 8px;border-radius:999px;background:var(--orange);color:#110c07;font:800 10px Club,sans-serif;text-transform:uppercase;letter-spacing:.06em}
 .pt-busy{color:var(--mute);font:600 12px Club,sans-serif}
 .pt-kick{flex:none;height:28px;padding:0 12px;border:0;border-radius:40px;background:#262626;color:#fff;font:750 12px/1 Club,sans-serif;cursor:pointer;transition:background-color .15s}
@@ -516,6 +519,8 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .stage{display:flex;flex-wrap:wrap;column-gap:14px}
  .stage>*{flex:1 1 100%;min-width:0}
  .arena{display:contents}
+ .stage-top{grid-template-columns:1fr auto;gap:6px 12px;padding:14px 0 10px}
+ .stage-steps{grid-column:1/-1;grid-row:2;justify-content:center}
  .stage-top{order:0}.st-hub{order:1;flex-basis:100%}.stage-go,.stage-final{order:2}.stage-note{order:3}.semi{order:4;flex:1 1 calc(50% - 7px)}.stage-odds{order:5;margin-top:24px}.stage .fair{order:6}
  .big-wheel{max-width:min(380px,82vw)}
  .stage-go{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"go go" "count loss";gap:14px 16px}
@@ -524,8 +529,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 }
 @container main (max-width:620px){
  .stage{padding:0 14px 20px;border-radius:22px}
- .stage-top{grid-template-columns:1fr auto;gap:6px 12px;padding:14px 0 10px}
- .stage-steps{grid-column:1/-1;grid-row:2;justify-content:center;font-size:13px;gap:8px}
+ .stage-steps{font-size:13px;gap:8px}
  .stage-steps li+li:before{width:18px}
  .stage-where,.stage-leave{font-size:14px}
  .stage-meta{font-size:13px;margin-bottom:12px}
@@ -651,6 +655,8 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #topWallet .profile{padding:0}
  #topWallet .profile svg{display:none}
  #topWallet .balance,#topWallet .deposit{height:38px;padding:0 15px}
+ #topWallet .balance{padding:0 8px 0 13px}
+ #topWallet .balance b .coin-ic{font-size:20px}
  #topWallet .avatar{width:36px;height:36px}
 }
 @media(max-width:640px){
@@ -660,9 +666,15 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .accountbar .brand{font-size:17px;gap:5px}
  .accountbar .brand .mark{width:18px}
  #topWallet{gap:8px}
- #topWallet .balance{flex-direction:column;align-items:flex-end;justify-content:center;gap:3px;padding:0;background:none;font-size:12px}
+ #topWallet .balance{flex-direction:column;align-items:flex-end;justify-content:center;gap:1px;height:36px;padding:0 6px 0 10px;font-size:12px}
  #topWallet .balance b{font-size:16px}
- #topWallet .balance em{font-size:11px}
+ #topWallet .balance b .amt{gap:5px}
+ #topWallet .balance b .coin-ic{font-size:18px}
+ /* a bonus line under the number: both have to fit in the frame */
+ #topWallet .balance:has(em:not([hidden])){padding:0 11px}
+ #topWallet .balance:has(em:not([hidden])) b{font-size:14px}
+ #topWallet .balance:has(em:not([hidden])) .coin-ic{font-size:13px}
+ #topWallet .balance em{font-size:10px;line-height:1.1}
  #topWallet .deposit{height:32px;padding:0 12px;font-size:12px}
  #topWallet .deposit svg{display:none}
  #topWallet .avatar{width:30px;height:30px;font-size:11px}
@@ -676,7 +688,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #config .modes button[aria-pressed=true]:before{top:6px;left:6px;width:14px;height:14px;font-size:10px}
  #config .modes [data-mode="2"][aria-pressed=true]:before{top:3px;left:4px;width:12px;height:12px;font-size:9px}
  #config .modes strong{font-size:clamp(15px,4.8vw,23px)}
- #config .modes button>span:not(.squad){margin-top:3px;font-size:clamp(8px,2.35vw,12px)}
+ #config .modes button>span:not(.squad){margin-top:3px;font-size:clamp(9px,2.6vw,12px)}
  #config .maps{order:2;gap:4px;grid-template-columns:repeat(3,minmax(0,1fr))}
  #config .maps button{height:50px;border-radius:9px;font-size:12px}
  #matches>.line,.block>.line{flex-wrap:wrap;margin:23px 0 13px;gap:10px}
@@ -719,5 +731,32 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .reel-frame{overflow-x:auto;-webkit-mask-image:none;mask-image:none}
  .canvas .feed.reel{animation:none}.canvas .feed.reel [aria-hidden=true]{display:none}
 }
+/* low laptop screens: the whole menu fits without scrolling */
+@media(min-width:901px) and (max-height:730px){
+ #menu .brandline{min-height:60px}
+ #menu nav{padding:4px 12px}
+ #menu nav small{margin:8px 0 6px 14px}
+ #menu nav>a,#menu nav>button,#menu .support button{height:36px;margin:1px 0}
+ #menu nav.support{padding:8px 12px 6px}
+ #menu .fold{min-height:36px}
+}
+/* small laptops: the menu starts folded (app.js); opened by hand, it leaves no room for the search */
+@container main (max-width:790px){.accountbar .search{display:none}}
+@media(min-width:901px) and (max-width:1200px){.accountbar .search{flex:0 1 215px;width:auto;min-width:46px}#topWallet{flex:none}#topWallet .balance>span,#topWallet .lvl-top small{display:none}#topWallet .deposit{padding:0 16px}}
 /* narrow phones: the level badge keeps its number, so a big balance with a bonus still fits */
-@media(max-width:440px){#topWallet .lvl-top small{display:none}}
+@media(max-width:440px){#topWallet .lvl-top{padding:0;background:none}#topWallet .lvl-top small{display:none}}
+/* narrow phones: the choices in a pop-up take a second row instead of running out of it */
+@media(max-width:400px){
+ .info-dialog,.review-dialog{padding:20px 18px}
+ .rv .seg .opt{padding:0 6px}
+}
+@media(max-width:360px){.rv .seg{flex-wrap:wrap}}
+@media(max-width:340px){.accountbar .brand span{display:none}}
+/* touch: small text links get a finger-sized area, the text stays where it is */
+@media(max-width:900px){
+ .accountbar .brand{padding:12px 0}
+ .canvas .foot nav :is(a,button){padding:8px 0}
+ .stage-back,.stage-copy,.stage-leave{min-height:36px}
+ .stage .fair summary,.dp-bonus summary,.db-rules>summary{padding:8px 0}
+ #banner .sc-terms{padding:10px 0}
+}

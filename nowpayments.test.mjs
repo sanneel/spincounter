@@ -131,6 +131,28 @@ test('watching a payment asks NOWPayments itself: without any webhook it moves o
  assert.equal(await event(d,'finished',{paid:50}),200);assert.equal(balance(),50);assert.equal(credits().length,1);
 });
 
+test('without a webhook and without anyone watching, the server finds the payment itself and credits it once',async t=>{
+ const {app,np,deposit,row,balance,credits}=await setup(t),d=await deposit(),old=await deposit(20,'btc'),never=await deposit();
+ const p=np.payments.get(row(d.id).nowpayments_payment_id);let time=Date.now();t.mock.method(Date,'now',()=>time);
+ const checks=()=>np.calls.filter(c=>c.path.startsWith('/v1/payment/')).length,follow=async later=>{time+=later;const n=checks();await app.deposits.follow();return checks()-n;};
+ assert.equal(await follow(1e3),3);assert.equal(await follow(30e3),0,'not again within a minute');
+ np.down=true;assert.equal(await follow(60e3),1,'stops at the first one without an answer');np.down=false;
+ Object.assign(p,{payment_status:'finished',actually_paid:50});
+ await follow(60e3);assert.equal(balance(),50);assert.equal(row(d.id).status,'finished');
+ assert.equal(await follow(24*3600e3),2,'only the open ones');assert.equal(await follow(3600e3),0,'an old payment is asked about less often');
+ // paid late: found even after it expired
+ Object.assign(np.payments.get(row(old.id).nowpayments_payment_id),{payment_status:'expired'});await follow(24*3600e3);assert.equal(row(old.id).status,'expired');
+ Object.assign(np.payments.get(row(old.id).nowpayments_payment_id),{payment_status:'finished',actually_paid:.0004});await follow(24*3600e3);
+ assert.equal(balance(),70);assert.equal(credits().length,2);
+ assert.equal(await follow(24*3600e3),1);assert.equal(await follow(4*24*3600e3),0,'after a week it stops asking');assert.equal(row(never.id).status,'waiting');
+});
+
+test('real money: every balance change is on the disk at once',{skip:process.env.TEST_DATABASE_URL?'Postgres always does this':false},async t=>{
+ const {app}=await setup(t),mode=a=>a.store.money.db.prepare('PRAGMA synchronous').get().synchronous;
+ assert.equal(mode(app),2,'FULL');
+ const points=build({LOCAL_TEST_LOGIN:'yes'},{fetcher:fakeNp().fetch});t.after(()=>points.server.emit('close'));assert.equal(mode(points),1,'NORMAL');
+});
+
 test('ten minutes to pay; coins seen after that still move the deposit on and are credited',async t=>{
  const {call,event,deposit,row,balance}=await setup(t),d=await deposit(),mine=async()=>(await call(PLAYER,'/api/deposits')).body.deposits[0];
  assert.ok(d.left>590e3&&d.left<=600e3);
@@ -231,11 +253,11 @@ test('settings: off without them, refused when half set, and live needs its own 
 });
 
 test('a database with sandbox deposits cannot be started live',t=>{
- const dir=mkdtempSync(join(tmpdir(),'np-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const dir=mkdtempSync(join(tmpdir(),'np-'));t.after(()=>{try{rmSync(dir,{recursive:true,force:true});}catch{}}); // Windows: the refused server still holds the file
  const env={...ENV,DATABASE_PATH:join(dir,'a.db')},fetcher=fakeNp().fetch;
  const app=build(env,{fetcher});app.server.emit('close');app.store.close();
  const provider={slotCount:1,servers:[{}],async start(){},async stop(){},async poll(){}};
- assert.throws(()=>build({...env,LOCAL_TEST_LOGIN:'',APP_ORIGIN:'https://example.com',ADMIN_TOTP_SECRET:'',PROVIDER_MODE:'matchzy',CRYPTO_MAINNET:'yes',NOWPAYMENTS_BASE_URL:'https://api.nowpayments.io'},{fetcher,provider}),/empty DATABASE_PATH/);
+ assert.throws(()=>build({...env,LOCAL_TEST_LOGIN:'',APP_ORIGIN:'https://example.com',ADMIN_TOTP_SECRET:'',PROVIDER_MODE:'matchzy',CRYPTO_MAINNET:'yes',NOWPAYMENTS_BASE_URL:'https://api.nowpayments.io'},{fetcher,provider}),/empty database/);
 });
 
 test('the deposit window is served and loaded by the lobby and the wallet page, before the wallet script that uses it',async t=>{
