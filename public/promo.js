@@ -3,6 +3,14 @@
 // For a new picture use a wide 2:1 file, set half to "full" and give a local path.
 // The first of `matches` is also written in index.html, with its wheel and picture, so it shows before this script runs: change both.
 (()=>{
+ // The first top-up bonus joins the slider while /api/promo says this player can still get it. The number on it is the live one.
+ function offers(p){
+  const f=p.firstDeposit;if(!f?.on||!f.available||!p.realMoney)return [];
+  const bonus={half:'full', emphasis:'+'+f.percent+'%', action:'View offer', terms:'Terms apply', title:'First top-up bonus', href:'#/promotions/welcome',
+   details:window.promoTerms(p,n=>'$'+Number(n).toLocaleString('en-US')).bonus.join(' ')};
+  return [{...bonus, name:'Top-up bonus', tag:'Top-up bonus', art:'/assets/promo/topup-mask.avif', small:'/assets/promo/topup-mask-800.avif', color:'#ff7a1c', lead:'On your first top-up', headline:'top-up bonus'},
+   {...bonus, name:'First top-up', tag:'First top-up', art:'/assets/promo/topup-docks.avif', small:'/assets/promo/topup-docks-800.avif', color:'#ff8a26', lead:'Bonus of up to '+Number(f.cap).toLocaleString('en-US')+' SD', headline:'first top-up'}];
+ }
  const matches=[
   {name:'SpinCounter', title:'SpinCounter', operator:true, color:'#ff681d', mode:0,
    tag:'SpinCounter', lead:'Four players, one winner', emphasis:'Spin', headline:'counter', action:'Play now', terms:'How it works',
@@ -41,7 +49,7 @@
    get('.sc-cta').textContent=item.action+' ';get('.sc-cta').insertAdjacentHTML('beforeend',svg('M9 6l6 6-6 6',2.2));
    get('.sc-terms').textContent=item.terms;
    get('.sc-terms').onclick=()=>showDetails(item);
-   get('.sc-cta').onclick=()=>item.mode!==undefined?document.querySelector('#menu [data-side-mode="'+item.mode+'"]').click():showDetails(item);
+   get('.sc-cta').onclick=()=>item.mode!==undefined?document.querySelector('#menu [data-side-mode="'+item.mode+'"]').click():item.href?location.assign(item.href):showDetails(item);
    // The visible banner loops automatically: banner-<offer name> (CLIPS.md)
    if(!item.operator)window.spinClips?.attach(get('.sc-image'),'banner-'+item.name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),pane);
    stage.append(pane);
@@ -88,9 +96,21 @@
    stage.setAttribute('aria-live',paused?'polite':'off');
    if(!paused&&!document.hidden&&!dialog.open&&(!hovered||manual))timer=setTimeout(()=>show(current+1),slides[current].duration||7000);
   }
+  // The slides pass sideways, the way the player went; the picture comes from a little further, so it settles last.
+  const moves=[];
+  function slide(from,to,way){
+   moves.splice(0).forEach(m=>m.finish());
+   if(from===to||reduce.matches)return;
+   const go=(node,a,b,duration=520)=>{const m=node.animate([{transform:'translateX('+a+'%)'},{transform:'translateX('+b+'%)'}],{duration,easing:'cubic-bezier(.22,.8,.24,1)'});moves.push(m);return m;};
+   from.classList.add('leaving');
+   go(from,0,-100*way).onfinish=()=>from.classList.remove('leaving');
+   go(to,100*way,0);go(to.querySelector('.sc-image,.op-scene'),22*way,0,760);
+  }
   function show(i,fromUser=false){
    if(fromUser){paused=true;manual=false;}
+   const before=current;
    current=(i+panes.length)%panes.length;
+   slide(panes[before],panes[current],i<before?-1:1);
    loadArt(current);loadArt(current+1);if(fromUser)loadArt(current-1);
    panes.forEach((pane,j)=>{
     pane.classList.toggle('active',j===current);
@@ -123,8 +143,18 @@
   document.addEventListener('visibilitychange',schedule);
   reduce.addEventListener('change',()=>{if(reduce.matches){paused=true;schedule();}});
   show(start);
+  // more slides after the last one; the one on screen stays
+  return more=>{
+   for(const item of more){const i=slides.push(item)-1;panes.push(makePane(item,i));dots.push(dot(item,i));next.before(dots[i]);}
+   show(current);
+  };
  }
 
  const root=document.getElementById('banner');
- if(root)mountSlider(root,matches,{auto:false});
+ if(root){
+  const add=mountSlider(root,matches,{auto:false});
+  // daily-bonus.js, loaded after this file, shares its copy of /api/promo
+  document.addEventListener('DOMContentLoaded',async()=>{const p=await window.spinPromoData?.(30e3);if(p)add(offers(p));});
+ }
+
 })();

@@ -5,9 +5,10 @@
 .sc-slider button{cursor:pointer;appearance:none;border:0;background:none;color:inherit;font:inherit;margin:0;padding:0;transform:none;height:auto}
 .sc-slider button:focus-visible,.sc-slider:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .sc-stage{position:relative;overflow:clip;height:clamp(228px,22.4cqw,385px);border-radius:inherit}
-.sc-slide{--tone:#ffbf48;position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s;isolation:isolate;
+.sc-slide{--tone:#ffbf48;position:absolute;inset:0;visibility:hidden;isolation:isolate;
  background:radial-gradient(ellipse 54% 135% at 6% 98%,color-mix(in srgb,var(--tone) 23%,#080808),transparent 98%),#010101}
-.sc-slide.active{opacity:1;visibility:visible;z-index:1}
+.sc-slide.active{visibility:visible;z-index:1}
+.sc-slide.leaving{visibility:visible} /* on its way out (promo.js: slide) */
 .sc-image{position:absolute;right:0;top:0;height:100%;aspect-ratio:2;max-width:57%;background:var(--art) center var(--side) / 100% var(--size) no-repeat;mask-image:linear-gradient(90deg,transparent,#000 18%);filter:saturate(1.1);z-index:-1}
 .sc-art{position:absolute;inset:0;width:100%;height:100%}
 .sc-copy{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 0 0 4.1%}
@@ -77,7 +78,6 @@
  #banner .sc-ui,#banner:has(.sc-operator.active) .sc-ui{background:transparent;bottom:0;right:auto;left:1.5cqw;transform:none}
  #banner .sc-ui button:not(.sc-dot){display:none}
 }
-@media(prefers-reduced-motion:reduce){.sc-slide{transition:none}}
 /* a hover clip covers the slide's picture and keeps its soft left edge */
 .sc-image video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 
