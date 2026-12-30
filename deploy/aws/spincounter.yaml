@@ -4,8 +4,8 @@ Description: SpinCounter, one web server and one private PostgreSQL. Steps are i
 Parameters:
   DomainName:
     Type: String
-    Default: spincounter.pro
-    Description: The site's address, without https:// or www
+    Default: www.spincounter.pro
+    Description: The site's address, without https://. The same name with or without www forwards to it
     AllowedPattern: "[a-z0-9-]+(\\.[a-z0-9-]+)+"
   AlertEmail:
     Type: String

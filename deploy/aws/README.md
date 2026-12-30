@@ -18,7 +18,7 @@
 3. **სერვერი და ბაზა** (10-15 წუთი):
 
    ```powershell
-   aws cloudformation deploy --region eu-central-1 --stack-name spincounter --template-file deploy/aws/spincounter.yaml --capabilities CAPABILITY_IAM --parameter-overrides DomainName=spincounter.pro AlertEmail=YOUR_EMAIL
+   aws cloudformation deploy --region eu-central-1 --stack-name spincounter --template-file deploy/aws/spincounter.yaml --capabilities CAPABILITY_IAM --parameter-overrides DomainName=www.spincounter.pro AlertEmail=YOUR_EMAIL
    ```
 
    მოსულ წერილში დაადასტურეთ შეტყობინებები. პირველ გაშვებამდე მოვა წერილი, რომ საიტი არ პასუხობს, ეს ნორმალურია.
@@ -42,7 +42,7 @@
    powershell -ExecutionPolicy Bypass -File deploy\aws\deploy.ps1
    ```
 
-   გახსენით https://spincounter.pro, შედით Steam-ით და შეამოწმეთ `/admin`.
+   გახსენით https://www.spincounter.pro, შედით Steam-ით და შეამოწმეთ `/admin`.
 
 ## ნამდვილ ფულამდე
 
