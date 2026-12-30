@@ -286,7 +286,7 @@
       [...by("rvModePick").children].forEach((b,n)=>{b.dataset.art=MODE_TAB[MODES.map((m,i)=>i).filter(modeOn)[n]];});
       renderStakePick();
       if(isFive()){if(!fiveMaps().includes(pick.map))pick.map=fiveMaps()[0]||"";choices("rvMapPick",fiveMaps().map(n=>[n,n]),pick.map,v=>{pick.map=v;});
-        [...by("rvMapPick").children].forEach((b,i)=>{const photo=PHOTO[fiveMaps()[i]];if(photo)b.style.setProperty("--photo","url(/assets/maps/"+photo+".jpg)");});}
+        [...by("rvMapPick").children].forEach((b,i)=>{const photo=PHOTO[fiveMaps()[i]];if(photo)b.style.setProperty("--photo","url(/assets/maps/"+photo+".avif)");});}
     }
     // signed out too: what a table can be is visible before the Steam sign-in
     show("levelField",!t&&Boolean(state.faceit));show("regionField",!t&&state.regions.length>1);
