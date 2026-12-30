@@ -372,6 +372,57 @@
   }
   by("rulesSave").onclick=async()=>{try{await post("/api/admin/risk",{config:rulesDraft});set("rulesMsg","Saved.");rulesDraft=null;await refresh();}catch(e){set("rulesMsg",e.message);}};
 
+  /* ---------- partners ---------- */
+  const usdt=c=>(c/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const outLink=(href,text)=>{const a=el("a",text,"link");a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;};
+  const td=(...nodes)=>{const c=el("td");c.append(...nodes);return c;};
+  const button=(text,cls,run)=>{const b=el("button",text,"btn sm "+cls);b.type="button";b.onclick=async()=>{b.disabled=true;await run();b.disabled=false;};return b;};
+  const field=(value,label,step)=>{const i=Object.assign(document.createElement("input"),{type:"number",min:"0",step,value});i.setAttribute("aria-label",label);return i;};
+  const emptyRow=(cols,text)=>{const tr=el("tr"),c=el("td",text,"muted empty");c.colSpan=cols;tr.append(c);return tr;};
+  let pa=null,paying=null;
+  const cents=v=>Math.round(Number(v)*100);
+  async function paAct(path,payload){try{pa=await post("/api/admin/partners/"+path,payload);renderPartners();refresh();return true;}catch(e){failNote(e);return false;}}
+  function paChannels(p){const c=el("td");p.channels.forEach(x=>{const d=el("div");d.append(outLink(x.url,x.platform+" "+x.name));c.append(d);});return c;}
+  function paVideo(v){
+    const tr=el("tr"),views=field(v.status==="review"?"":v.views,"Views","1"),tools=el("div",undefined,"pa-tools");
+    const save=button(v.status==="review"?"Count":"Count again","",()=>views.value.trim()?paAct("count",{id:v.id,views:views.value}):views.focus());
+    tools.append(views,save);
+    if(v.status!=="declined")tools.append(button("Decline","danger",async()=>{const note=await ask("Decline this video",{text:v.url,note:"Why? (the partner sees it)",ok:"Decline",bad:true});if(note!==null)return paAct("decline-video",{id:v.id,note});}));
+    const link=td(outLink(v.url,v.url.replace(/^https:\/\/(www\.)?/,"").replace(/\/$/,"")));if(v.note)link.append(el("div","Declined: "+v.note,"small neg"));
+    tr.append(link,td(playerLink(v.user,v.name)),el("td",when(v.status==="review"?v.added:v.counted)));
+    if(v.status!=="review")tr.append(el("td",usdt(v.earned),"num"));
+    tr.append(td(tools));return tr;
+  }
+  function renderPartners(){
+    if(!pa)return;
+    const apps=pa.partners.filter(p=>p.status==="pending"),list=pa.partners.filter(p=>p.status==="approved"||p.status==="paused");
+    by("paApps").replaceChildren(...(apps.length?apps.map(p=>{
+      const tr=el("tr"),rate=field("","Rate, USDT per 1,000 views","0.01"),tools=el("div",undefined,"pa-tools");
+      tools.append(rate,button("Approve","",()=>rate.value.trim()?paAct("decide",{user:p.user,status:"approved",rate:cents(rate.value)}):rate.focus()),
+        button("Decline","danger",async()=>{const note=await ask("Decline "+(p.name||p.user),{note:"Why? (the applicant sees it)",ok:"Decline",bad:true});if(note!==null)return paAct("decide",{user:p.user,status:"declined",note});}));
+      tr.append(td(playerLink(p.user,p.name)),paChannels(p),el("td",p.contact),el("td",when(p.applied)),td(tools));return tr;}):[emptyRow(5,"No applications waiting")]));
+    const review=pa.videos.filter(v=>v.status==="review"),done=pa.videos.filter(v=>v.status!=="review");
+    by("paReview").replaceChildren(...(review.length?review.map(paVideo):[emptyRow(4,"No videos waiting")]));
+    by("paDone").replaceChildren(...(done.length?done.map(paVideo):[emptyRow(5,"None yet")]));
+    by("paList").replaceChildren(...(list.length?list.map(p=>{
+      const tr=el("tr"),rate=field((p.rate/100).toFixed(2),"Rate, USDT per 1,000 views","0.01"),tools=el("div",undefined,"pa-tools"),more=el("div",undefined,"pa-tools");
+      const paused=p.status==="paused";
+      tools.append(rate,button("Save","",()=>paAct("decide",{user:p.user,status:"approved",rate:cents(rate.value)})));
+      if(paused)rate.disabled=tools.lastChild.disabled=true;
+      if(p.balance>0){const b=button("Pay","",()=>openPay(p));b.disabled=!p.address;b.title=p.address||"No payout address yet";more.append(b);}
+      more.append(paused?button("Resume","",()=>paAct("decide",{user:p.user,status:"approved",rate:p.rate})):button("Pause","danger",async()=>{const note=await ask("Pause "+(p.name||p.user),{note:"Why? (the partner sees it)",ok:"Pause",bad:true});if(note!==null)return paAct("decide",{user:p.user,status:"paused",note});}));
+      const who=td(playerLink(p.user,p.name));if(paused)who.append(el("div","Paused","small neg"));
+      tr.append(who,paChannels(p),el("td",p.contact),el("td",p.views.toLocaleString("en-US"),"num"),el("td",usdt(p.paid),"num"),el("td",usdt(p.balance),"num strong"),td(tools),td(more));return tr;}):[emptyRow(8,"No partners yet")]));
+    if(!by("paProgram").contains(document.activeElement)){by("paMinViews").value=pa.program.minViews;by("paMinPayout").value=(pa.program.minPayout/100).toFixed(2);}
+  }
+  function openPay(p){paying=p;set("paPayTitle","Pay "+(p.name||p.user));set("paPayAddr",p.address);by("paPayAmount").value=(p.balance/100).toFixed(2);by("paPayTx").value="";show("paPayErr",false);by("paPay").showModal();}
+  by("paPayClose").onclick=()=>by("paPay").close();
+  by("paPayForm").onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;
+    try{pa=await post("/api/admin/partners/pay",{user:paying.user,cents:cents(by("paPayAmount").value),address:paying.address,tx:by("paPayTx").value.trim()});by("paPay").close();renderPartners();}
+    catch(err){set("paPayErr",err.message);show("paPayErr",true);}finally{e.submitter.disabled=false;}};
+  by("paSave").onclick=async()=>set("paMsg",await paAct("program",{minViews:by("paMinViews").value,minPayout:cents(by("paMinPayout").value)})?"Saved.":"");
+  async function loadPartners(){try{pa=await get("/api/admin/partners");renderPartners();}catch(e){failNote(e);}}
+
   /* ---------- promotions ---------- */
   let promo=null,promoDraft=null;
   const PROMO_CARDS=[["firstDeposit","First top-up bonus"],["depositWheel","Top Up wheel"],["daily","Daily bonus"],["referral","Invite friends"]];
@@ -460,6 +511,23 @@
     }catch(e){failNote(e);}
   }
 
+  /* ---------- speed ---------- */
+  // telemetry.mjs: per route and per outside service; the event loop is blocked while the server
+  // does synchronous work (database, JSON), and every player waits for that.
+  async function loadSpeed(){
+    try{
+      const s=await get("/api/admin/speed"),ms=x=>(Math.round(x*10)/10)+" ms";
+      const rows=list=>list.length?list.map(r=>{const tr=el("tr");tr.append(el("td",r.name),el("td",String(r.count),"num"),el("td",ms(r.p50),"num"),el("td",ms(r.p95),"num"+(r.p95>=500?" bad":"")),el("td",ms(r.max),"num"),el("td",String(r.errors),"num"+(r.errors?" bad":"")));return tr;})
+        :[Object.assign(el("tr"),{innerHTML:'<td class="muted" colspan="6">Nothing yet</td>'})];
+      by("spRoutes").replaceChildren(...rows(s.routes));by("spCalls").replaceChildren(...rows(s.calls));
+      const loop=s.eventLoop;
+      kv("spServer",[["Up since",when(s.since)],["Memory",s.memoryMB+" MB"],["Event loop delay, median",ms(loop.p50)],["99%",ms(loop.p99),loop.p99>=50?"bad":""],["Longest block",ms(loop.max),loop.max>=100?"bad":""],
+        ["OpenTelemetry",s.export?(s.export.error?"Failing":"On, "+s.export.sent+" spans"):"Off"]]);
+      by("spOtel").textContent=s.export?(s.export.error?"Sending to "+s.export.to+" fails: "+s.export.error:"Sending traces to "+s.export.to+"."):"To send traces to Grafana, Honeycomb, Jaeger or another OpenTelemetry service, set OTEL_EXPORTER_OTLP_ENDPOINT (and OTEL_EXPORTER_OTLP_HEADERS for its key).";
+      kv("spSlow",s.slow.length?s.slow.slice(0,8).map(x=>[x.route+" · "+when(x.at),x.ms+" ms"]):[["None over 500 ms",""]]);
+    }catch(e){failNote(e);}
+  }
+
   /* ---------- unlock (authenticator code) ---------- */
   function setLocked(on){
     locked=on;show("unlock",on);document.body.classList.toggle("locked",on);if(on&&askBox.open)closeAsk(null);if(on)dlg.close();
@@ -479,7 +547,7 @@
     overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",live:"M12 10a2 2 0 110 4 2 2 0 010-4 M7 7a7 7 0 000 10m10-10a7 7 0 010 10 M4 4a11 11 0 000 16M20 4a11 11 0 010 16",
     out:"M12 16V3m-5 5 5-5 5 5 M4 15v6h16v-6",in:"M12 3v13m-5-5 5 5 5-5 M4 15v6h16v-6",promo:"M3 10l17-6v16L3 14z M6 15l2 6h4l-2-5",skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",wallet:"M3 6h16v14H3z M19 10h2v6h-6v-6h4",
     team:"M12 5a3 3 0 110 6 3 3 0 010-6M6 20v-2a6 4 0 0112 0v2 M5 5a3 3 0 000 6m14-6a3 3 0 010 6",watch:"M2 12q10-14 20 0-10 14-20 0z M12 9a3 3 0 110 6 3 3 0 010-6",shield:"M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5",
-    spin:"M12 3a9 9 0 110 18 9 9 0 010-18z M12 0v7m0 10v7M0 12h7m10 0h7",log:"M5 3h14v18H5z M9 8h6M9 12h6M9 16h4",lock:"M5 11h14v10H5z M8 11V7a4 4 0 018 0v4",back:"M20 12H4m7 7-7-7 7-7"
+    spin:"M12 3a9 9 0 110 18 9 9 0 010-18z M12 0v7m0 10v7M0 12h7m10 0h7",speed:"M4 18a9 9 0 1116 0 M12 14l4-5",log:"M5 3h14v18H5z M9 8h6M9 12h6M9 16h4",lock:"M5 11h14v10H5z M8 11V7a4 4 0 018 0v4",back:"M20 12H4m7 7-7-7 7-7"
   };
   for(const n of document.querySelectorAll("[data-icon]"))n.insertAdjacentHTML("afterbegin",'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+ICONS[n.dataset.icon]+'"/></svg>');
   // phones: the menu slides in over the page
@@ -498,7 +566,9 @@
     if(tab==="deposits")loadDeposits();
     if(tab==="withdrawals")loadWithdrawals();
     if(tab==="log")loadLog();
+    if(tab==="speed")loadSpeed();
     if(tab==="promo")loadPromo();
+    if(tab==="partners")loadPartners();
     render();
   }
   function render(){
@@ -507,6 +577,7 @@
     const live=data.lobby.tables.filter(t=>["open","waiting","playing"].includes(t.phase)).length;
     show("navLive",live>0);set("navLive",live);
     const watch=data.flags.flagged+data.reports;show("navWatch",watch>0);set("navWatch",watch);
+    show("navPartners",data.partnersWaiting>0);set("navPartners",data.partnersWaiting);
     show("navWallet",data.crypto);show("navDeposits",data.deposits);show("navOutTab",data.withdrawals!==null);show("navOut",data.withdrawals>0);set("navOut",data.withdrawals||"");
     if(tab==="overview")renderOverview();
     else if(tab==="live")renderLive();
@@ -518,7 +589,7 @@
   }
   window.addEventListener("hashchange",route);
   // Overview and Live refresh on their own; editors do not, so typing is never overwritten.
-  setInterval(()=>{if(!locked&&!document.hidden&&(tab==="overview"||tab==="live"))refresh();},5000);
+  setInterval(()=>{if(!locked&&!document.hidden&&(tab==="overview"||tab==="live"))refresh();if(!locked&&!document.hidden&&tab==="speed")loadSpeed();},5000);
   setInterval(()=>{if(!locked&&!document.hidden&&tab==="withdrawals")loadWithdrawals();},15000);
   refresh().then(route);
 })();

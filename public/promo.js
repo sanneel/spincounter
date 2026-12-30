@@ -2,18 +2,19 @@
 // The promotions banner at the top of the lobby (Casino Chips handoff).
 // The lobby shows `matches`. The deposit bonus slides in `offers` are kept but not shown: pass them to mountSlider to bring them back.
 // For a new picture use a wide 2:1 file, set half to "full" and give a local path.
+// The first of `matches` is also written in index.html, so it shows before this script runs: change both.
 (()=>{
  const offers=[
   {name:'Ignition', operator:true, duration:7000, color:'#ff681d'},
-  {name:'Tiger',    art:'/assets/banners/duo1.webp', half:'top',    color:'#ff8a26'},
-  {name:'Frost',    art:'/assets/banners/duo1.webp', half:'bottom', color:'#6caaff'},
-  {name:'Phantom',  art:'/assets/banners/duo2.webp', half:'top',    color:'#c999ff'},
-  {name:'Champion', art:'/assets/banners/duo2.webp', half:'bottom', color:'#ffbf48'},
-  {name:'Inferno',  art:'/assets/banners/duo3.webp', half:'top',    color:'#ff5636'},
-  {name:'Arctic',   art:'/assets/banners/duo3.webp', half:'bottom', color:'#ff9c4a'}
+  {name:'Tiger',    art:'/assets/banners/duo1.avif', half:'top',    color:'#ff8a26'},
+  {name:'Frost',    art:'/assets/banners/duo1.avif', half:'bottom', color:'#6caaff'},
+  {name:'Phantom',  art:'/assets/banners/duo2.avif', half:'top',    color:'#c999ff'},
+  {name:'Champion', art:'/assets/banners/duo2.avif', half:'bottom', color:'#ffbf48'},
+  {name:'Inferno',  art:'/assets/banners/duo3.avif', half:'top',    color:'#ff5636'},
+  {name:'Arctic',   art:'/assets/banners/duo3.avif', half:'bottom', color:'#ff9c4a'}
  ];
  const matches=[
-  {name:'Teams', art:'/assets/promo/cup.jpg', half:'full', color:'#ffbf48', mode:2,
+  {name:'Teams', art:'/assets/promo/cup.avif', half:'full', color:'#ffbf48', mode:2,
    tag:'5v5', lead:'Bring your squad and play', emphasis:'5v5', headline:'team matches', action:'Play 5v5', terms:'How it works',
    details:'Two teams of five on a CS2 server. The player who opens the match picks the map and the entry. The winning team shares the prize equally. The entry, the prize and the commission are shown before you join.'},
   {name:'Duel', duel:true, color:'#ff681d', mode:1,
@@ -41,22 +42,21 @@
    <div class="op-wheel">
     <svg class="op-live-wheel" viewBox="-132 -134 264 264" width="100%" height="100%"></svg>
    </div>
-   <img class="op-portrait" alt="" fetchpriority="high" src="/assets/banners/operator-ember.webp">
+   <img class="op-portrait" alt="" fetchpriority="high" src="/assets/banners/operator-ember.avif">
   </div>`;
  }
- const duelArt=()=>`<div class="op-scene" aria-hidden="true"><div class="op-panel"></div><img class="duel-t" alt="" src="/hero-t.webp"><img class="duel-ct" alt="" src="/hero-ct.webp"></div>`;
+ const duelArt=()=>`<div class="op-scene" aria-hidden="true"><div class="op-panel"></div><img class="duel-t" alt="" fetchpriority="low" src="/hero-t.webp"><img class="duel-ct" alt="" fetchpriority="low" src="/hero-ct.webp"></div>`;
 
  function mountSlider(root,records,{start=0,auto=true}={}){
   const slides=records.map(record=>({...defaults,...record}));
-  if(!slides.length)return null;
+  if(!slides.length)return;
   root.classList.add('sc-slider');
   root.setAttribute('role','region');
   root.setAttribute('aria-label','SpinCounter promotions');
   root.setAttribute('aria-roledescription','carousel');
-  root.replaceChildren();
-  const stage=document.createElement('div');stage.className='sc-stage';root.append(stage);
+  const ready=root.querySelector('.sc-slide'),stage=root.querySelector('.sc-stage')||document.createElement('div');stage.className='sc-stage';root.replaceChildren(stage);
   const panes=slides.map((item,i)=>{
-   const pane=document.createElement('div');
+   const kept=i===0&&ready,pane=kept||document.createElement('div');
    pane.className=item.operator||item.duel?'sc-slide sc-operator':'sc-slide';
    pane.setAttribute('role','group');
    pane.setAttribute('aria-roledescription','slide');
@@ -64,7 +64,7 @@
    pane.style.setProperty('--tone',item.color);
    pane.style.setProperty('--side',item.half==='bottom'?'100%':'0%');
    pane.style.setProperty('--size',item.half==='full'?'100%':'200.5%');
-   pane.innerHTML='<div class="sc-image"></div><div class="sc-copy"><div class="sc-tag"></div><div class="sc-lead"></div><div class="sc-title"><strong></strong><span></span></div><div class="sc-bottom"><button type="button" class="sc-cta"></button><button type="button" class="sc-terms"></button></div></div>';
+   if(!kept)pane.innerHTML='<div class="sc-image"></div><div class="sc-copy"><div class="sc-tag"></div><div class="sc-lead"></div><div class="sc-title"><strong></strong><span></span></div><div class="sc-bottom"><button type="button" class="sc-cta"></button><button type="button" class="sc-terms"></button></div></div>';
    const get=sel=>pane.querySelector(sel);
    if(item.operator)get('.sc-image').outerHTML=operatorArt();
    if(item.duel)get('.sc-image').outerHTML=duelArt();
@@ -72,8 +72,9 @@
    get('.sc-lead').textContent=item.lead;
    get('strong').textContent=item.emphasis;
    // "deposit bonus" sets on two lines on wide screens
+   get('.sc-title span').replaceChildren();
    item.headline.split(' ').forEach((word,j)=>{if(j)get('.sc-title span').append(' ',document.createElement('br'));get('.sc-title span').append(word);});
-   get('.sc-cta').append(item.action+' ');get('.sc-cta').insertAdjacentHTML('beforeend',svg('M9 6l6 6-6 6',2.2));
+   get('.sc-cta').textContent=item.action+' ';get('.sc-cta').insertAdjacentHTML('beforeend',svg('M9 6l6 6-6 6',2.2));
    get('.sc-terms').textContent=item.terms;
    get('.sc-terms').onclick=()=>showDetails(item);
    get('.sc-cta').onclick=()=>item.mode!==undefined?document.querySelector('#menu [data-side-mode="'+item.mode+'"]').click():item.href?location.assign(item.href):showDetails(item);
@@ -86,7 +87,7 @@
   const loaded=new Set();
   function loadArt(i){
    i=(i+panes.length)%panes.length;if(loaded.has(i))return;loaded.add(i);
-   if(!slides[i].art)return;
+   if(!slides[i].art||panes[i].querySelector('.sc-art'))return;
    panes[i].style.setProperty('--art','url("'+new URL(slides[i].art,document.baseURI).href+'")');
   }
   let current=0,timer,hovered=false,manual=false;
@@ -156,7 +157,6 @@
   document.addEventListener('visibilitychange',schedule);
   reduce.addEventListener('change',()=>{if(reduce.matches){paused=true;schedule();}});
   show(start);
-  return {show,get index(){return current;},details:()=>showDetails(slides[current])};
  }
 
  const root=document.getElementById('banner');

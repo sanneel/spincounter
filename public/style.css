@@ -4,8 +4,9 @@
    lobby.css draws the shell, chips and match cards; this file has the shared parts, the account pages and the match room. */
 @font-face{font-family:SprintDisplay;src:url(/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Club;src:url(/fonts/archivo-latin-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
-@font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-web.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-bold.woff2) format("woff2");font-weight:600 900;font-display:swap}
+/* unicode-range: the Georgian font is downloaded only when a page shows Georgian letters */
+@font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-web.woff2) format("woff2");font-weight:400;font-display:swap;unicode-range:U+10A0-10FF,U+1C90-1CBF,U+2D00-2D2F}
+@font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-bold.woff2) format("woff2");font-weight:600 900;font-display:swap;unicode-range:U+10A0-10FF,U+1C90-1CBF,U+2D00-2D2F}
 
 :root{
  color-scheme:dark;
@@ -275,9 +276,6 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 16
 .bm-side.won::after{content:" ✓"}
 .bm-state{font-size:13px;color:var(--muted);white-space:nowrap}
 
-.legend{display:grid;gap:8px;padding:0 20px 8px}
-.legend li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:14px;color:var(--muted)}
-.legend b{min-width:52px;color:var(--ink);font-size:15px;font-weight:800}
 
 /* the SpinCounter wheel */
 .wheel-rot{transform-origin:0 0}
@@ -358,3 +356,13 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 16
  .bm{grid-template-columns:1fr;gap:4px;padding:10px 12px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.win-card.newest{animation:none}}
+
+/* footer */
+.foot{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr));gap:32px 28px;padding:40px 0 36px;border-top:1px solid var(--line)}
+.foot-brand{display:flex;align-items:center;gap:9px;align-self:start;justify-self:start;font-family:SprintDisplay;font-style:italic;font-size:28px;font-weight:700;line-height:1;text-transform:uppercase;color:var(--ink);text-decoration:none}
+.foot nav{display:grid;align-content:start;justify-items:start;gap:4px}
+.foot h2{margin-bottom:8px;font:800 15px/1.2 var(--text);letter-spacing:-.005em;color:var(--ink)}
+.foot nav a,.foot nav button{appearance:none;padding:5px 0;border:0;background:none;color:var(--ink-2);font:600 14px/1.35 var(--text);text-align:left;text-decoration:none;cursor:pointer}
+.foot nav a:hover,.foot nav button:hover{color:var(--accent-text)}
+.foot-end{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;padding:18px 0 24px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+@media (max-width:760px){.foot{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 20px;padding-top:28px}.foot-brand{grid-column:1/-1}}

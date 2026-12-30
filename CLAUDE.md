@@ -18,6 +18,8 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | File | What it does |
 | --- | --- |
 | `server.mjs` | HTTP routes, Steam sign-in, sessions, admin access, static files, settings from the environment |
+| `static.mjs` | Sends the files in `public/`: compressed once, `?v=<hash>` added to every link so browsers keep them for a year |
+| `telemetry.mjs` | Times every route and outside call; the back office's Speed tab and OpenTelemetry |
 | `tables.mjs` | Tables, seats, ready check, server queue, brackets, settlement, parties |
 | `pg.mjs`, `pg-worker.mjs` | PostgreSQL behind the same calls as `node:sqlite` |
 | `deploy/aws/` | The AWS server and database, the update script, the guide |
@@ -46,8 +48,6 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `public/terms.html` | Terms and Conditions at `/terms`. The owner's text for the planned skins and Points model; do not reword it. The draft notice stays until the site works that way (no wheel, no packs) and the brackets are filled in |
 | `public/packs.js`, `public/packs.css` | Pack page with the tear, My skins. No page links to them: packs are off the site for now |
 | `public/alerts.js`, `public/ticker.js` | Sound, browser notifications, tab title and the timer that keeps running in a hidden tab |
-
-`provider.mjs` and `DATHOST.md` are an old experiment. `server.mjs` does not load them.
 
 More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs and CSBoard), `CRYPTO.md` (payments), `NOWPAYMENTS.md` (NOWPayments deposits, setup on Render), `SKIN-DEPOSITS.md` (top-ups with skins), `deploy/aws/README.md` (AWS), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt`, `CRYPTO.md` and `deploy/aws/README.md` are in Georgian; keep them in Georgian.
 
@@ -81,7 +81,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - The content security policy blocks inline scripts, inline styles and `onclick=` style attributes. Put them in the js and css files.
 - Escape or use `textContent` for anything that comes from a player, Steam or FACEIT.
 - Never send a player someone else's SteamID, balance or party codes. Use `keyOf(id)` from `playerkey.mjs`; profiles (`/api/player/:key`) show no money.
-- A new file in `public/` is served only after it is added to `assets` in `server.mjs`.
+- A new file in `public/` is served only after it is added to `PUBLIC` (pages: `assets`) in `server.mjs`. A new style sheet for the lobby goes in `LOBBY_CSS` there: the lobby loads them all as `/site.css`.
 - Webhooks are checked with a separate token per match. Keep the exact roster and score checks.
 - Secrets live in the Render dashboard, in AWS Parameter Store or on the signer machine. Never in the code, the docs, the tests or a log line.
 
@@ -103,7 +103,8 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - Deleting or migrating data in an existing database.
 
 ## Known gaps
-- No-shows are forfeits only on servers with SpinBracket 0.4.0. SpinCounter tables without `SPIN_BRACKET_ONE_SERVER=yes` still refund when a match never starts or runs past the time limit, so keep it on for real money.
+- No-shows are forfeits only on servers with SpinBracket 0.4.0 or newer. SpinCounter tables without `SPIN_BRACKET_ONE_SERVER=yes` still refund when a match never starts or runs past the time limit, so keep it on for real money.
+- The two-arena map (`aim_spin_switch`, workshop 3866356163, SpinCounter's map in `maps.json`) needs SpinBracket 0.6.0 on every server that runs a bracket; an older plugin would play both semifinals wrongly on it. The site accepts two semifinals at once only when the plugin reports `arenas: 2`. It was run in a simulator with a fake CounterStrikeSharp, never on a real server.
 - A SpinCounter match that runs past `MATCH_TIMEOUT_MINUTES` is refunded, which a losing player could try to reach by stalling.
 - Tables, queues and parties live in memory. A restart refunds held stakes but ends running matches, and can leave a rented server on.
 - No limit on what the house can lose: a stake of 1000 with a 100x slice pays 100,000.

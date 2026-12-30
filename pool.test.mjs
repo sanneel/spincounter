@@ -5,7 +5,7 @@ import {build} from './server.mjs';
 import {makeFaceit} from './faceit.mjs';
 import {parseServers} from './servers.mjs';
 import {makeMatchZyProvider} from './matchzy-provider.mjs';
-import {makeLobby} from './tables.mjs';
+import {makeLobby,parseMapPool,mapsFor} from './tables.mjs';
 
 const IDS=Array.from({length:10},(_,i)=>'765611980000001'+String(i+1).padStart(2,'0'));
 const quiet={error(){}};
@@ -98,4 +98,13 @@ test('the queue picks a server by size and region, and a waiting 5v5 does not bl
  assert.deepEqual(starts,[2,1,3],'a later duel in another region still starts');
  assert.equal(duel.phase,'playing');
  assert.equal(lobby.view(big2[0]).table.current.state,'queued');
+});
+
+test('a map kept for SpinCounter is its default and never reaches the other tables',()=>{
+ const pool=parseMapPool({maps:[{name:'aim_map',map:'3847693853',formats:['1v1','1v1awp']},{name:'Two arenas',map:'3999999999',formats:['1v1','1v1awp'],kinds:['spin']}]});
+ for(const f of ['1v1','1v1awp']){
+  assert.equal(mapsFor(pool,'spin',f)[0].name,'Two arenas');
+  assert.deepEqual(mapsFor(pool,'classic',f).map(m=>m.name),['aim_map']);
+ }
+ for(const kinds of [[],['nope'],'spin'])assert.throws(()=>parseMapPool({maps:[{name:'x',map:'de_dust2',formats:['1v1'],kinds}]}),/bad entry/);
 });

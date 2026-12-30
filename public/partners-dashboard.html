@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050505">
+<meta name="robots" content="noindex">
+<title>Partner dashboard · SpinCounter</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/archivo-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/promo.css">
+<link rel="stylesheet" href="/lobby.css">
+<link rel="stylesheet" href="/partners-dashboard.css">
+<script defer src="/partners-dashboard.js"></script>
+</head>
+<body class="pd">
+<div id="shade" hidden></div>
+<aside id="menu" aria-label="Main menu">
+ <div class="brandline"><a class="brand" href="/" aria-label="SpinCounter, back to the lobby"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a></div>
+ <nav aria-label="Partner dashboard">
+  <small>Partners</small>
+  <a href="#overview" data-view="overview" data-icon="overview">Overview</a>
+  <a href="#videos" data-view="videos" data-icon="video" data-partner hidden>Videos <b data-count hidden></b></a>
+  <a href="#payouts" data-view="payouts" data-icon="payout" data-partner hidden>Payouts</a>
+  <a href="#banner" data-view="banner" data-icon="banner">Banner</a>
+ </nav>
+ <nav class="support" aria-label="More">
+  <a href="/partners#rules" data-icon="rules">Program rules</a>
+  <a href="/" data-icon="back">Back to lobby</a>
+ </nav>
+ <button type="button" class="fold" data-icon="fold"><span>Collapse menu</span></button>
+</aside>
+
+<nav id="tabbar" aria-label="Quick menu">
+ <a href="#overview" data-view="overview" data-icon="overview">Overview</a>
+ <a href="#videos" data-view="videos" data-icon="video" data-partner hidden>Videos</a>
+ <a href="#payouts" data-view="payouts" data-icon="payout" data-partner hidden>Payouts</a>
+ <a href="#banner" data-view="banner" data-icon="banner">Banner</a>
+ <button type="button" id="tabMenu" data-icon="hamb" aria-controls="menu" aria-expanded="false">Menu</button>
+</nav>
+
+<div class="canvas" id="canvas">
+ <header class="accountbar">
+  <a class="brand" href="/" aria-label="SpinCounter, back to the lobby"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a>
+  <!-- the one thing a partner comes here to do, on every page of the dashboard -->
+  <form id="videoForm" class="paste" hidden><i data-icon="link" aria-hidden="true"></i><input id="videoUrl" type="text" inputmode="url" maxlength="300" placeholder="Paste your video link" aria-label="TikTok, Shorts or Reels link" autocomplete="off" spellcheck="false" required><button type="submit">Add video</button></form>
+  <div id="topWallet">
+   <div class="balance" id="rateBox" hidden><span>Per 1,000 views</span><b id="rate"></b></div>
+   <div class="me" id="who" hidden>
+    <button type="button" class="profile" id="meBtn" aria-haspopup="true" aria-expanded="false" aria-controls="meMenu" aria-label="Account menu"><span class="avatar" id="avatar"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <div class="me-menu" id="meMenu" hidden>
+     <div class="me-head"><strong id="name"></strong></div>
+     <a href="/#/profile">Profile</a>
+     <button type="button" id="logout">Sign out</button>
+    </div>
+   </div>
+  </div>
+ </header>
+
+ <main>
+  <p id="error" class="note bad" role="alert" hidden></p>
+  <p id="videoError" class="note bad" role="alert" hidden></p>
+  <p id="paused" class="note" hidden></p>
+
+  <!-- not a partner yet: sign in, apply, wait -->
+  <section id="gate" class="gate" hidden>
+   <div class="gate-body">
+    <div id="signedOut" hidden>
+     <h1>Partners</h1>
+     <p class="lead">Sign in to apply, add videos and see what you have earned.</p>
+     <a class="cta" href="/auth/steam?next=/partners/dashboard">Sign in with Steam</a>
+    </div>
+    <div id="apply" hidden>
+     <h1>Apply</h1>
+     <form id="applyForm" class="form">
+      <fieldset><legend>Your channel</legend><div id="channels"></div><button type="button" class="more" id="moreChannels">Add another channel</button></fieldset>
+      <label for="contact">Telegram, Discord or email</label>
+      <input id="contact" name="contact" maxlength="80" autocomplete="off" required>
+      <p class="form-error" id="applyError" role="alert" hidden></p>
+      <button class="cta" type="submit">Send application</button>
+     </form>
+    </div>
+    <div id="state" hidden>
+     <h1 id="stateTitle"></h1>
+     <p class="lead" id="stateText"></p>
+     <dl class="sent" id="sent"></dl>
+     <button type="button" class="cta" id="again" hidden>Apply again</button>
+     <a class="cta" id="stateBanner" href="#banner">Get the banner</a>
+    </div>
+   </div>
+   <div class="art" aria-hidden="true"><div class="op-panel"></div><img src="/assets/banners/operator-ember.avif" alt=""></div>
+  </section>
+
+  <section id="overview" hidden>
+   <div class="top-row">
+    <div class="purse">
+     <div class="art" aria-hidden="true"><div class="op-panel"></div><img src="/assets/banners/operator-ember.avif" alt="" fetchpriority="high"></div>
+     <div class="purse-copy">
+      <h1>Unpaid</h1>
+      <p class="sum"><span id="balance"></span><small>USDT</small></p>
+      <div class="goal"><div class="meter"><i id="goalBar"></i></div><p id="goalText"></p></div>
+      <a class="pill light" id="purseLink" href="#payouts"></a>
+     </div>
+    </div>
+    <a class="clip-card" href="#banner"><span class="clip-pic"><video src="/assets/partners/preview-1v1.mp4" poster="/assets/partners/poster-1v1.avif" muted loop playsinline preload="metadata" data-play></video></span><span class="clip-foot"><b>1v1 banner</b><span class="pill">Get files</span></span></a>
+   </div>
+   <dl class="strip">
+    <div><dt>Views counted</dt><dd id="views"></dd></div>
+    <div><dt>Earned</dt><dd><span id="earned"></span><small>USDT</small></dd></div>
+    <div><dt>Paid out</dt><dd><span id="paid"></span><small>USDT</small></dd></div>
+    <div><dt>In review</dt><dd id="waiting"></dd></div>
+   </dl>
+   <div class="head"><h2>Latest videos</h2><a class="pill" id="allVideos" href="#videos">All videos</a></div>
+   <ul class="vids" id="latest"></ul>
+  </section>
+
+  <section id="videos" hidden>
+   <div class="head"><h1>Videos</h1><div class="filters" id="filters" role="group" aria-label="Filter videos"></div></div>
+   <ul class="vids" id="list"></ul>
+  </section>
+
+  <section id="payouts" hidden>
+   <div class="head"><h1>Payouts</h1></div>
+   <div class="pay-row">
+    <div class="box">
+     <h2>Your address</h2>
+     <p class="dim">USDT on TRON (TRC-20)</p>
+     <div id="addrShown" hidden><p id="address" class="addr"></p><div class="acts"><button type="button" class="pill" id="addrCopy">Copy</button><button type="button" class="pill" id="addrEdit">Change</button></div></div>
+     <form id="addrForm" class="form" hidden>
+      <input id="addrInput" maxlength="64" placeholder="T…" aria-label="Your TRON (TRC-20) address for USDT" autocomplete="off" spellcheck="false" required>
+      <p class="form-error" id="addrError" role="alert" hidden></p>
+      <div class="acts"><button class="cta" type="submit">Save address</button><button type="button" class="pill" id="addrCancel" hidden>Cancel</button></div>
+     </form>
+    </div>
+    <div class="box next">
+     <h2>Next payout</h2>
+     <p class="sum"><span id="nextSum"></span><small>USDT</small></p>
+     <div class="goal"><div class="meter"><i id="nextBar"></i></div><p id="nextText"></p></div>
+    </div>
+   </div>
+   <div class="head"><h2>History</h2></div>
+   <ul class="vids pays" id="history"></ul>
+  </section>
+
+  <section id="banner-page" hidden>
+   <div class="head"><h1>Banner</h1></div>
+   <div class="kit">
+    <div class="kit-clip" id="kitClip"><video id="kitVideo" src="/assets/partners/preview-1v1.mp4" poster="/assets/partners/poster-1v1.avif" width="860" height="334" muted loop playsinline preload="metadata" data-play></video><button type="button" class="pill" id="sound" aria-pressed="false">Sound</button></div>
+    <div class="kit-side" id="files"></div>
+   </div>
+   <div class="use">
+    <div class="use-text">
+     <h2>In your video</h2>
+     <ul>
+      <li>Show the whole banner, with its sound</li>
+      <li>Nothing on top of it: no facecam, no captions</li>
+      <li>CS2 gameplay or streamer clips</li>
+     </ul>
+     <a class="pill" href="/partners#rules">All rules</a>
+    </div>
+    <div class="use-art" role="img" aria-label="The banner in the upper part of a vertical CS2 clip"><div class="op-panel"></div>
+     <div class="phone"><video class="phone-clip" src="/assets/clips/map-mirage.mp4" muted loop playsinline preload="metadata" data-play></video><video class="phone-banner" src="/assets/partners/preview-1v1.mp4" poster="/assets/partners/poster-1v1.avif" muted loop playsinline preload="metadata" data-play></video></div>
+    </div>
+   </div>
+  </section>
+ </main>
+</div>
+</body>
+</html>

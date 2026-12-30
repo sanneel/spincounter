@@ -23,6 +23,9 @@ function openSqlite(path,durable){
  // what Postgres calls the larger of two values
  db.function('GREATEST',(a,b)=>a>b?a:b);
  db.columns=table=>new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(c=>c.name));
+ // Keeps the table statistics current so SQLite picks the right index (cheap: a sample, and only when stale).
+ // Postgres does this by itself.
+ db.tidy=()=>db.exec('PRAGMA analysis_limit=400;PRAGMA optimize=0x10002');
  return db;
 }
 // npm run test:pg runs every test on a real Postgres: each path gets a schema of its own there.
@@ -70,6 +73,10 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   CREATE TABLE IF NOT EXISTS bonus(user TEXT PRIMARY KEY,balance NUMERIC NOT NULL CHECK(balance>=0));
   CREATE TABLE IF NOT EXISTS bonus_ledger(id INTEGER PRIMARY KEY,user TEXT NOT NULL,amount NUMERIC NOT NULL,kind TEXT NOT NULL,ref TEXT,at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS bonus_ledger_user ON bonus_ledger(user,id);
+  -- for the leaderboard and back office: results by date, volume by kind and date, one player's log
+  CREATE INDEX IF NOT EXISTS player_results_finished ON player_results(finished);
+  CREATE INDEX IF NOT EXISTS ledger_kind ON ledger(kind,at);
+  CREATE INDEX IF NOT EXISTS admin_log_target ON admin_log(target,id);
   -- Players reported by someone they shared a table with; the operator closes each one.
   CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY,at INTEGER NOT NULL,reporter TEXT NOT NULL,target TEXT NOT NULL,reason TEXT NOT NULL,note TEXT,table_id TEXT,closed INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX IF NOT EXISTS reports_target ON reports(target,closed);
@@ -77,6 +84,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
  // the part of a held entry that came from bonus S$ (added with promotions)
  if(!db.columns('holds').has('bonus'))db.exec('ALTER TABLE holds ADD COLUMN bonus INTEGER NOT NULL DEFAULT 0');
 
+ db.tidy?.();
  const q={
   balance:db.prepare('SELECT balance FROM balances WHERE user=?'),
   ensure:db.prepare('INSERT INTO balances(user,balance) VALUES(?,?) ON CONFLICT DO NOTHING'),
@@ -188,7 +196,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   balance:user=>q.balance.get(user)?.balance??startBalance,
   bonus:bonusOf,
   // What a player can put down: cash, plus bonus S$ where bonus is allowed (wheel tables).
-  available:(user,useBonus=false)=>(q.balance.get(user)?.balance??startBalance)+(useBonus?Math.floor(bonusOf(user)):0),
+  available:(user,useBonus=false)=>ledger.balance(user)+(useBonus?Math.floor(bonusOf(user)):0),
   exists:user=>Boolean(q.exists.get(user)),
   ensure:user=>tx(()=>ensure(user)),
   // A player sits down: the stake leaves the balance and is held for the table.

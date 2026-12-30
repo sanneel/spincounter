@@ -56,7 +56,9 @@ services(){
  curl -fsSL "https://truststore.pki.rds.amazonaws.com/$AWS_DEFAULT_REGION/$AWS_DEFAULT_REGION-bundle.pem" -o /etc/spincounter-db-ca.pem.new
  mv /etc/spincounter-db-ca.pem.new /etc/spincounter-db-ca.pem
  mkdir -p /etc/caddy
- sed "s/DOMAIN/$DOMAIN/g" "$DIR/deploy/aws/Caddyfile" >/etc/caddy/Caddyfile
+ local other=www.$DOMAIN
+ case $DOMAIN in www.*) other=${DOMAIN#www.};; esac
+ sed "/^#/!{s/DOMAIN/$DOMAIN/g;s/OTHER/$other/g}" "$DIR/deploy/aws/Caddyfile" >/etc/caddy/Caddyfile
  install -m 755 "$DIR/deploy/aws/check.sh" /usr/local/bin/spincounter-check
  install -m 644 "$DIR"/deploy/aws/systemd/* /etc/systemd/system/
  # logs stay on this server: journalctl -u spincounter

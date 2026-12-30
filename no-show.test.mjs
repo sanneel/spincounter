@@ -38,9 +38,9 @@ async function site(t,extra={}){
   return load(lines[0]);
  }
  // a bracket the plugin has loaded, with the players in bracket order
- async function bracket(){
+ async function bracket(arenas){
   const cfg=await open('spin',4),P=cfg.players,ev=body=>send(cfg.bracketid,cfg.events_auth,body);
-  assert.equal(await ev({event:'spin_bracket_loaded',players:P}),200);
+  assert.equal(await ev({event:'spin_bracket_loaded',players:P,arenas}),200);
   const all=async()=>{const out={};for(let i=0;i<4;i++){const s=await state(i);out[s.me.id]=s;}return P.map(id=>out[id]);};
   return {P,ev,all,stops:()=>stops};
  }
@@ -96,6 +96,47 @@ test('finalists who both leave split the prize',async t=>{
  assert.equal(await ev({event:'spin_match_void',match:'final'}),200);
  const s=await all(),share=Math.floor(s[0].table.prize/2);
  assert.deepEqual(s.map(x=>x.me.balance),[share,0,share,0].map(x=>START-STAKE+x));
+});
+
+// The two-arena map: both semifinals wait, run and end at the same time, in either order.
+test('two arenas: both semifinals count down together and can be decided in either order',async t=>{
+ const {P,ev,all}=await (await site(t)).bracket(2);
+ for(const match of ['semi_a','semi_b'])assert.equal(await ev({event:'spin_match_wait',match,seconds:300}),200);
+ for(const x of await all())assert.ok(x.table.current.joinLeft>290,'every player sees the countdown');
+ assert.equal(await ev(forfeit('final',P[0],P[2])),401,'no final before both semifinals are decided');
+ assert.equal(await ev(forfeit('semi_b',P[3],P[2])),200);
+ assert.equal(await ev(forfeit('semi_b',P[2],P[3])),401,'decided once');
+ assert.equal(await ev({event:'spin_match_void',match:'semi_b'}),401,'decided once');
+ assert.equal(await ev({event:'spin_match_start',match:'semi_a',players:[P[0],P[1]]}),200);
+ assert.equal(await ev({event:'spin_match_wait',match:'semi_a',seconds:300}),401,'already running');
+ let s=await all();assert.equal(s[2].table.out,true);assert.equal(s[3].table.out,false);assert.equal(s[0].table.matches.length,2);
+ assert.equal(await ev({event:'spin_match_end',match:'semi_a',winner:P[0],loser:P[1],score:[3,2]}),200);
+ assert.equal(await ev({event:'spin_match_start',match:'final',players:[P[3],P[0]]}),401,'the winner of semifinal A is first');
+ assert.equal(await ev({event:'spin_match_start',match:'final',players:[P[0],P[3]]}),200);
+ assert.equal(await ev({event:'spin_match_end',match:'final',winner:P[3],loser:P[0],score:[1,3]}),200);
+ s=await all();
+ assert.deepEqual(s.map(x=>x.me.balance),s.map((x,i)=>START-STAKE+(i===3?x.table.prize:0)));
+});
+
+test('two arenas: an empty semifinal gives the prize to the winner of the other one, whichever ends first',async t=>{
+ for(const empty of ['semi_a','semi_b'])for(const first of [true,false]){
+  const {P,ev,all}=await (await site(t)).bracket(2);
+  const [other,w,l]=empty==='semi_a'?['semi_b',2,3]:['semi_a',1,0],pair=empty==='semi_a'?[P[2],P[3]]:[P[0],P[1]];
+  assert.equal(await ev({event:'spin_match_start',match:other,players:pair}),200);
+  const nobody=()=>ev({event:'spin_match_void',match:empty}),win=()=>ev({event:'spin_match_end',match:other,winner:P[w],loser:P[l],score:w<l?[3,0]:[0,3]});
+  for(const step of first?[nobody,win]:[win,nobody]){assert.equal((await all())[0].table.phase,'playing');assert.equal(await step(),200);}
+  const s=await all();assert.ok(s.every(x=>x.table.phase==='complete'));
+  assert.deepEqual(s.map(x=>x.me.balance),s.map((x,i)=>START-STAKE+(i===w?x.table.prize:0)),empty+' '+first);
+ }
+});
+
+test('two arenas: players who leave running semifinals together split the prize, nothing is refunded',async t=>{
+ const {P,ev,all}=await (await site(t)).bracket(2);
+ await ev({event:'spin_match_start',match:'semi_a',players:[P[0],P[1]]});await ev({event:'spin_match_start',match:'semi_b',players:[P[2],P[3]]});
+ assert.equal(await ev({event:'spin_match_void',match:'semi_b'}),200);
+ assert.equal(await ev({event:'spin_match_void',match:'semi_a'}),200);
+ const s=await all(),share=Math.floor(s[0].table.prize/4);
+ for(const x of s){assert.equal(x.me.balance,START-STAKE+share);assert.equal(x.table.result.split,true);}
 });
 
 async function duel(t){

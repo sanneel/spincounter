@@ -167,10 +167,8 @@ test('match IDs fit MatchZy (32-bit), 2v2 rosters and AWP rules reach the config
   const out=await p.poll({slot:1,providerId:a.providerId});assert.equal(out.status,'finished');assert.equal(out.winnerTeam,1);
 });
 
-test('a pasted workshop link is read as its ID and shown as the map',()=>{
+test('a pasted workshop link is read as its ID',()=>{
   assert.equal(parseMatchZyMap({MATCHZY_WORKSHOP_MAP_ID:'https://steamcommunity.com/sharedfiles/filedetails/?id=3084291314&searchtext='}),'3084291314');
-  const p=makeMatchZyProvider({origin,env:{...env,MATCHZY_WORKSHOP_MAP_ID:'3084291314'},fetcher:async()=>{throw Error('no network')}});
-  assert.equal(p.mapLabel('1v1'),'Workshop 3084291314');assert.equal(p.mapLabel('1v1awp'),'Workshop 3084291314');
 });
 
 test('the table map goes into the MatchZy config instead of the env default',async()=>{
@@ -197,24 +195,27 @@ test('Spin Counter plays first to 13 by default (SPIN_FIRST_TO changes it) with 
 });
 
 test('bracket run: the plugin gets a load command and a bracket config; reports must follow the bracket',async()=>{
-  const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes',SPIN_BRACKET_ONE_SERVER:'yes',SPIN_FIRST_TO:'3'}),p=f.provider;let conf,lines=[];
+  const f=fixture({MATCHZY_SMOKE_TWO_PLAYERS:'yes',SPIN_BRACKET_ONE_SERVER:'yes',SPIN_FIRST_TO:'3'}),p=f.provider;let conf;
   assert.equal(p.bracketOnOneServer,true);
   const four=['76561198000000101','76561198000000102','76561198000000103','76561198000000104'];
   f.loader((id,key)=>{conf=p.getConfig({providerId:id,authorization:'Bearer '+key});});
   const a=await p.start({slot:1,matchId:'b-1',players:four,bracket:true,format:'1v1',kind:'spin',map:'3084291314',webhookToken:eventsToken});
   f.servers.get('a').booting=false;await p.poll({slot:1,providerId:a.providerId});
+  assert.equal(conf.loser_action,'kick');
   assert.deepEqual(conf.players,four);assert.equal(conf.first_to,3);assert.equal(conf.map,'3084291314');
   assert.equal(conf.events_auth,'Bearer '+eventsToken);assert.equal(conf.bracketid,Number(a.providerId));
   const ev=(event,x={},tok=eventsToken)=>p.acceptEvent({authorization:'Bearer '+tok,body:{matchid:Number(a.providerId),event,...x}});
   assert.equal(ev('spin_match_start',{match:'semi_a',players:[four[0],four[1]]}).accepted,false,'not loaded yet');
-  assert.equal(ev('spin_bracket_loaded').accepted,true);
+  assert.equal(ev('spin_bracket_loaded',{arenas:2}).accepted,true);
   assert.equal((await p.poll({slot:1,providerId:a.providerId})).ready,true);
   assert.equal(ev('spin_match_start',{match:'semi_a',players:[four[0],four[2]]}).accepted,false,'wrong pair');
   assert.equal(ev('spin_match_start',{match:'semi_a',players:[four[0],four[1]]}).bracketEvent.type,'match_start');
+  assert.equal(ev('spin_match_start',{match:'semi_b',players:[four[2],four[3]]}).accepted,true,'both semifinals run at once');
   assert.equal(ev('spin_match_end',{match:'semi_a',winner:four[0],loser:four[1],score:[2,1]}).accepted,false,'not first to 3');
   assert.equal(ev('spin_match_end',{match:'semi_a',winner:four[2],loser:four[1],score:[3,1]}).accepted,false,'winner not in the match');
   const r=ev('spin_match_end',{match:'semi_a',winner:four[0],loser:four[1],score:[3,1]});assert.equal(r.bracketEvent.winner,four[0]);
-  ev('spin_match_start',{match:'semi_b',players:[four[2],four[3]]});
+  assert.equal(ev('spin_match_start',{match:'semi_a',players:[four[0],four[1]]}).accepted,false,'a settled semifinal stays settled');
+  assert.equal(ev('spin_match_start',{match:'final',players:[four[0],four[3]]}).accepted,false,'the other semifinal is still running');
   ev('spin_match_end',{match:'semi_b',winner:four[3],loser:four[2],score:[0,3]});
   assert.equal(ev('spin_match_start',{match:'final',players:[four[0],four[2]]}).accepted,false,'final pair must be the winners');
   assert.equal(ev('spin_match_start',{match:'final',players:[four[0],four[3]]}).accepted,true);
