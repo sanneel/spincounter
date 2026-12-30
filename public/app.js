@@ -153,14 +153,21 @@
   // "$30–500"
   const moneyRange = (a,b) => money(a)+"–"+money(b).slice(1);
   let wheelFor="",wheelSpun="";
-  // The banner's wheel (promo.js leaves an empty svg): the room's wheel with the live prizes for a 10 SD entry.
+  // The banner's wheel: the live multiples on a dial in our own colours, the top one under the pin. The numbers belong to the
+  // dial and turn with it (promo.css); every spin ends on a full turn, so at rest they are all upright.
   let bannerWheelFor="";
   function renderBannerWheel(){
-    const segs=state?.wheel?.segments,svgs=[...document.querySelectorAll("svg.op-live-wheel")];
-    if(!segs||!svgs.length)return;
-    const key=JSON.stringify(segs)+svgs.length;
-    if(bannerWheelFor===key)return;bannerWheelFor=key;
-    svgs.forEach((svg,i)=>drawWheel(svg,wheelFaces(segs),sliceColors(segs),10,"bannerWheel"+i).classList.add("op-dial"));
+    const svg=document.querySelector("svg.op-dial"),list=wheelFaces(state?.wheel?.segments),key=list.join();
+    if(!svg||!list.length||bannerWheelFor===key)return;bannerWheelFor=key;
+    const n=list.length,R=108,top=list.indexOf(Math.max(...list)),faces=[...list.slice(top),...list.slice(0,top)],size=n<=4?34:n<=6?30:n<=8?22:15;
+    const at=(deg,r)=>(r*Math.sin(deg*Math.PI/180)).toFixed(2)+" "+(-r*Math.cos(deg*Math.PI/180)).toFixed(2);
+    svg.replaceChildren(...faces.map((t,i)=>{
+      const mid=i*360/n,half=180/n,text=times(t),face=svgEl("g",{class:i?i%2?"dark":"light":"top"});
+      const label=svgEl("text",{"font-size":text.length>3?size*.84:size});["x","y"].forEach((k,j)=>label.setAttribute(k,at(mid,n<=6?70:80).split(" ")[j]));
+      label.textContent=text;
+      face.append(n>1?svgEl("path",{d:"M0 0L"+at(mid-half,R)+"A"+R+" "+R+" 0 0 1 "+at(mid+half,R)+"Z"}):svgEl("circle",{r:R}),label);
+      return face;
+    }));
   }
   // The wheel, the prize above it and the odds under it. Returns whether the wheel has stopped.
   function renderWheel(t){

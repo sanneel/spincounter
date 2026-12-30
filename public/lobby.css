@@ -407,17 +407,17 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 .big-wheel{width:100%;max-width:440px;margin:0 auto;aspect-ratio:1;filter:drop-shadow(0 17px 17px #0009)}
 .big-wheel svg{display:block;width:100%;height:100%;overflow:visible}
 .big-wheel .wheel-rot{transform-origin:0 0}
-:is(.big-wheel,.op-live-wheel) .wslice{stroke:#0b0a09;stroke-width:1.6;stroke-linejoin:round}
-:is(.big-wheel,.op-live-wheel) .wlab{fill:#fff;font-family:Club,sans-serif;font-weight:900;text-anchor:middle;dominant-baseline:middle;letter-spacing:-.5px;paint-order:stroke;stroke:#00000059;stroke-width:2px}
-:is(.big-wheel,.op-live-wheel) .wunit{fill:#ffffffd0;font-family:Club,sans-serif;font-weight:800;text-anchor:middle;dominant-baseline:middle;letter-spacing:1.2px}
-:is(.big-wheel,.op-live-wheel) .dark .wlab{fill:#1a1206;stroke:#ffffff40}
-:is(.big-wheel,.op-live-wheel) .dark .wunit{fill:#1a1206cc}
-:is(.big-wheel,.op-live-wheel) .wstud{fill:#ffffffb3}
-:is(.big-wheel,.op-live-wheel) .gloss{pointer-events:none}
+.big-wheel .wslice{stroke:#0b0a09;stroke-width:1.6;stroke-linejoin:round}
+.big-wheel .wlab{fill:#fff;font-family:Club,sans-serif;font-weight:900;text-anchor:middle;dominant-baseline:middle;letter-spacing:-.5px;paint-order:stroke;stroke:#00000059;stroke-width:2px}
+.big-wheel .wunit{fill:#ffffffd0;font-family:Club,sans-serif;font-weight:800;text-anchor:middle;dominant-baseline:middle;letter-spacing:1.2px}
+.big-wheel .dark .wlab{fill:#1a1206;stroke:#ffffff40}
+.big-wheel .dark .wunit{fill:#1a1206cc}
+.big-wheel .wstud{fill:#ffffffb3}
+.big-wheel .gloss{pointer-events:none}
 .big-wheel .face{transition:opacity .5s}
 .stage.landed .big-wheel .face:not(.hit){opacity:.38}
 .big-wheel .face.hit .wslice{stroke:#fff;stroke-width:2.6}
-:is(.big-wheel,.op-live-wheel) .pin{fill:#ff6c1c;stroke:#ffd59e;stroke-width:1}
+.big-wheel .pin{fill:#ff6c1c;stroke:#ffd59e;stroke-width:1}
 
 /* the semifinals */
 .semi{display:grid;gap:0;min-width:0}

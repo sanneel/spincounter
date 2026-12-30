@@ -81,7 +81,7 @@
 .sc-image video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 
 /* Operator + Wheel. The illustration scales separately from the live offer. */
-.sc-operator{background:radial-gradient(ellipse 48% 125% at 87% 75%,#85300670,transparent),linear-gradient(111deg,#23150f,#100e0d 42%,#0d0c0b 62%,#201009)}
+.sc-operator{--tone:#ff681d;background:radial-gradient(ellipse 48% 125% at 87% 75%,#85300670,transparent),linear-gradient(111deg,#23150f,#100e0d 42%,#0d0c0b 62%,#201009)}
 .sc-operator .sc-copy{position:relative;z-index:1;pointer-events:none}
 .sc-operator .sc-bottom{pointer-events:auto}
 .op-scene{position:absolute;right:0;bottom:0;height:100%;width:min(53%,900px);container-type:inline-size;pointer-events:none;font-family:Club,sans-serif}
@@ -92,21 +92,30 @@
 .op-wheel,.op-portrait{position:absolute;display:block}
 .op-wheel{width:43%;left:10%;top:3%;filter:drop-shadow(0 .8cqw 1.1cqw #48170182)}
 .op-scene svg{display:block;overflow:visible;height:auto}
-.op-dial{transform-origin:0 0}
+.op-dial,.op-hub{position:absolute;inset:0;width:100%}
+/* the dial is a layer of its own, so only the picture turns and nothing is drawn again */
+.op-dial{inset:9.090% auto auto 8.333%;width:83.334%;will-change:transform}
+.op-dial :is(path,circle){stroke:#0b0a0a;stroke-width:2.2}
+.op-dial .top>:first-child{fill:#ff6a1a}
+.op-dial .dark>:first-child{fill:#211e1c}
+.op-dial .light>:first-child{fill:#fff3e7}
+.op-dial text{fill:#fff;font-family:Club,sans-serif;font-weight:900;letter-spacing:-.04em;text-anchor:middle;dominant-baseline:central}
+.op-dial .light text{fill:#17120f}
 #banner:has(.sc-operator.active) .sc-ui{right:60%}
-.op-portrait{width:49%;left:38%;top:2%;mask-image:linear-gradient(90deg,transparent,#000 13%,#000 94%,transparent);filter:drop-shadow(-1cqw .2cqw 1cqw #140a0580)}
+.op-portrait{width:49%;height:auto;left:38%;top:2%;mask-image:linear-gradient(90deg,transparent,#000 13%,#000 94%,transparent);filter:drop-shadow(-1cqw .2cqw 1cqw #140a0580)}
 .duel-t,.duel-ct{position:absolute;display:block;height:auto;filter:drop-shadow(0 .8cqw 1.2cqw #1a0800a0)}
 .duel-t{width:46%;right:3%;top:5%}
 .duel-ct{width:43%;left:12%;top:7%}
 @media(prefers-reduced-motion:no-preference){
- .active .op-dial{animation:op-turn 7s infinite}
- .active .op-live-wheel .wtext{--turn:-360deg;animation:op-turn 7s infinite} /* the numbers stay upright */
+ .active .op-dial{animation:op-spin 11s infinite}
  .active .op-portrait{animation:op-breathe 7s ease-in-out infinite}
  .sc-slider:has(dialog[open]) .op-scene *{animation-play-state:paused}
 }
-@keyframes op-turn{
- 0%,9%{transform:rotate(0);animation-timing-function:cubic-bezier(.35,.03,.14,1)}
- 83%,100%{transform:rotate(var(--turn,360deg))}
+/* a push back, five turns that slow down, and a rest on the top prize */
+@keyframes op-spin{
+ 0%,20%{transform:rotate(0);animation-timing-function:ease-out}
+ 24%{transform:rotate(-8deg);animation-timing-function:cubic-bezier(.2,.55,.12,1)}
+ 80%,100%{transform:rotate(1800deg)}
 }
 @keyframes op-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.45%)}}
 @container main (max-width:950px){

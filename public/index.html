@@ -87,7 +87,17 @@
 
   <div id="home">
    <!-- the first slide is here so it shows with the page; promo.js takes it over and writes the same texts -->
-   <div id="banner" class="sc-slider"><div class="sc-stage"><div class="sc-slide active"><div class="sc-image"><img class="sc-art" alt="" width="1540" height="770" fetchpriority="high" sizes="(max-width:640px) 75vw, 50vw" srcset="/assets/promo/cup-800.avif 800w, /assets/promo/cup.avif 1540w" src="/assets/promo/cup.avif"></div><div class="sc-copy"><div class="sc-tag">5v5</div><div class="sc-lead">Bring your squad and play</div><div class="sc-title"><strong>5v5</strong><span>team <br>matches</span></div><div class="sc-bottom"><button type="button" class="sc-cta">Play 5v5 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="sc-terms">How it works</button></div></div></div></div></div>
+   <div id="banner" class="sc-slider"><div class="sc-stage"><div class="sc-slide sc-operator active">
+    <div class="op-scene" aria-hidden="true"><div class="op-panel"></div>
+     <!-- the rim and the hub stand still; app.js draws the live prizes on the dial between them -->
+     <div class="op-wheel">
+      <svg class="op-rim" viewBox="-132 -134 264 264"><defs><linearGradient id="opRim" x2=".35" y2="1"><stop stop-color="#fff3e7"/><stop offset=".2" stop-color="#8d8379"/><stop offset=".5" stop-color="#2f2d2b"/><stop offset=".75" stop-color="#141313"/><stop offset="1" stop-color="#8d8379"/></linearGradient></defs><circle r="125" fill="#0b0a0a"/><circle r="122" fill="#171615" stroke="url(#opRim)" stroke-width="4"/><circle r="114.5" fill="none" stroke="#fff3e7" stroke-width="3" pathLength="360" stroke-dasharray=".8 14.2" stroke-linecap="round"/><circle r="109.5" fill="#101010" stroke="#ff7029" stroke-width="2"/></svg>
+      <svg class="op-dial" viewBox="-110 -110 220 220"></svg>
+      <svg class="op-hub" viewBox="-132 -134 264 264"><circle r="31" fill="#0b0a0a" stroke="url(#opRim)" stroke-width="3"/><path fill="#ff681e" d="M1.8-1.8V-19A19 19 0 0 1 19-1.8Z"/><path fill="#fff3e7" d="M-1.8-1.8H-19A19 19 0 0 1-1.8-19ZM1.8 1.8H19A19 19 0 0 1 1.8 19ZM-1.8 1.8V19A19 19 0 0 1-19 1.8Z"/><path d="M-14-126Q-15.5-131-10.5-131H10.5Q15.5-131 14-126L0-94Z" fill="#ff6c1c" stroke="#fff3e7" stroke-width="2.5"/></svg>
+     </div>
+     <img class="op-portrait" alt="" width="900" height="900" fetchpriority="high" sizes="(max-width:640px) 48vw, 26vw" srcset="/assets/banners/operator-ember-480.avif 480w, /assets/banners/operator-ember.avif 900w" src="/assets/banners/operator-ember.avif">
+    </div>
+    <div class="sc-copy"><div class="sc-tag">SpinCounter</div><div class="sc-lead">Four players, one winner</div><div class="sc-title"><strong>Spin</strong><span>counter</span></div><div class="sc-bottom"><button type="button" class="sc-cta">Play now <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="sc-terms">How it works</button></div></div></div></div></div>
 
    <!-- someone who opened a shared match link sees that match first -->
    <section id="invite" class="invite" aria-labelledby="inviteTitle" hidden>
