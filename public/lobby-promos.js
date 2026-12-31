@@ -13,9 +13,10 @@
  const signIn=()=>btn("Sign in with Steam","/auth/steam");
 
  const CATS=[["all","All"],["bonus","Bonuses"],["invite","Invite"],["cup","Tournaments"]];
- // Each promotion: banner art, category, card text, and its page: lead text, call to action, rules.
+ // Each promotion: banner art, category, card text (mark is the large word on it), and its page: lead text, call to action, rules.
  const PROMOS=[
-  {id:"wheel",cat:"bonus",title:"Top Up wheel",art:"/assets/promo/promo-hero.avif",go:"Spin the wheel",
+  {id:"wheel",cat:"bonus",title:"Top Up wheel",art:"/assets/promo/promo-hero.avif",
+   mark:p=>money(Math.max(...p.depositWheel.prizes.map(x=>x.amount))),
    on:p=>Boolean(p.depositWheel?.on),
    big:p=>"A spin for every "+money(p.depositWheel.minDeposit)+"+ top-up. Win up to "+money(Math.max(...p.depositWheel.prizes.map(x=>x.amount)))+" in bonus.",
    tag:p=>p.signedIn&&p.depositWheel.spins?p.depositWheel.spins+(p.depositWheel.spins===1?" spin ready":" spins ready"):null,
@@ -26,7 +27,8 @@
    extra:p=>{const t=el("table","","promo-odds"),h=el("tr");h.append(el("th","Prize"),el("th","Chance"));t.append(h);
     for(const x of [...p.depositWheel.prizes].sort((a,b)=>a.amount-b.amount)){const tr=el("tr");tr.append(el("td",money(x.amount)+" bonus"),el("td",pct(x.chance)));t.append(tr);}
     return t;}},
-  {id:"welcome",cat:"bonus",title:"Welcome bonus",art:null,chip:"/assets/promo/chip-bonus.avif",go:"Claim bonus",
+  {id:"welcome",cat:"bonus",title:"Welcome bonus",art:"/assets/promo/topup-mask.avif",
+   mark:p=>"+"+p.firstDeposit.percent+"%",
    on:p=>p.firstDeposit.on&&p.realMoney,
    big:p=>p.firstDeposit.percent+"% of your first top-up, up to "+money(p.firstDeposit.cap),
    tag:p=>!p.signedIn?null:p.bonus.offer&&p.bonus.offer.kinds.includes("first-deposit")?"Running":p.firstDeposit.optedIn&&p.firstDeposit.available?"Opted in":p.firstDeposit.available?null:"Used",
@@ -44,7 +46,8 @@
     box.append(l,btn(f.optedIn?"Top up now":"Top Up","/wallet"));return box;
    },
    rules:p=>window.promoTerms(p,money).bonus},
-  {id:"invite",cat:"invite",title:"Invite friends",art:"/assets/promo/invite.avif",go:"Get your link",
+  {id:"invite",cat:"invite",title:"Invite friends",art:"/assets/promo/invite.avif",
+   mark:p=>p.referral.share+"%",
    on:p=>Boolean(p.referral),
    big:p=>p.referral.share+"% of the house edge on your friends' wheel entries",
    tag:p=>p.signedIn&&p.referral.friends?p.referral.friends+(p.referral.friends===1?" friend":" friends"):null,
@@ -61,7 +64,8 @@
     box.append(row,stats);return box;
    },
    rules:p=>window.promoTerms(p,money).invite},
-  {id:"cup",cat:"cup",title:"5v5 Cup",art:"/assets/promo/cup.avif",soon:true,go:"See details",
+  {id:"cup",cat:"cup",title:"5v5 Cup",name:"Team cup",art:"/assets/promo/cup.avif",soon:true,
+   mark:()=>"5v5",
    on:()=>true,
    big:()=>"Squads, a bracket and a prize pool",
    tag:()=>"Not open yet",
@@ -131,16 +135,16 @@
   loading=false;draw();
  }
  function art(d,cls){
-  const box=el("div","",cls+(d.art?"":" is-chip")+(d.soon?" soon":""));
-  const img=el("img");img.alt="";img.loading="lazy";img.src=d.art||d.chip;box.append(img);
+  const box=el("div","",cls+(d.soon?" soon":""));
+  const img=el("img");img.alt="";img.loading="lazy";img.src=d.art;box.append(img);
   const t=data&&d.tag(data);if(t)box.append(el("span",t,"promo-tag"));
   return box;
  }
  function card(d){
   const a=el("a","","promo-card");a.href="#/promotions/"+d.id;
-  // the whole card opens the promotion's page; the button says what you do there
-  const foot=el("div","","promo-foot");foot.append(el("span",d.go,"promo-go"+(d.soon?" ghost":"")));
-  a.append(art(d,"promo-art"),el("h2",d.title),el("p",d.big(data),"promo-line"),foot);
+  const text=el("div","","promo-text");
+  text.append(el("b",d.mark(data),"promo-mark"),el("h2",d.name||d.title),el("p",d.big(data),"promo-line"));
+  a.append(art(d,"promo-art"),text);
   return a;
  }
  function page(d){

@@ -1,28 +1,26 @@
 "use strict";
 // The promotions banner at the top of the lobby (Casino Chips handoff).
-// For a new picture use a wide 2:1 file, set half to "full" and give a local path.
+// A new picture is a wide 2:1 file with a local path; phone says which part of its width stays in view there.
 // The first of `matches` is also written in index.html, with its wheel and picture, so it shows before this script runs: change both.
 (()=>{
  // The first top-up bonus joins the slider while /api/promo says this player can still get it. The number on it is the live one.
  function offers(p){
   const f=p.firstDeposit;if(!f?.on||!f.available||!p.realMoney)return [];
-  const bonus={half:'full', emphasis:'+'+f.percent+'%', action:'View offer', terms:'Terms apply', title:'First top-up bonus', href:'#/promotions/welcome',
+  const bonus={emphasis:'+'+f.percent+'%', action:'First top-up bonus', terms:'Terms apply', title:'First top-up bonus', href:'#/promotions/welcome',
    details:window.promoTerms(p,n=>'$'+Number(n).toLocaleString('en-US')).bonus.join(' ')};
-  return [{...bonus, name:'Top-up bonus', tag:'Top-up bonus', art:'/assets/promo/topup-mask.avif', small:'/assets/promo/topup-mask-800.avif', color:'#ff7a1c', lead:'On your first top-up', headline:'top-up bonus'},
+  return [{...bonus, name:'Top-up bonus', tag:'Top-up bonus', art:'/assets/promo/topup-mask.avif', small:'/assets/promo/topup-mask-800.avif', phone:'0%', color:'#ff7a1c', lead:'On your first top-up', headline:'top-up bonus'},
    {...bonus, name:'First top-up', tag:'First top-up', art:'/assets/promo/topup-docks.avif', small:'/assets/promo/topup-docks-800.avif', color:'#ff8a26', lead:'Bonus of up to '+Number(f.cap).toLocaleString('en-US')+' SD', headline:'first top-up'}];
  }
  const matches=[
-  {name:'SpinCounter', title:'SpinCounter', operator:true, color:'#ff681d', mode:0,
-   tag:'SpinCounter', lead:'Four players, one winner', emphasis:'Spin', headline:'counter', action:'Play now', terms:'How it works',
-   details:'Four players on a CS2 server: two 1v1 semifinals and a final. The wheel sets the prize, and the chance of every prize is listed next to it. The winner of the final takes it. The entry is shown before you join.'},
-  {name:'Teams', art:'/assets/promo/cup.avif', small:'/assets/promo/cup-800.avif', half:'full', color:'#ffbf48', mode:2,
-   tag:'5v5', lead:'Bring your squad and play', emphasis:'5v5', headline:'team matches', action:'Play 5v5', terms:'How it works',
-   details:'Two teams of five on a CS2 server. The player who opens the match picks the map and the entry. The winning team shares the prize equally. The entry, the prize and the commission are shown before you join.'},
+  {name:'SpinCounter', operator:true, color:'#ff681d', mode:0,
+   tag:'SpinCounter', lead:'Four players, one winner', emphasis:'Spin', headline:'counter', action:'Play SpinCounter'},
+  {name:'Teams', art:'/assets/promo/cup.avif', small:'/assets/promo/cup-800.avif', color:'#ffbf48', mode:2,
+   tag:'5v5', lead:'Bring your squad and play', emphasis:'5v5', headline:'team matches', action:'Play 5v5'},
  ];
  const svg=(path,width)=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'" stroke="currentColor" stroke-width="'+(width||2.6)+'" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
  function mountSlider(root,records,{start=0,auto=true}={}){
-  const slides=[...records];
+  const slides=[...records];let swiped=false;
   if(!slides.length)return;
   root.classList.add('sc-slider');
   root.setAttribute('role','region');
@@ -36,9 +34,8 @@
    pane.setAttribute('aria-roledescription','slide');
    pane.setAttribute('aria-label',item.name);
    pane.style.setProperty('--tone',item.color);
-   pane.style.setProperty('--side',item.half==='bottom'?'100%':'0%');
-   pane.style.setProperty('--size',item.half==='full'?'100%':'200.5%');
-   if(!kept)pane.innerHTML='<div class="sc-image"></div><div class="sc-copy"><div class="sc-tag"></div><div class="sc-lead"></div><div class="sc-title"><strong></strong><span></span></div><div class="sc-bottom"><button type="button" class="sc-cta"></button><button type="button" class="sc-terms"></button></div></div>';
+   if(item.phone)pane.style.setProperty('--phone',item.phone);
+   if(!kept)pane.innerHTML='<div class="sc-image"></div><button type="button" class="sc-hit"></button><div class="sc-copy"><div class="sc-tag"></div><div class="sc-lead"></div><div class="sc-title"><strong></strong><span></span></div></div>';
    const get=sel=>pane.querySelector(sel);
    get('.sc-tag').textContent=item.tag;
    get('.sc-lead').textContent=item.lead;
@@ -46,10 +43,10 @@
    // "deposit bonus" sets on two lines on wide screens
    get('.sc-title span').replaceChildren();
    item.headline.split(' ').forEach((word,j)=>{if(j)get('.sc-title span').append(' ',document.createElement('br'));get('.sc-title span').append(word);});
-   get('.sc-cta').textContent=item.action+' ';get('.sc-cta').insertAdjacentHTML('beforeend',svg('M9 6l6 6-6 6',2.2));
-   get('.sc-terms').textContent=item.terms;
-   get('.sc-terms').onclick=()=>showDetails(item);
-   get('.sc-cta').onclick=()=>item.mode!==undefined?document.querySelector('#menu [data-side-mode="'+item.mode+'"]').click():item.href?location.assign(item.href):showDetails(item);
+   get('.sc-hit').setAttribute('aria-label',item.action);
+   // a swipe that ends on the slide is not a click on it
+   get('.sc-hit').onclick=()=>{if(swiped)return;if(item.href)location.assign(item.href);else document.querySelector('#menu [data-side-mode="'+item.mode+'"]').click();};
+   if(item.terms){const terms=document.createElement('button');terms.type='button';terms.className='sc-terms';terms.textContent=item.terms;terms.onclick=()=>showDetails(item);get('.sc-copy').append(terms);}
    // The visible banner loops automatically: banner-<offer name> (CLIPS.md)
    if(!item.operator)window.spinClips?.attach(get('.sc-image'),'banner-'+item.name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),pane);
    stage.append(pane);
@@ -85,7 +82,7 @@
   dialog.querySelector('button').onclick=()=>dialog.close();
   dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
   function showDetails(item){
-   dialog.querySelector('strong').textContent=item.title||item.emphasis+' '+item.headline;
+   dialog.querySelector('strong').textContent=item.title;
    dialog.querySelector('p').replaceChildren(window.coins(item.details));
    dialog.showModal();schedule();
   }
@@ -131,13 +128,13 @@
    e.preventDefault();show(current+(e.key==='ArrowLeft'?-1:1),true);dots[current].focus();
   };
   let down;
-  root.onpointerdown=e=>{down=[e.clientX,e.clientY];clearTimeout(timer);};
+  root.onpointerdown=e=>{swiped=false;down=[e.clientX,e.clientY];clearTimeout(timer);};
   root.onpointercancel=()=>{down=null;schedule();};
   root.onpointerup=e=>{
    if(!down)return;
    const dx=e.clientX-down[0],dy=e.clientY-down[1];
    down=null;
-   if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.4)show(current+(dx<0?1:-1),true);
+   if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.4){swiped=true;show(current+(dx<0?1:-1),true);}
    else schedule();
   };
   document.addEventListener('visibilitychange',schedule);

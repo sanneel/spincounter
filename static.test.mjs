@@ -44,7 +44,8 @@ test('the lobby style sheet holds every part in order',async t=>{
 test('the banner slide in the page says the same as the one promo.js draws',()=>{
  const html=readFileSync(new URL('./public/index.html',import.meta.url),'utf8'),js=readFileSync(new URL('./public/promo.js',import.meta.url),'utf8');
  const first=js.slice(js.indexOf('const matches=')),of=key=>first.match(new RegExp('\\b'+key+":'([^']*)'"))[1];
- const slide=html.match(/<div class="sc-slide sc-operator active">[^]*?How it works.*/)[0],text=slide.replace(/<[^>]+>/g,'|').replace(/ \|/g,' ').replace(/\|+/g,'|');
- for(const key of ['tag','lead','emphasis','headline','action','terms'])assert.ok(text.includes('|'+of(key)),key+': '+text);
+ const slide=html.match(/<div class="sc-slide sc-operator active">[^]*?class="sc-copy".*/)[0],text=slide.replace(/<[^>]+>/g,'|').replace(/ \|/g,' ').replace(/\|+/g,'|');
+ for(const key of ['tag','lead','emphasis','headline'])assert.ok(text.includes('|'+of(key)),key+': '+text);
+ assert.ok(slide.includes('class="sc-hit" aria-label="'+of('action')+'"'),'the slide itself is the button');
  assert.ok(slide.includes('class="op-turn"'),'app.js draws the wheel there');
 });

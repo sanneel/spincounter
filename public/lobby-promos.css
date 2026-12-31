@@ -5,23 +5,24 @@
 .promos-head h1{font:var(--bold);font-size:clamp(28px,2.6vw,40px)}
 
 /* cards */
-.promos-grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
-.promo-card{display:flex;flex-direction:column;gap:10px;padding:12px 12px 16px;border-radius:20px;background:#161616;transition:background .15s,transform .15s}
-.promo-card:hover{background:#1d1d1d;transform:translateY(-2px)}
+.promos-grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.promo-card{position:relative;isolation:isolate;display:flex;align-items:flex-end;aspect-ratio:16/10;border-radius:22px;overflow:hidden;background:#0b0b0b;transition:transform .2s}
+.promo-card:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff14;pointer-events:none;transition:box-shadow .2s}
+.promo-card:hover{transform:translateY(-3px)}
+.promo-card:hover:after{box-shadow:inset 0 0 0 1.5px var(--orange)}
 .promo-art,.promo-banner{position:relative;overflow:hidden;background:#000}
-.promo-art{aspect-ratio:3/2;border-radius:14px}
+.promo-art{position:absolute;inset:0;z-index:-1}
+.promo-art:after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 25%,#080504d9 72%,#080504),linear-gradient(90deg,#080504b3,#0000 60%)}
 .promo-art img,.promo-banner img{display:block;width:100%;height:100%;object-fit:cover;object-position:76% 40%}
-.promo-art.is-chip,.promo-banner.is-chip{background:radial-gradient(60% 90% at 50% 55%,#ff702966,#000 72%)}
-.promo-art.is-chip img{position:absolute;inset:10% 0;width:100%;height:80%;object-fit:contain;transform:rotate(-8deg);filter:drop-shadow(0 12px 28px #000a)}
+.promo-art img[src*="topup-mask"]{object-position:0 40%}
+.promo-art img{transition:transform .5s cubic-bezier(.2,.7,.2,1)}
+.promo-card:hover .promo-art img{transform:scale(1.05)}
 .promo-art.soon img,.promo-banner.soon img{filter:saturate(.75) brightness(.85)}
-.promo-tag{position:absolute;left:12px;top:12px;z-index:1;padding:6px 11px;border-radius:16px;background:#0e0e11d9;color:#fff;font:700 12px Club,sans-serif}
-.promo-card h2{margin:4px 6px 0;font:var(--bold);font-size:18px}
-.promo-line{margin:0 6px;color:var(--mute);font-size:14px;line-height:1.4}
-.promo-foot{display:flex;margin:auto 6px 0;padding-top:6px}
-.promo-go{display:flex;align-items:center;justify-content:center;width:100%;height:40px;border-radius:40px;background:var(--orange);color:#160b04;font:850 14px/1 Club,sans-serif;transition:background-color .15s}
-.promo-card:hover .promo-go{background:var(--hot)}
-.promo-go.ghost{background:#262626;color:#fff;font-weight:750}
-.promo-card:hover .promo-go.ghost{background:#363636}
+.promo-tag{position:absolute;left:16px;top:16px;z-index:1;padding:6px 11px;border-radius:16px;background:#0e0e11d9;color:#fff;font:700 12px Club,sans-serif}
+.promo-text{display:grid;gap:6px;padding:20px}
+.promo-mark{justify-self:start;font:italic 900 expanded 46px/.95 var(--title);text-transform:uppercase;letter-spacing:-.03em;color:var(--hot);text-shadow:0 2px 0 #6b2405,0 6px 18px #000a}
+.promo-card h2{margin:0;font:var(--bold);font-size:20px}
+.promo-line{margin:0;color:#cfc8c4;font-size:14px;line-height:1.4}
 .promo-empty{color:var(--mute)}
 
 /* a promotion's page: banner, then text, call to action and rules */
@@ -29,8 +30,6 @@
 .promo-back:hover{color:#fff}
 .promo-banner{width:100%;aspect-ratio:16/5;border-radius:24px}
 .promo-banner img{object-position:72% 35%}
-.promo-banner.is-chip{background:radial-gradient(45% 110% at 62% 50%,#ff702970,#140a05 60%,#000 85%)}
-.promo-banner.is-chip img{position:absolute;top:8%;left:62%;width:auto;height:84%;transform:translateX(-50%) rotate(-10deg);filter:drop-shadow(0 18px 40px #000b)}
 .promo-banner .promo-tag{left:20px;top:20px;font-size:13px}
 .promo-body{display:grid;gap:18px;max-width:860px;margin:28px auto 0}
 .promo-title{font:var(--bold);font-size:clamp(30px,3.2vw,48px)}
@@ -81,10 +80,12 @@
 .wheel-count{font:var(--bold);font-size:24px}
 
 @media (max-width:760px){
- .promo-banner{aspect-ratio:16/8;border-radius:18px}
+ .promo-banner{aspect-ratio:16/7;border-radius:18px}
  .wheel-cta{flex-wrap:wrap;justify-content:center}
  .wheel-side{justify-items:center;text-align:center}
 }
 @media (max-width:640px){
  .promos-grid{gap:14px}
+ .promo-text{padding:16px}
+ .promo-mark{font-size:40px}
 }

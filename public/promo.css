@@ -9,9 +9,10 @@
  background:radial-gradient(ellipse 54% 135% at 6% 98%,color-mix(in srgb,var(--tone) 23%,#080808),transparent 98%),#010101}
 .sc-slide.active{visibility:visible;z-index:1}
 .sc-slide.leaving{visibility:visible} /* on its way out (promo.js: slide) */
-.sc-image{position:absolute;right:0;top:0;height:100%;aspect-ratio:2;max-width:57%;background:var(--art) center var(--side) / 100% var(--size) no-repeat;mask-image:linear-gradient(90deg,transparent,#000 18%);filter:saturate(1.1);z-index:-1}
+.sc-image{position:absolute;right:0;top:0;height:100%;aspect-ratio:2;max-width:57%;background:var(--art) center/cover no-repeat;mask-image:linear-gradient(90deg,transparent,#000 18%);filter:saturate(1.1);z-index:-1}
 .sc-art{position:absolute;inset:0;width:100%;height:100%}
-.sc-copy{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 0 0 4.1%}
+.sc-slider .sc-hit{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
+.sc-copy{position:relative;z-index:1;pointer-events:none;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 0 0 4.1%}
 .sc-tag{display:none}
 .sc-lead{font:700 1.73cqw Club,sans-serif;margin:0;letter-spacing:-.01em;color:#fff6ed}
 .sc-title{display:flex;align-items:center;gap:2cqw;white-space:nowrap;text-transform:uppercase;font:italic 900 expanded 3.3cqw/.84 var(--title);margin:1.05cqw 0 0 -.35cqw;transform:rotate(-1.5deg);transform-origin:center left}
@@ -19,12 +20,8 @@
  background:linear-gradient(177deg,#fff5c1 6%,color-mix(in srgb,var(--tone) 54%,#fff3bb) 30%,var(--tone) 63%,color-mix(in srgb,var(--tone) 68%,white) 96%);color:transparent;background-clip:text;-webkit-background-clip:text;-webkit-text-stroke:.075cqw #ffe1afad;
  filter:drop-shadow(0 .16cqw 0 color-mix(in srgb,var(--tone) 65%,#431400)) drop-shadow(0 .24cqw 0 color-mix(in srgb,var(--tone) 46%,#431400)) drop-shadow(0 .39cqw .45cqw #08030077)}
 .sc-title span{display:block;font:900 3.94cqw/.91 Club,sans-serif;letter-spacing:-.028em;transform:skew(-9deg);color:#fff8ee;text-shadow:0 .15cqw #c1ad99,0 .34cqw #4d2818,0 .52cqw 1cqw #160903}
-.sc-bottom{display:flex;align-items:center;gap:22px;margin-top:1.25cqw}
-.sc-bottom .sc-cta{display:flex;align-items:center;gap:9px;padding:0 1.7cqw;border-radius:40px;height:clamp(38px,3.65cqw,64px);background:#fff7ee;color:#101010;font:800 clamp(14px,1.3cqw,20px) Club,sans-serif}
-.sc-bottom .sc-cta:hover{background:var(--tone)}
-.sc-bottom .sc-cta svg{width:15px;height:15px}
-.sc-bottom .sc-terms{font:650 clamp(12px,1.1cqw,17px) Club,sans-serif;color:#ebd5ca;text-decoration:none}
-.sc-bottom .sc-terms:hover{text-decoration:underline;text-underline-offset:4px}
+.sc-slider .sc-terms{pointer-events:auto;margin-top:1.25cqw;font:650 clamp(12px,1.1cqw,17px) Club,sans-serif;color:#ebd5caa8}
+.sc-slider .sc-terms:hover{color:#fff;text-decoration:underline;text-underline-offset:4px}
 .sc-ui{display:flex;position:absolute;bottom:11px;right:50%;transform:translateX(50%);z-index:3;align-items:center;gap:2px;padding:0 5px;border-radius:100px;background:#080808ab}
 .sc-ui button{display:grid;place-items:center;width:24px;height:30px}
 .sc-ui button:not(.sc-dot){width:28px}
@@ -44,47 +41,22 @@
  .sc-title{gap:34px;margin:18px 0 0 -6px;font-size:86px}
  .sc-title strong{font-size:162px}
  .sc-title span{font-size:68px}
- .sc-bottom{margin-top:21px}
- .sc-bottom .sc-cta{padding:0 29px}
+ .sc-terms{margin-top:21px}
 }
 @container main (max-width:1160px){.sc-image{max-width:54%}}
 @container main (max-width:950px){
  .sc-stage{height:27cqw}
- .sc-slide .sc-image{top:0;right:0;height:100%}
  .sc-copy{padding:0 0 2cqw 3.5cqw}
  .sc-ui{bottom:3px}
  .sc-lead{font-size:2.04cqw}
  .sc-title strong{font-size:10cqw}
  .sc-title span{font-size:4.1cqw}
- .sc-bottom .sc-cta{height:34px}
- .sc-bottom{gap:14px}
-}
-@container main (min-width:641px) and (max-width:900px){#banner .sc-image{width:54%;max-width:54%;height:27cqw}}
-@media(max-width:640px){
- #banner{border-radius:18px}
- #banner .sc-stage{height:58cqw}
- #banner .sc-slide .sc-image{width:66%;max-width:none;aspect-ratio:auto;background-size:auto 100%;background-position:92% 0;mask-image:linear-gradient(90deg,transparent,#000 45%)}
- #banner .sc-slide .sc-copy{padding:0 0 3cqw 4cqw}
- #banner .sc-lead{max-width:54%;font:700 3.4cqw/1.18 Club,sans-serif;letter-spacing:0}
- #banner .sc-title{display:block;margin:1.5cqw 0 0;transform:rotate(-1deg)}
- #banner .sc-title strong{display:block;font-size:14.4cqw}
- #banner .sc-title span{font-size:5.2cqw;margin-top:1cqw;word-spacing:1px}
- #banner .sc-title br{display:none}
- #banner .sc-bottom{margin-top:3.5cqw;gap:3cqw}
- #banner .sc-cta{height:8.8cqw;padding:0 3.7cqw;font-size:3.25cqw;gap:4px}
- #banner .sc-cta svg{width:11px}
- #banner .sc-terms{font-size:2.9cqw;color:#fff}
- /* a swipe changes the slide, so the dots are enough */
- #banner .sc-ui,#banner:has(.sc-operator.active) .sc-ui{background:transparent;bottom:0;right:auto;left:1.5cqw;transform:none}
- #banner .sc-ui button:not(.sc-dot){display:none}
 }
 /* a hover clip covers the slide's picture and keeps its soft left edge */
 .sc-image video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 
 /* Operator + Wheel. The illustration scales separately from the live offer. */
 .sc-operator{--tone:#ff681d;background:radial-gradient(ellipse 48% 125% at 87% 75%,#85300670,transparent),linear-gradient(111deg,#23150f,#100e0d 42%,#0d0c0b 62%,#201009)}
-.sc-operator .sc-copy{position:relative;z-index:1;pointer-events:none}
-.sc-operator .sc-bottom{pointer-events:auto}
 .op-scene{position:absolute;right:0;bottom:0;height:100%;width:min(53%,900px);container-type:inline-size;pointer-events:none;font-family:Club,sans-serif}
 .op-panel{position:absolute;inset:12% -3% 0 5%;background:linear-gradient(114deg,#f14503,#ff9c2b 39%,#ff5510 84%,#cc3902);clip-path:polygon(15% 0,100% 0,100% 100%,0 100%)}
 .op-panel:before,.op-panel:after{content:"";position:absolute;inset:0}
@@ -126,40 +98,24 @@
  .op-portrait{width:57%;left:36%}
  #banner:has(.sc-operator.active) .sc-ui{right:65%}
 }
-@container main (max-width:720px){
- #banner:has(.sc-operator.active) .sc-ui{right:64%;gap:0;bottom:0}
- #banner:has(.sc-operator.active) .sc-ui button{height:25px}
- #banner:has(.sc-operator.active) .sc-ui button:not(.sc-dot){width:24px}
- #banner .sc-operator .sc-copy{padding-bottom:4cqw}
-}
+/* phones: the words on the left, the picture behind their right edge */
 @media(max-width:640px){
- /* phones: the whole wheel stands free, with the soldier behind its edge */
- #banner .op-scene{width:64%;height:100%;right:0}
- #banner .op-panel{inset:14% -4% 0 26%;clip-path:polygon(24% 0,100% 0,100% 100%,0 100%)}
- #banner .op-wheel{width:60%;left:0;top:11%;z-index:1}
- #banner .op-portrait{width:88%;left:37%;top:6%;mask-image:linear-gradient(90deg,transparent 2%,#000 20%)}
- #banner .sc-operator .sc-lead{max-width:none}
- #banner .sc-operator .sc-title strong{font-size:12.6cqw}
- #banner .sc-operator .sc-title span{font-size:5cqw}
- #banner .sc-bottom{flex-direction:column;align-items:flex-start;gap:2.6cqw}
-}
-/* Upright phones: the picture is the whole banner, edge to edge, and the words stand large at its foot. */
-@media(max-width:480px){
- #banner .sc-stage{height:100cqw}
- #banner .sc-slide .sc-image{inset:0 0 auto;width:100%;height:69cqw;background-size:cover;background-position:82% 0;mask-image:linear-gradient(#000 58%,transparent)}
- #banner .sc-slide .sc-copy{justify-content:flex-end;padding:0 0 8.5cqw 4.5cqw}
- #banner .sc-slide .sc-lead{max-width:none;font-size:4.3cqw;text-shadow:0 1px 6px #000c}
- #banner .sc-slide .sc-title{display:flex;align-items:center;gap:2.6cqw;margin:1.4cqw 0 0 -.4cqw}
- #banner .sc-slide .sc-title strong{font-size:16.4cqw}
- #banner .sc-slide .sc-title span{margin:0;font-size:7.4cqw}
- #banner .sc-title br{display:inline}
- #banner .sc-bottom{flex-direction:row;align-items:center;gap:4.5cqw;margin-top:3.6cqw}
- #banner .sc-cta{height:11.8cqw;padding:0 5.4cqw;font-size:4.2cqw}
- #banner .sc-cta svg{width:14px}
- #banner .sc-terms{font-size:3.6cqw}
- #banner .sc-ui,#banner:has(.sc-operator.active) .sc-ui{left:50%;right:auto;transform:translateX(-50%)}
- #banner .op-scene{inset:0 0 auto;width:100%;height:72cqw;mask-image:linear-gradient(#000 62%,transparent)}
- #banner .op-panel{inset:16% -4% 0 30%}
- #banner .op-wheel{width:52%;left:3.5%;top:4%}
- #banner .op-portrait{width:74%;left:35%;top:3%}
+ #banner{border-radius:18px}
+ #banner .sc-stage{height:44cqw}
+ #banner .sc-image{width:62%;max-width:none;aspect-ratio:auto;background-position:var(--phone,50%) 30%;mask-image:linear-gradient(90deg,transparent,#000 45%)}
+ #banner .sc-copy{padding:0 0 4cqw 4.5cqw}
+ #banner .sc-lead{font-size:3.2cqw;text-shadow:0 1px 6px #000c}
+ #banner .sc-title{display:block;margin:1.4cqw 0 0}
+ #banner .sc-title strong{display:block;width:max-content;font-size:13cqw}
+ #banner .sc-title span{margin-top:1cqw;font-size:4.6cqw}
+ #banner .sc-title br{display:none}
+ #banner .sc-terms{margin-top:1.8cqw;font-size:2.9cqw}
+ /* a swipe changes the slide, so the dots are enough */
+ #banner .sc-ui,#banner:has(.sc-operator.active) .sc-ui{background:transparent;bottom:0;right:auto;left:1.5cqw;transform:none}
+ #banner .sc-ui button{height:24px}
+ #banner .sc-ui button:not(.sc-dot){display:none}
+ #banner .op-scene{width:60%}
+ #banner .op-panel{inset:12% -4% 0 22%}
+ #banner .op-wheel{width:50%;left:7%;top:12%;z-index:1}
+ #banner .op-portrait{width:74%;left:38%;top:3%}
 }
