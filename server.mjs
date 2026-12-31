@@ -52,14 +52,14 @@ const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length
 const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webp:'image/webp',avif:'image/avif',woff2:'font/woff2'};
 const PUBLIC=[
  ...['app','alerts','clips','coin','deposit','levels','lobby-wallet','daily-bonus','lobby-promos','packs','promo','promo-terms','qr','ticker','wallet','partners','partners-dashboard','admin'].map(f=>f+'.js'),
- ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','partners','partners-dashboard','admin'].map(f=>f+'.css'),
+ ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','dash','partners','partners-dashboard','admin'].map(f=>f+'.css'),
  'logo.svg','hero-ct.webp','hero-t.webp',...['promo/promo-hero','promo/invite','promo/cup','promo/cup-800','promo/topup-mask','promo/topup-mask-800','promo/topup-docks','promo/topup-docks-800','promo/chip-bonus','banners/operator-ember','banners/operator-ember-480'].map(f=>'assets/'+f+'.avif'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
  ...['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>'assets/agents/'+f+'.avif'),
  ...['orange','violet','teal'].map(f=>'assets/daily/pack-'+f+'.avif'),
  'assets/partners/poster-1v1.avif',
  ...['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>'assets/maps/'+f+'.avif'),
- ...['archivo-latin-var','bpg-glaho-web','bpg-glaho-bold','barlow-condensed-latin-700-normal','exo2-latin-var'].map(f=>'fonts/'+f+'.woff2'),
+ ...['archivo-latin-var','archivo-wide-italic','noto-georgian-var'].map(f=>'fonts/'+f+'.woff2'),
 ];
 const assets=Object.fromEntries([['/','index.html'],['/wallet','wallet.html'],['/terms','terms.html'],['/partners','partners.html'],['/partners/dashboard','partners-dashboard.html'],['/admin','admin.html'],...PUBLIC.map(f=>['/'+f,f])].map(([p,f])=>[p,[f,TYPES[f.split('.').pop()]]]));
 
@@ -453,8 +453,11 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    if(method==='GET'&&p.startsWith('/api/admin/')&&p!=='/api/admin/wallet'){
     if(!id||id!==admin)throw fail(403,'Host only');
     if(p==='/api/admin/overview'){
-     const day=24*3600e3,at=Date.now(),periods={today:at-at%day,week:at-7*day,month:at-30*day,all:0};
+     const day=24*3600e3,at=Date.now(),today=at-at%day;
+     // whole days (UTC), today included, so a period and the bars of its days add up to the same
+     const periods={today,week:today-6*day,month:today-29*day,all:0},net=new Map(store.houseDays(periods.month).map(d=>[d.day,d.net]));
      return reply(res,200,{periods:Object.fromEntries(Object.entries(periods).map(([k,since])=>[k,store.overview(since)])),
+      days:Array.from({length:30},(_,i)=>{const at=periods.month+i*day;return {at,net:net.get(at/day)||0};}),skinsWaiting:packs?packs.requests().filter(r=>r.status==='asked').length:0,
       wheel:{...wheel,...wheelMath(wheel)},commission,commissionMax:COMMISSION_MAX,risk:riskConfig,flags:store.flagCounts(),reports:store.openReports(),paused,lobby:lobby.adminView(),partnersWaiting:partners.waiting(),mode,crypto:Boolean(crypto),deposits:Boolean(deposits),withdrawals:payouts?.waiting()??null,
       sources:{faceit:faceit?(env.FACEIT_API_KEY?'live':'fixture'):'off',leetify:leetify?(env.LEETIFY_API_KEY?'live':'fixture'):'off'},
       averages:avg(),baseline:BASELINE,codeRequired:!codeFree,unlockMinutes:unlockMin});

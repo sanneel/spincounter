@@ -60,35 +60,85 @@
   // the buttons of a table row
   function rowAction(cell,text,cls,run){const b=el("button",text,"btn sm "+cls);b.type="button";b.onclick=async()=>{b.disabled=true;await run();b.disabled=false;};cell.append(b);return b;}
 
+  const ICONS={
+    overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",live:"M12 10a2 2 0 110 4 2 2 0 010-4 M7 7a7 7 0 000 10m10-10a7 7 0 010 10 M4 4a11 11 0 000 16M20 4a11 11 0 010 16",
+    out:"M12 16V3m-5 5 5-5 5 5 M4 15v6h16v-6",in:"M12 3v13m-5-5 5 5 5-5 M4 15v6h16v-6",promo:"M3 10l17-6v16L3 14z M6 15l2 6h4l-2-5",skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",wallet:"M3 6h16v14H3z M19 10h2v6h-6v-6h4",
+    team:"M12 5a3 3 0 110 6 3 3 0 010-6M6 20v-2a6 4 0 0112 0v2 M5 5a3 3 0 000 6m14-6a3 3 0 010 6",watch:"M2 12q10-14 20 0-10 14-20 0z M12 9a3 3 0 110 6 3 3 0 010-6",shield:"M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5",
+    spin:"M12 3a9 9 0 110 18 9 9 0 010-18z M12 0v7m0 10v7M0 12h7m10 0h7",speed:"M4 18a9 9 0 1116 0 M12 14l4-5",log:"M5 3h14v18H5z M9 8h6M9 12h6M9 16h4",lock:"M5 11h14v10H5z M8 11V7a4 4 0 018 0v4",back:"M20 12H4m7 7-7-7 7-7",hamb:"M4 7h16M4 12h16M4 17h16"
+  };
+  const svg=name=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+ICONS[name]+'"/></svg>';
+
   /* ---------- overview ---------- */
+  const MAP={"Dust II":"dust2",Mirage:"mirage",Inferno:"inferno",Nuke:"nuke",Ancient:"ancient",Anubis:"anubis"};
+  const LIVE=["open","waiting","playing"];
+  // The page refreshes every 5 seconds: a part is drawn again only when it changed, so a hover or the keyboard focus stays.
+  const drawn={};
+  function draw(id,value,make){const key=JSON.stringify(value);if(drawn[id]===key)return;drawn[id]=key;by(id).replaceChildren(...make(value));}
+  function icon(name){const s=el("span",undefined,"plat");s.innerHTML=svg(name);return s;}
+  function lineOf(pic,title,sub,last){const li=el("li",undefined,"line-item"),what=el("div");what.append(el("b",title),el("small",sub));li.append(pic,what,last);return li;}
+  const plural=(n,one,many)=>n+" "+(n===1?one:many||one+"s");
+  // What only the host can settle, the money first.
+  function todo(){
+    const f=data.flags,rows=[];
+    const add=(n,iconName,title,sub,tab,main)=>{if(n)rows.push([iconName,title,sub,tab,main]);};
+    add(data.paused,"lock","New matches are paused","Nobody can start or join","live",true);
+    add(data.withdrawals,"out",plural(data.withdrawals,"withdrawal"),"Approve or say no","withdrawals",true);
+    add(data.skinsWaiting,"skin",plural(data.skinsWaiting,"skin")+" to send","Players asked for them on Steam","skins",true);
+    const blocked=data.lobby.slots.filter(s=>s.blocked).length;
+    add(blocked,"shield",plural(blocked,"blocked server"),"Check it in the DatHost panel","live");
+    add(data.partnersWaiting,"promo",data.partnersWaiting+" from partners","Applications and videos","partners");
+    add(data.reports,"watch",plural(data.reports,"report"),"From players","watch");
+    add(f.flagged,"team",plural(f.flagged,"flagged player"),f.warned+" warned, "+f.tagged+" tagged","watch");
+    return rows;
+  }
+  // One bar per day: over the line orange, under it the loss colour with a minus.
+  function chart(days){
+    if(!days.some(d=>d.net))return [el("p","No finished matches in these days.","blank")];
+    const max=Math.max(0,...days.map(d=>d.net)),min=Math.min(0,...days.map(d=>d.net)),room=184-(min<0?22:0),px=room/(max-min),zero=24+max*px;
+    const best=days.findIndex(d=>d.net===max&&max>0),worst=days.findIndex(d=>d.net===min&&min<0),every=days.length>7?5:1;
+    const line=el("i",undefined,"zero");line.style.top=zero+"px";
+    return [line,...days.map((d,i)=>{
+      const last=i===days.length-1,date=o=>new Date(d.at).toLocaleDateString("en-GB",{...o,timeZone:"UTC"});
+      const name=last?"Today":date(days.length>7?{day:"numeric",month:"short"}:{weekday:"short"});
+      const b=el("button",undefined,"day"+(i===best||i===worst?" show":"")),bar=el("i",undefined,d.net<0?"under":""),n=el("b",signed(d.net),d.net<0?"bad":""),h=Math.max(d.net?2:0,Math.abs(d.net)*px);
+      b.type="button";b.setAttribute("aria-label",date({weekday:"long",day:"numeric",month:"long"})+", "+signed(d.net)+" SD");
+      bar.style.height=h+"px";bar.style.top=(d.net<0?zero+1:zero-h)+"px";n.style.top=(d.net<0?zero+h+7:zero-h-22)+"px";
+      b.append(bar,n);if((days.length-1-i)%every===0)b.append(el("span",name));return b;
+    })];
+  }
+  // A row of the bar lists: a grey bar is what was set, the orange one what happened.
+  function versus(name,bars,...cells){
+    const d=el("div"),box=el("span",undefined,"bars");
+    for(const [part,cls] of bars){const i=el("i",undefined,cls);i.style.width=Math.min(100,part*100)+"%";box.append(i);}
+    d.append(el("b",name,"t-num"),box,...cells);return d;
+  }
   function renderOverview(){
-    const o=data.periods[period];
+    const o=data.periods[period],lv=data.lobby,played=o.matches.reduce((n,x)=>n+x.n,0),spins=o.spins.reduce((n,x)=>n+x.n,0);
     seg("period",[["today","Today"],["week","7 days"],["month","30 days"],["all","All time"]],period,v=>{period=v;renderOverview();});
-    const margin=o.staked>0?100*o.house/o.staked:null;
-    const spins=o.spins.reduce((n,x)=>n+x.n,0),played=o.matches.reduce((n,x)=>n+x.n,0);
-    const tiles=[
-      ["House profit",signed(o.house),o.house>0?"pos":o.house<0?"neg":"","Entries kept minus prizes paid above them"],
-      ["Entries played",pts(o.staked),"","Stakes that went into finished or running matches"],
-      ["Margin",margin===null?"—":pct(margin),"","Profit as a share of entries"],
-      ["Matches finished",String(played),"",spins+" SpinCounter"],
-      ["Players",String(o.players),"","Played at least one match"],
-      ["Flags",data.flags.warned+" / "+data.flags.tagged+" / "+data.flags.banned,"","Warned / tagged / banned"],
-    ];
-    by("kpis").replaceChildren(...tiles.map(([k,v,cls,sub])=>{const d=el("div",undefined,"kpi");d.append(el("small",k),el("b",v,cls),el("span",sub,"sub"));return d;}));
-    const lv=data.lobby,open=lv.tables.filter(t=>t.phase==="open"),playing=lv.tables.filter(t=>t.phase==="playing"||t.phase==="waiting");
-    kv("liveNow",[["Open matches",String(open.length)],["Players waiting",String(open.reduce((n,t)=>n+t.players.filter(p=>!p.bot).length,0))],["Matches running",String(playing.length)],["In the server queue",String(lv.queue)],
-      ["Servers",lv.slots.filter(s=>s.busy).length+" busy · "+lv.slots.filter(s=>s.warm&&!s.busy).length+" warm · "+lv.slots.length+" total"],
-      ...(lv.slots.some(s=>s.blocked)?[["Blocked servers",String(lv.slots.filter(s=>s.blocked).length),"neg"]]:[])]);
-    kv("matchMix",[["SpinCounter",String(o.matches.filter(m=>m.kind==="spin").reduce((n,m)=>n+m.n,0))],["1v1",String(o.matches.find(m=>m.kind==="classic"&&m.format==="1v1")?.n||0)],["5v5",String(o.matches.find(m=>m.kind==="classic"&&m.format==="5v5")?.n||0)]]);
+    const busy=lv.slots.filter(s=>s.busy).length;
+    set("ovServers",busy+" of "+plural(lv.slots.length,"server")+" busy"+(lv.queue?", "+lv.queue+" in the queue":""));by("ovServers").className="chip"+(lv.queue?" warn":" ok");
+    set("ovProfit",signed(o.house));
+    const span={today:"today",week:"over 7 days",month:"over 30 days",all:"since the start"}[period];
+    set("ovWhy",o.staked>0?pct(100*o.house/o.staked)+" of "+pts(o.staked)+" SD in entries "+span+".":"No entries "+span+".");
+    set("ovStaked",pts(o.staked));set("ovMargin",o.staked>0?pct(100*o.house/o.staked):"—");set("ovMatches",String(played));set("ovPlayers",String(o.players));
+    draw("ovTodo",todo(),rows=>rows.length?rows.map(([i,title,sub,tab,main])=>{const a=el("a","Open","btn sm"+(main?" primary":""));a.href="#"+tab;a.setAttribute("aria-label","Open: "+title);return lineOf(icon(i),title,sub,a);}):[el("li","Nothing. You are all caught up.","blank")]);
+    const long=period==="month"||period==="all";
+    set("ovDays","SD, last "+(long?30:7)+" days");draw("ovChart",data.days.slice(long?0:-7),chart);
+    const live=lv.tables.filter(t=>LIVE.includes(t.phase)).sort((a,b)=>LIVE.indexOf(b.phase)-LIVE.indexOf(a.phase)).slice(0,4);
+    draw("ovLive",live.map(t=>[t.map,MODE(t.kind,t.format),t.phase,t.players.length,t.kind==="spin"?4:2*parseInt(t.format,10),t.pot]),rows=>rows.length?rows.map(([map,mode,phase,n,seats,pot])=>{
+      let pic=icon("spin");if(MAP[map]&&mode!=="SpinCounter"){const img=el("img");img.src="/assets/maps/"+MAP[map]+".avif";img.alt="";pic.replaceChildren(img);}
+      return lineOf(pic,map&&mode!=="SpinCounter"?mode+", "+map:mode,phase==="open"?n+" of "+seats+" joined":plural(n,"player")+", "+pts(pot)+" SD",el("span",{open:"Open",waiting:"In queue",playing:"Playing"}[phase],"chip"+(phase==="playing"?" warn":"")));
+    }):[el("li","No matches right now.","blank")]);
     // the wheel as set against what it actually did
     const w=data.wheel,paid=o.spins.reduce((n,x)=>n+x.paid,0),pot=o.spins.reduce((n,x)=>n+x.pot,0);
-    set("wheelSum","Set: "+pct(w.rtp*100)+" back to players, "+pct(w.edge*100)+" house · Actual: "+(pot?pct(100*paid/pot)+" back over "+spins+" spins":"no spins yet"));
-    const rows=[...new Set([...w.segments.map(s=>s.times),...o.spins.map(s=>s.times)])].sort((a,b)=>a-b);
-    by("wheelPerf").replaceChildren(...rows.map(t=>{
-      const s=w.segments.find(x=>x.times===t),a=o.spins.find(x=>x.times===t),tr=el("tr");
-      tr.append(el("td",t+"×","strong"),el("td",s?pct(s.weight/100,2):"removed"),el("td",spins?pct(100*(a?.n||0)/spins):"—"),el("td",String(a?.n||0)),el("td",pts(a?.paid||0)));return tr;
-    }));
-    by("levels").replaceChildren(...Object.entries(data.averages).map(([l,a])=>{
+    set("wheelSum","Set to give "+pct(w.rtp*100)+" back to players. "+(pot?"It gave "+pct(100*paid/pot)+" over "+plural(spins,"spin")+".":"No spins "+span+"."));
+    const times=[...new Set([...w.segments.map(s=>s.times),...o.spins.map(s=>s.times)])].sort((a,b)=>a-b).map(t=>{
+      const s=w.segments.find(x=>x.times===t),a=o.spins.find(x=>x.times===t);return [t,s?s.weight/1e4:0,spins?(a?.n||0)/spins:0,a?.n||0,a?.paid||0];});
+    draw("wheelPerf",times,rows=>{const top=Math.max(...rows.flatMap(r=>[r[1],r[2]]))||1,p=x=>x?pct(100*x,x<.01?2:1):"0%";
+      return rows.map(([t,want,got,n,won])=>versus(t+"×",[[want/top,"set"],[got/top,""]],el("em",p(got)),el("small","of "+(want?p(want):"0%")),el("small",plural(n,"spin")),el("small",pts(won)+" SD")));});
+    const modes={SpinCounter:0,"1v1":0,"5v5":0};for(const m of o.matches){const k=MODE(m.kind,m.format);modes[k]=(modes[k]||0)+m.n;}
+    draw("matchMix",Object.entries(modes),rows=>{const top=Math.max(...rows.map(r=>r[1]))||1;return rows.map(([k,n])=>versus(k,[[n/top,""]],el("em",String(n))));});
+    draw("levels",data.averages,all=>Object.entries(all).map(([l,a])=>{
       const tr=el("tr"),td=el("td");td.append(lvl(Number(l)));
       tr.append(td,el("td",a.kd.toFixed(2)),el("td",pct(a.winRate,0)),el("td",pct(a.hs,0)),el("td",String(Math.round(a.adr))),el("td",a.measured?"Measured, "+a.n+" players":"Estimate"+(a.n?" ("+a.n+" checked)":""),"muted"));return tr;
     }));
@@ -543,13 +593,7 @@
   by("lockNow").addEventListener("click",async()=>{try{await post("/api/admin/lock");}catch{}setLocked(true);});
 
   /* ---------- shell ---------- */
-  const ICONS={
-    overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",live:"M12 10a2 2 0 110 4 2 2 0 010-4 M7 7a7 7 0 000 10m10-10a7 7 0 010 10 M4 4a11 11 0 000 16M20 4a11 11 0 010 16",
-    out:"M12 16V3m-5 5 5-5 5 5 M4 15v6h16v-6",in:"M12 3v13m-5-5 5 5 5-5 M4 15v6h16v-6",promo:"M3 10l17-6v16L3 14z M6 15l2 6h4l-2-5",skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",wallet:"M3 6h16v14H3z M19 10h2v6h-6v-6h4",
-    team:"M12 5a3 3 0 110 6 3 3 0 010-6M6 20v-2a6 4 0 0112 0v2 M5 5a3 3 0 000 6m14-6a3 3 0 010 6",watch:"M2 12q10-14 20 0-10 14-20 0z M12 9a3 3 0 110 6 3 3 0 010-6",shield:"M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5",
-    spin:"M12 3a9 9 0 110 18 9 9 0 010-18z M12 0v7m0 10v7M0 12h7m10 0h7",speed:"M4 18a9 9 0 1116 0 M12 14l4-5",log:"M5 3h14v18H5z M9 8h6M9 12h6M9 16h4",lock:"M5 11h14v10H5z M8 11V7a4 4 0 018 0v4",back:"M20 12H4m7 7-7-7 7-7"
-  };
-  for(const n of document.querySelectorAll("[data-icon]"))n.insertAdjacentHTML("afterbegin",'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+ICONS[n.dataset.icon]+'"/></svg>');
+  for(const n of document.querySelectorAll("[data-icon]"))n.insertAdjacentHTML("afterbegin",svg(n.dataset.icon));
   // phones: the menu slides in over the page
   function drawer(on){document.body.classList.toggle("drawer",on);show("shade",on);by("canvas").inert=on;by("menuBtn").setAttribute("aria-expanded",String(on));}
   by("menuBtn").onclick=()=>drawer(true);by("shade").onclick=()=>drawer(false);
@@ -578,7 +622,7 @@
     show("navLive",live>0);set("navLive",live);
     const watch=data.flags.flagged+data.reports;show("navWatch",watch>0);set("navWatch",watch);
     show("navPartners",data.partnersWaiting>0);set("navPartners",data.partnersWaiting);
-    show("navWallet",data.crypto);show("navDeposits",data.deposits);show("navOutTab",data.withdrawals!==null);show("navOut",data.withdrawals>0);set("navOut",data.withdrawals||"");
+    show("navWallet",data.crypto);show("navDeposits",data.deposits);for(const id of ["navOutTab","barOut"])show(id,data.withdrawals!==null);show("navOut",data.withdrawals>0);set("navOut",data.withdrawals||"");
     if(tab==="overview")renderOverview();
     else if(tab==="live")renderLive();
     else if(tab==="wheel"){renderWheelEditor();renderCommission();}

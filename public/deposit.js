@@ -69,7 +69,7 @@
   // the phone's back button leaves the window together with the page under it
   window.addEventListener("hashchange",()=>dlg.close());
   // the font loads together with the data, so the window does not open in another one
-  const font=()=>document.fonts.load('600 15px "Exo 2"').catch(()=>{});
+  const font=()=>document.fonts.load('600 15px Club').catch(()=>{});
   return {dlg,title,back,main,font,say:msg=>{err.textContent=msg||"";err.hidden=!msg;}};
  }
  const {dlg,title,back,main,font,say}=frame("dpTitle",()=>{openId=null;draw();});

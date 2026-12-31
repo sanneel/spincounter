@@ -1,12 +1,12 @@
 /* SpinCounter: black page, #161616 surfaces without borders, pills, and orange only for the main button and the current choice.
-   Fonts: Archivo ("Club") for everything, Barlow Condensed italic ("SprintDisplay") for the brand, mode names and big X numbers,
-   Glaho for Georgian names. Exo 2 belongs to the top up and withdraw windows (deposit.css).
+   Fonts: Archivo ("Club") for everything that is read, its wide black italic ("ClubWide") for the brand, titles and big numbers,
+   Noto Sans Georgian ("Geo") for Georgian letters. Write a title as font:italic 900 expanded 20px/1 var(--title); leave out
+   "expanded" where a long word has little room.
    lobby.css draws the shell, chips and match cards; this file has the shared parts, the account pages and the match room. */
-@font-face{font-family:SprintDisplay;src:url(/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:ClubWide;src:url(/fonts/archivo-wide-italic.woff2) format("woff2");font-weight:900;font-style:italic;font-stretch:87.5% 125%;font-display:swap}
 @font-face{font-family:Club;src:url(/fonts/archivo-latin-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
 /* unicode-range: the Georgian font is downloaded only when a page shows Georgian letters */
-@font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-web.woff2) format("woff2");font-weight:400;font-display:swap;unicode-range:U+10A0-10FF,U+1C90-1CBF,U+2D00-2D2F}
-@font-face{font-family:"Glaho";src:url(/fonts/bpg-glaho-bold.woff2) format("woff2");font-weight:600 900;font-display:swap;unicode-range:U+10A0-10FF,U+1C90-1CBF,U+2D00-2D2F}
+@font-face{font-family:Geo;src:url(/fonts/noto-georgian-var.woff2) format("woff2");font-weight:400 900;font-display:swap;unicode-range:U+10A0-10FF,U+1C90-1CBF,U+2D00-2D2F}
 
 :root{
  color-scheme:dark;
@@ -15,7 +15,7 @@
  --accent:#ff7029;--accent-hover:#ff8849;--on-accent:#110c07;--accent-text:#ff8849;--accent-tint:#2b1a10;--accent-fade:linear-gradient(100deg,#5a2c15,#1d1613 75%);
  --ok:#4fc985;--ok-tint:#12261b;--warn:#e7b416;--warn-tint:#2a2208;--loss:#ff7d8f;--err-tint:#2e1218;
  --r:14px;--r-lg:18px;
- --text:"Club","Glaho",Arial,sans-serif;
+ --text:Club,Geo,Arial,sans-serif;--title:ClubWide,Geo,Arial,sans-serif;
  font:15px/1.5 var(--text);
  font-synthesis-weight:none;
 }
@@ -94,7 +94,7 @@ h3{font-size:17px;font-weight:700}
 .podium-card{position:relative;display:grid;align-content:end;gap:4px;min-height:172px;padding:18px 20px;border-radius:var(--r-lg);background:var(--surface);overflow:hidden}
 .podium-card:first-child{background:var(--accent-fade)}
 .podium-card.me{box-shadow:inset 0 0 0 2px var(--accent)}
-.podium-rank{position:absolute;right:20px;top:14px;color:#ffffff40;font:italic 54px/1 SprintDisplay,sans-serif}
+.podium-rank{position:absolute;right:20px;top:14px;color:#ffffff40;font:italic 900 expanded 35.5px/1 var(--title)}
 .podium-card:first-child .podium-rank{color:var(--accent-text)}
 .podium-card .lb-who{display:grid;gap:10px;font-size:16px}
 .podium-card .avatar{width:48px;height:48px;font-size:17px}
@@ -327,7 +327,7 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 16
  .feed{grid-template-columns:1fr}
  .podium{gap:6px}
  .podium-card{min-height:0;padding:14px 12px}
- .podium-rank{right:12px;top:12px;font-size:36px}
+ .podium-rank{right:12px;top:12px;font-size:24px}
  .podium-card .avatar{width:38px;height:38px;font-size:14px}
  .podium-card .lb-who{gap:8px;font-size:14px}
  .podium-card .lb-net{font-size:18px}
@@ -359,7 +359,7 @@ code{flex:1 1 220px;min-height:44px;display:flex;align-items:center;padding:0 16
 
 /* footer */
 .foot{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr));gap:32px 28px;padding:40px 0 36px;border-top:1px solid var(--line)}
-.foot-brand{display:flex;align-items:center;gap:9px;align-self:start;justify-self:start;font-family:SprintDisplay;font-style:italic;font-size:28px;font-weight:700;line-height:1;text-transform:uppercase;color:var(--ink);text-decoration:none}
+.foot-brand{display:flex;align-items:center;gap:9px;align-self:start;justify-self:start;font-family:var(--title);font-stretch:expanded;font-style:italic;font-size:18.5px;font-weight:900;line-height:1;text-transform:uppercase;color:var(--ink);text-decoration:none}
 .foot nav{display:grid;align-content:start;justify-items:start;gap:4px}
 .foot h2{margin-bottom:8px;font:800 15px/1.2 var(--text);letter-spacing:-.005em;color:var(--ink)}
 .foot nav a,.foot nav button{appearance:none;padding:5px 0;border:0;background:none;color:var(--ink-2);font:600 14px/1.35 var(--text);text-align:left;text-decoration:none;cursor:pointer}

@@ -7,8 +7,12 @@
 <meta name="robots" content="noindex">
 <title>Back office · SpinCounter</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/archivo-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/archivo-wide-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/promo.css">
 <link rel="stylesheet" href="/lobby.css">
+<link rel="stylesheet" href="/dash.css">
 <link rel="stylesheet" href="/admin.css">
 <link rel="stylesheet" href="/coin.css">
 <script defer src="/coin.js"></script>
@@ -50,8 +54,16 @@
  </nav>
 </aside>
 
+<nav id="tabbar" aria-label="Quick menu">
+ <a href="#overview" data-tab="overview" data-icon="overview">Overview</a>
+ <a href="#live" data-tab="live" data-icon="live">Live</a>
+ <a href="#withdrawals" data-tab="withdrawals" data-icon="out" id="barOut" hidden>Withdrawals</a>
+ <a href="#players" data-tab="players" data-icon="team">Players</a>
+ <button type="button" id="menuBtn" data-icon="hamb" aria-controls="menu" aria-expanded="false">Menu</button>
+</nav>
+
 <div class="canvas" id="canvas">
-<header class="accountbar"><a class="brand" href="/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a><button type="button" class="btn sm" id="menuBtn" aria-controls="menu" aria-expanded="false">Menu</button></header>
+<header class="accountbar"><a class="brand" href="/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a></header>
 <main class="bo-main">
  <p id="error" class="error" role="alert" hidden></p>
  <section id="denied" class="card panel signin" hidden><h1>Signed out</h1><p class="muted">Sign in again with the host's Steam account to use the back office.</p><a class="btn primary big" href="/auth/steam">Sign in with Steam</a></section>
@@ -80,16 +92,28 @@
   <article class="bo-list"><div class="scroll"><table class="bo-table"><thead><tr><th>Player</th><th class="num">SD</th><th>Send</th><th>To</th><th>Status</th><th></th></tr></thead><tbody id="wdRows"></tbody></table></div></article>
  </section>
 
- <!-- Overview -->
+ <!-- Overview: the answer first, then what waits for the host, then the numbers behind it -->
  <section id="tab-overview" class="bo-tab" hidden>
-  <header class="page-head"><div><h1>Overview</h1><p class="muted" id="ovSub">Money, matches and players</p></div><div class="filters" id="period" role="group" aria-label="Period"></div></header>
-  <div class="kpis" id="kpis"></div>
-  <div class="bo-grid">
-   <article class="bo-card"><h2>Live now</h2><div class="kv" id="liveNow"></div></article>
-   <article class="bo-card"><h2>Matches</h2><div class="kv" id="matchMix"></div></article>
+  <header class="page-head"><h1 class="sr-only">Overview</h1><div class="filters" id="period" role="group" aria-label="Period"></div><span class="chip" id="ovServers"></span></header>
+  <div class="top-row">
+   <div class="purse"><div class="art" aria-hidden="true"><div class="op-panel"></div><img src="/assets/banners/operator-ember.avif" alt=""></div>
+    <div class="purse-copy"><h2>House profit</h2><p class="sum"><span id="ovProfit"></span><small>SD</small></p><p class="why" id="ovWhy"></p></div></div>
+   <article class="box"><div class="box-head"><h2>Waiting for you</h2></div><ul id="ovTodo"></ul></article>
   </div>
-  <article class="bo-list"><div class="list-head"><h2>Wheel performance</h2><span class="muted small" id="wheelSum"></span></div>
-   <div class="scroll"><table class="bo-table"><thead><tr><th>Multiplier</th><th>Set chance</th><th>Actual</th><th>Spins</th><th>Paid out</th></tr></thead><tbody id="wheelPerf"></tbody></table></div></article>
+  <dl class="strip">
+   <div><dt>Entries played</dt><dd><span id="ovStaked"></span><small>SD</small></dd></div>
+   <div><dt>Margin</dt><dd id="ovMargin"></dd></div>
+   <div><dt>Matches finished</dt><dd id="ovMatches"></dd></div>
+   <div><dt>Players</dt><dd id="ovPlayers"></dd></div>
+  </dl>
+  <div class="top-row">
+   <article class="box"><div class="box-head"><h2>Profit per day</h2><span class="muted small" id="ovDays"></span></div><div class="chart" id="ovChart" role="group" aria-label="House profit per day, SD"></div></article>
+   <article class="box"><div class="box-head"><h2>Live now</h2><a class="btn sm" href="#live">All matches</a></div><ul id="ovLive"></ul></article>
+  </div>
+  <div class="top-row">
+   <article class="box"><div class="box-head"><h2>Wheel</h2><div class="key"><span><i class="set"></i>Set</span><span><i></i>Actual</span></div></div><div class="versus" id="wheelPerf"></div><p class="foot-note" id="wheelSum"></p></article>
+   <article class="box"><div class="box-head"><h2>Matches by mode</h2></div><div class="versus modes" id="matchMix"></div></article>
+  </div>
   <article class="bo-list"><div class="list-head"><h2>Average stats per FACEIT level</h2><span class="muted small">What the smurf check compares against</span></div>
    <div class="scroll"><table class="bo-table"><thead><tr><th>Level</th><th>K/D</th><th>Win rate</th><th>Headshots</th><th>ADR</th><th>Source</th></tr></thead><tbody id="levels"></tbody></table></div></article>
  </section>
@@ -157,11 +181,11 @@
 
  <!-- Partners -->
  <section id="tab-partners" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Partners</h1><p class="muted">Creators paid per view (/partners). Amounts are in USDT; payouts are sent from your own wallet and written down here.</p></div></header>
-  <article class="bo-card flush"><h2 class="pad">Applications</h2><table class="bo-table"><thead><tr><th>Player</th><th>Channels</th><th>Contact</th><th>Sent</th><th>USDT per 1,000 views</th></tr></thead><tbody id="paApps"></tbody></table></article>
-  <article class="bo-card flush"><h2 class="pad">Videos to count</h2><table class="bo-table"><thead><tr><th>Video</th><th>Partner</th><th>Added</th><th>Views now</th></tr></thead><tbody id="paReview"></tbody></table></article>
-  <article class="bo-card flush"><h2 class="pad">Partners</h2><table class="bo-table"><thead><tr><th>Partner</th><th>Channels</th><th>Contact</th><th class="num">Views</th><th class="num">Paid</th><th class="num">Unpaid</th><th>Rate</th><th></th></tr></thead><tbody id="paList"></tbody></table></article>
-  <article class="bo-card flush"><h2 class="pad">Counted and declined videos</h2><table class="bo-table"><thead><tr><th>Video</th><th>Partner</th><th>Last counted</th><th class="num">Earned</th><th>Views now</th></tr></thead><tbody id="paDone"></tbody></table></article>
+  <header class="page-head"><div><h1>Partners</h1><p class="muted">Creators paid per view (/partners). Amounts are in USDT; payouts are sent from your own wallet and written down here.</p></div></header>
+  <article class="bo-list"><div class="list-head"><h2>Applications</h2></div><div class="scroll"><table class="bo-table"><thead><tr><th>Player</th><th>Channels</th><th>Contact</th><th>Sent</th><th>USDT per 1,000 views</th></tr></thead><tbody id="paApps"></tbody></table></div></article>
+  <article class="bo-list"><div class="list-head"><h2>Videos to count</h2></div><div class="scroll"><table class="bo-table"><thead><tr><th>Video</th><th>Partner</th><th>Added</th><th>Views now</th></tr></thead><tbody id="paReview"></tbody></table></div></article>
+  <article class="bo-list"><div class="list-head"><h2>Partners</h2></div><div class="scroll"><table class="bo-table"><thead><tr><th>Partner</th><th>Channels</th><th>Contact</th><th class="num">Views</th><th class="num">Paid</th><th class="num">Unpaid</th><th>Rate</th><th></th></tr></thead><tbody id="paList"></tbody></table></div></article>
+  <article class="bo-list"><div class="list-head"><h2>Counted and declined videos</h2></div><div class="scroll"><table class="bo-table"><thead><tr><th>Video</th><th>Partner</th><th>Last counted</th><th class="num">Earned</th><th>Views now</th></tr></thead><tbody id="paDone"></tbody></table></div></article>
   <article class="bo-card"><h2>Program</h2><form class="rules" id="paProgram"><label>Smallest view count that earns<input type="number" id="paMinViews" min="0" step="1"></label><label>Payout from, USDT<input type="number" id="paMinPayout" min="0" step="0.01"></label></form>
    <div class="row-actions"><button type="button" class="btn primary" id="paSave">Save program</button><span class="small" id="paMsg" role="status"></span></div></article>
  </section>
@@ -172,13 +196,13 @@
   <article class="bo-list"><div class="scroll"><table class="bo-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Player</th><th>Detail</th></tr></thead><tbody id="logRows"></tbody></table></div></article>
  </section>
  <section id="tab-speed" class="bo-tab" hidden>
-  <header class="bo-head"><div><h1>Speed</h1><p class="muted">How long the server takes, slowest routes first (milliseconds, since the last restart)</p></div></header>
+  <header class="page-head"><div><h1>Speed</h1><p class="muted">How long the server takes, slowest routes first (milliseconds, since the last restart)</p></div></header>
   <div class="bo-grid">
    <article class="bo-card"><h2>Server</h2><div class="kv" id="spServer"></div><p class="muted small" id="spOtel"></p></article>
    <article class="bo-card"><h2>Slowest recent requests</h2><div class="kv" id="spSlow"></div></article>
   </div>
-  <article class="bo-card flush"><table class="bo-table"><thead><tr><th>Route</th><th class="num">Requests</th><th class="num">Median</th><th class="num">95%</th><th class="num">Slowest</th><th class="num">Errors</th></tr></thead><tbody id="spRoutes"></tbody></table></article>
-  <article class="bo-card flush"><table class="bo-table"><thead><tr><th>Outside service</th><th class="num">Calls</th><th class="num">Median</th><th class="num">95%</th><th class="num">Slowest</th><th class="num">Failed</th></tr></thead><tbody id="spCalls"></tbody></table></article>
+  <article class="bo-list"><div class="scroll"><table class="bo-table"><thead><tr><th>Route</th><th class="num">Requests</th><th class="num">Median</th><th class="num">95%</th><th class="num">Slowest</th><th class="num">Errors</th></tr></thead><tbody id="spRoutes"></tbody></table></div></article>
+  <article class="bo-list"><div class="scroll"><table class="bo-table"><thead><tr><th>Outside service</th><th class="num">Calls</th><th class="num">Median</th><th class="num">95%</th><th class="num">Slowest</th><th class="num">Failed</th></tr></thead><tbody id="spCalls"></tbody></table></div></article>
  </section>
 </main>
 </div>

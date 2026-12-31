@@ -11,7 +11,7 @@
 .pk-img{position:absolute;left:6%;top:11px;width:auto;height:214px;filter:drop-shadow(0 12px 14px #0009);transform:rotate(-4deg);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
 .pk-best{position:absolute;right:-3%;top:4px;width:59%;height:auto;filter:drop-shadow(0 14px 12px #000b);transform:rotate(-8deg);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
 .pk-tag{position:absolute;right:18px;bottom:16px;left:47%;display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px}
-.pk-name{grid-column:1/-1;font:italic 38px/.95 SprintDisplay,sans-serif;text-transform:uppercase}
+.pk-name{grid-column:1/-1;font:italic 900 expanded 25px/.95 var(--title);text-transform:uppercase}
 .pk-tag small{white-space:nowrap;color:#d2d2d2;font:600 13px/1.25 Club,sans-serif}
 .pk-price{padding:9px 13px;border-radius:20px;background:#fff;color:#140a04;font:800 15px/1 Club,sans-serif;white-space:nowrap}
 .pk-card:hover .pk-img{transform:rotate(0) scale(1.04)}
@@ -22,7 +22,7 @@
 .pk-back{padding:10px 0;color:#ccc;text-decoration:none}
 .pk-back:hover{color:#fff}
 .pk-stage{container-type:inline-size;height:620px;border-radius:32px;scroll-margin-top:12px}
-.pk-word{position:absolute;inset:0 0 auto;margin:0;padding-top:52px;text-align:center;color:#fff;font:italic min(calc(182cqw/var(--n)),350px)/.8 SprintDisplay,sans-serif;letter-spacing:-.01em;text-transform:uppercase;white-space:nowrap}
+.pk-word{position:absolute;inset:0 0 auto;margin:0;padding-top:52px;text-align:center;color:#fff;font:italic 900 expanded min(calc(120.12cqw/var(--n)),231px)/.8 var(--title);letter-spacing:-.01em;text-transform:uppercase;white-space:nowrap}
 .pk-bag{position:absolute;left:50%;top:32px;width:272px;aspect-ratio:520/880;margin-left:-136px;padding:0;border:0;background:none;cursor:pointer;filter:drop-shadow(0 24px 26px #000b);animation:pk-float 4s ease-in-out infinite alternate}
 .pk-bag:disabled{cursor:default}
 @keyframes pk-float{from{transform:translateY(4px) rotate(-2.5deg)}to{transform:translateY(-6px) rotate(1deg)}}
@@ -62,7 +62,7 @@
 @keyframes pk-turn{to{transform:rotate(1turn)}}
 .pk-win{position:absolute;left:50%;top:4px;width:min(570px,96cqw);height:auto;translate:-50% 0;filter:drop-shadow(0 26px 22px #000c);animation:pk-pop .5s cubic-bezier(.2,.9,.3,1.25)}
 @keyframes pk-pop{from{transform:scale(.45);opacity:0}}
-.pk-won{margin:0;font:italic min(17cqw,86px)/.9 SprintDisplay,sans-serif;text-transform:uppercase;overflow-wrap:anywhere;text-shadow:0 3px 18px #000}
+.pk-won{margin:0;font:italic 900 expanded min(11.22cqw,57px)/.9 var(--title);text-transform:uppercase;overflow-wrap:anywhere;text-shadow:0 3px 18px #000}
 .pk-gun{margin:0 0 4px;color:#e2e2e2;font:700 17px/1.35 Club,sans-serif}
 .pk-note{margin:0;color:#fff;font:700 16px/1.4 Club,sans-serif}
 .pk-acts{display:flex;justify-content:center;gap:10px;width:min(520px,100%);margin-top:4px}
@@ -88,7 +88,7 @@
 .sk-tile.got{outline:3px solid #fff}
 .sk-tiles:not(.mine)>:first-child{grid-area:span 2/span 2}
 .sk-tiles:not(.mine)>:first-child>img{max-width:430px}
-.sk-tiles:not(.mine)>:first-child .sk-name b{font:italic 44px/.95 SprintDisplay,sans-serif;text-transform:uppercase}
+.sk-tiles:not(.mine)>:first-child .sk-name b{font:italic 900 expanded 29px/.95 var(--title);text-transform:uppercase}
 .sk-tiles:not(.mine)>:first-child .sk-name small{font-size:15px}
 .sk-tiles:not(.mine)>:first-child .sk-value{align-self:end;font-size:26px}
 .sk-tiles:not(.mine)>:first-child .sk-chance{font-size:15px}
@@ -119,7 +119,7 @@
  .pk-img{left:50%;top:10px;height:178px;margin-left:-53px}
  .pk-best{right:-6%;top:74px;width:82%}
  .pk-tag{left:14px;right:12px;bottom:12px}
- .pk-name{grid-column:auto;font-size:29px}
+ .pk-name{grid-column:auto;font-size:19px}
  .pk-tag small{grid-row:2;font-size:12px}
  .pk-price{grid-area:1/2/3;padding:9px 11px;font-size:14px}
  .pk-stage{height:548px;border-radius:26px}

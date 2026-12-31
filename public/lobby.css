@@ -2,7 +2,7 @@
    Values are the handoff's final ones (lobby.css, then club.css, then black.css), scoped to this page.
    style.css still styles the account pages and the match room; promo.css styles the banner. */
 /* --pad: the page column is 2400px at most, in the middle of anything wider (cqw: the width of .canvas) */
-:root{--side:222px;--pad:max(clamp(24px,3.1vw,74px),(100cqw - 2400px)/2);--orange:#ff7029;--hot:#ff8849;--mute:#aaa;--bold:800 15px/1.16 Club,Arial,sans-serif;--display:italic 20px/1 SprintDisplay,sans-serif}
+:root{--side:222px;--pad:max(clamp(24px,3.1vw,74px),(100cqw - 2400px)/2);--orange:#ff7029;--hot:#ff8849;--mute:#aaa;--bold:800 15px/1.16 Club,Arial,sans-serif;--display:italic 900 expanded 13px/1 var(--title)}
 body{background:#050505;color:#fafafa}
 :where(#menu,.accountbar,#config,#matches,.info-dialog) :where(button,a){color:inherit;cursor:pointer;border:0;background:none;padding:0;text-decoration:none;font:inherit}
 #menu :focus-visible,.accountbar :focus-visible,#matches :focus-visible,#config .modes button:focus-visible,#mapPick button:focus-visible{outline:2px solid #ff994e;outline-offset:-2px}
@@ -13,7 +13,7 @@ body{background:#050505;color:#fafafa}
 .mark{display:block;width:29px;aspect-ratio:1;flex:none;border-radius:50%;background:conic-gradient(var(--orange) 25%,#fff 0);
  -webkit-mask-image:linear-gradient(90deg,#000 45.5%,transparent 45.5% 54.5%,#000 54.5%),linear-gradient(#000 45.5%,transparent 45.5% 54.5%,#000 54.5%);-webkit-mask-composite:source-in;
  mask-image:linear-gradient(90deg,#000 45.5%,transparent 45.5% 54.5%,#000 54.5%),linear-gradient(#000 45.5%,transparent 45.5% 54.5%,#000 54.5%);mask-composite:intersect}
-#menu .brand,.accountbar .brand{display:flex;align-items:center;gap:8px;font:var(--display);font-size:27px;text-transform:uppercase;letter-spacing:-.5px;color:#fafafa;text-decoration:none}
+#menu .brand,.accountbar .brand{display:flex;align-items:center;gap:8px;font:var(--display);font-size:16px;text-transform:uppercase;letter-spacing:-.02em;color:#fafafa;text-decoration:none}
 
 /* sidebar */
 #menu{position:fixed;inset:12px auto 12px 12px;z-index:8;display:flex;flex-direction:column;width:calc(var(--side) - 12px);height:calc(100dvh - 24px);border-radius:24px;background:#161616;color:#fafafa;overflow:auto;scrollbar-width:thin;scrollbar-color:#3a3a3a transparent}
@@ -91,7 +91,7 @@ body{background:#050505;color:#fafafa}
 #config .modes button[aria-pressed=true]:before{content:"✓";position:absolute;top:9px;left:10px;display:grid;place-items:center;width:19px;height:19px;border-radius:100%;background:#fff;color:#9f3a05;font:900 13px Club,sans-serif}
 #config .modes [data-mode="2"][aria-pressed=true]:before{top:5px;left:5px;width:14px;height:14px;font-size:10px}
 #config .modes button:hover{filter:brightness(1.12)}
-#config .modes strong{font:var(--display);font-size:clamp(20px,2.03cqw,38px);letter-spacing:-.01em;text-shadow:0 1px 4px #0909097a}
+#config .modes strong{font:var(--display);font-size:clamp(13px,1.34cqw,25px);letter-spacing:-.01em;text-shadow:0 1px 4px #0909097a}
 #config .modes button>span:not(.squad){display:block;margin-top:4px;color:#f0edf0;font:600 clamp(10px,.97cqw,16px) Club,sans-serif;text-transform:none;white-space:nowrap}
 .squad{position:absolute;inset:0;z-index:-2;pointer-events:none}
 .squad img{position:absolute;left:75%;top:-5%;height:217%;transform:translateX(-50%);filter:drop-shadow(1px 0 4px #12121244)}
@@ -143,7 +143,7 @@ body{background:#050505;color:#fafafa}
 .mcard .art .x-tag{display:inline-flex;align-items:center;border-radius:999px;position:absolute;right:12px;top:12px;z-index:2;min-height:22px;padding:0 9px 0 7px;background:#0e0e11d9;color:#fff;font:700 11px Club,sans-serif}
 .mcard .spin{background:linear-gradient(115deg,transparent 66%,#ffc66644 66% 70%,transparent 70% 73%,#ffdfac33 73% 77%,transparent 77%),linear-gradient(140deg,#fa4d13,#ff7c1c 58%,#ffab45)}
 .mcard .spin .mark{width:auto;height:51%;background:conic-gradient(#fff 25%,#221a19 0)}
-.mcard .duel{gap:19%;background:linear-gradient(116deg,#191919 48%,var(--orange) 48% 51%,#292929 51%);color:#fff;font:var(--display);font-size:clamp(42px,3.9cqw,60px);text-transform:uppercase}
+.mcard .duel{gap:19%;background:linear-gradient(116deg,#191919 48%,var(--orange) 48% 51%,#292929 51%);color:#fff;font:var(--display);font-size:clamp(27.5px,2.57cqw,39.5px);text-transform:uppercase}
 .mcard .map:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#0006,transparent 55%)}
 .cardbody{display:grid;grid-template-columns:1fr auto;align-items:center;gap:17px;padding:15px 16px 16px}
 .cardbody .line{grid-column:span 2;display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0}
@@ -167,12 +167,12 @@ body{background:#050505;color:#fafafa}
 /* dialogs */
 .info-dialog,.review-dialog{width:min(420px,92vw);max-height:calc(100dvh - 32px);padding:26px;border:0;border-radius:22px;background:#161616;color:#fff;line-height:1.65;overflow:auto}
 .info-dialog::backdrop,.review-dialog::backdrop{background:#000b}
-.info-dialog h2{margin:0 0 16px;font:italic 30px/1 SprintDisplay,sans-serif;text-transform:uppercase}
+.info-dialog h2{margin:0 0 16px;font:italic 900 expanded 20px/1 var(--title);text-transform:uppercase}
 .info-dialog div{white-space:pre-line;color:#bcbcbc;font:500 15px/1.6 Club,sans-serif}
 .info-dialog button{height:42px;margin-top:22px;padding:0 20px;border-radius:40px;background:var(--orange);color:#160b04;font:850 15px/1 Club,sans-serif}
 .info-dialog button:hover{background:var(--hot)}
 .rv-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.rv-head h2{margin:0;font:italic 30px/1 SprintDisplay,sans-serif;text-transform:uppercase}
+.rv-head h2{margin:0;font:italic 900 expanded 20px/1 var(--title);text-transform:uppercase}
 .rv-close{width:36px;height:36px;border:0;border-radius:50%;background:#262626;color:#fafafa;font:400 22px/1 Club,sans-serif;cursor:pointer}
 .rv-close:hover{background:#333}
 .rv-sub{margin-top:8px;color:var(--mute);font:600 14px/1.4 Club,sans-serif}
@@ -208,7 +208,7 @@ body{background:#050505;color:#fafafa}
 .rv-tiles .opt:not([aria-pressed=true]) .coin-ic{background:#4a4a4a;color:#1d1d1d;box-shadow:none;text-shadow:none}
 .rv-tiles .opt:not([aria-pressed=true]):hover .coin-ic{background:#6a6a6a}
 /* tiles with a picture: the modes (the lobby's players) and the 5v5 maps */
-.rv-tiles.pics .opt{display:grid;overflow:hidden;gap:2px;isolation:isolate;align-content:end;justify-content:start;height:92px;padding:0 0 10px 12px;border-radius:13px;background:linear-gradient(145deg,#3d3d3d,#222);color:#fff;font:italic 23px/1 SprintDisplay,sans-serif;text-align:left;text-transform:uppercase;text-shadow:0 1px 4px #000a}
+.rv-tiles.pics .opt{display:grid;overflow:hidden;gap:2px;isolation:isolate;align-content:end;justify-content:start;height:92px;padding:0 0 10px 12px;border-radius:13px;background:linear-gradient(145deg,#3d3d3d,#222);color:#fff;font:italic 900 expanded 15px/1 var(--title);text-align:left;text-transform:uppercase;text-shadow:0 1px 4px #000a}
 .rv-tiles.pics .opt:before{content:"";position:absolute;inset:0;z-index:-2;background:var(--photo,none) var(--at,center/cover) no-repeat}
 .rv-tiles.pics .opt:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#000c,transparent 78%)}
 .rv-tiles.pics .opt:hover:not(:disabled){background:linear-gradient(145deg,#3d3d3d,#222);filter:brightness(1.2)}
@@ -259,7 +259,7 @@ body{background:#050505;color:#fafafa}
  #stakePick .opt{min-width:0;padding:0;font-size:13px}
  #stakePick .amt{gap:3px}
  #stakePick .coin-ic{width:15px;height:15px;font-size:9px}
- .rv-tiles.pics .opt{height:78px;padding:0 0 8px 9px;font-size:18px}
+ .rv-tiles.pics .opt{height:78px;padding:0 0 8px 9px;font-size:13px}
  .rv-tiles.maps3 .opt{height:54px;font-size:16px}
  .lv-strip{padding:4px 2px}
  .lv-strip .fc-lvl{width:29px;height:29px}
@@ -280,7 +280,7 @@ body{background:#050505;color:#fafafa}
 .rv-pay .opt:disabled{background:#242424;color:#8a8a8a;cursor:not-allowed}
 .pt-code{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 6px;padding:14px 16px;border-radius:14px;background:#0d0d0d}
 .pt-code small{display:block;margin-bottom:4px;color:var(--mute);font:650 13px Club,sans-serif}
-.pt-code b{color:var(--orange);font:italic 34px/1 SprintDisplay,sans-serif;letter-spacing:.06em}
+.pt-code b{color:var(--orange);font:italic 900 expanded 22.5px/1 var(--title);letter-spacing:.06em}
 .pt-code button{flex:1 0 auto;max-width:100%;height:42px;padding:0 20px;border:0;border-radius:40px;background:var(--orange);color:#160b04;font:850 15px/1 Club,sans-serif;cursor:pointer;transition:background-color .15s}
 .pt-code button:hover{background:var(--hot)}
 #ptCopied:empty{display:none}
@@ -300,7 +300,7 @@ body{background:#050505;color:#fafafa}
 .pt-or{display:flex;align-items:center;gap:10px;margin:18px 0 10px;color:var(--mute);font:650 13px Club,sans-serif}
 .pt-or:before,.pt-or:after{content:"";flex:1;height:1px;background:#2a2a2a}
 .pt-join{display:flex;gap:8px}
-.pt-join input{flex:1;min-width:0;height:50px;padding:0 20px;border:0;border-radius:50px;outline:0;background:#0d0d0d;color:#fafafa;font:italic 26px/1 SprintDisplay,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+.pt-join input{flex:1;min-width:0;height:50px;padding:0 20px;border:0;border-radius:50px;outline:0;background:#0d0d0d;color:#fafafa;font:italic 900 expanded 17px/1 var(--title);letter-spacing:.14em;text-transform:uppercase}
 .pt-join input:focus{box-shadow:inset 0 0 0 1.5px var(--orange)}
 .pt-join input::placeholder{color:#555}
 .pt-join button{flex:none;height:50px;padding:0 22px;border:0;border-radius:40px;background:#262626;color:#fff;font:750 15px/1 Club,sans-serif;cursor:pointer;transition:background-color .15s}
@@ -454,7 +454,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 .player .add-bot,.player .bot-remove{margin-left:auto;height:28px;padding:0 12px;border-radius:40px;background:#262626;color:#fff;font:750 12px/1 Club,sans-serif;transition:background-color .15s}
 .player .add-bot:hover,.player .bot-remove:hover{background:#363636}
 .player .bot-remove{margin-left:8px;width:32px;padding:0}
-.semi .vs,.stage-final .vs{display:block;color:#a4a19c;font:italic 700 21px/46px SprintDisplay,sans-serif;text-align:center}
+.semi .vs,.stage-final .vs{display:block;color:#a4a19c;font:italic 900 expanded 14px/46px var(--title);text-align:center}
 
 /* under the wheel: who is ready, the button and the stake */
 .stage-go{display:grid;grid-template-columns:1fr minmax(240px,350px) 1fr;align-items:center;gap:clamp(16px,2.4vw,34px);margin:22px 0 0}
@@ -565,10 +565,10 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 .xb-who{display:grid;line-height:1.3}
 .xb-who b,.xb-who .pname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:750 15px/1.3 Club,sans-serif}
 .xb-who small{color:var(--mute);font:650 13px Club,sans-serif}
-.xb-x{font:var(--display);font-size:30px;color:#fff}
+.xb-x{font:var(--display);font-size:20px;color:#fff}
 .xb-row:nth-child(-n+3) :is(.xb-x,.xb-rank){color:var(--hot)}
 .xb-row:first-child:not(.xb-open){background:linear-gradient(100deg,#5a2c15,#1d1613 75%)}
-.xb-row:first-child .xb-x{font-size:38px}
+.xb-row:first-child .xb-x{font-size:25px}
 .xb-none{grid-column:1/-1;padding:20px 16px;border-radius:14px;background:#161616;color:var(--mute);font:650 14px Club,sans-serif}
 .xb-row.xb-open{display:none;background:#0f0f0f}
 .xb-row.xb-open .xb-rank{color:#777}
@@ -619,7 +619,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 @container main (max-width:1160px){
  #config{grid-template-columns:1fr;gap:18px}
  #config .modes{grid-template-columns:repeat(3,1fr)}
- #config .modes strong{font-size:25px}
+ #config .modes strong{font-size:16.5px}
  #config .modes button>span:not(.squad){font-size:12px}
  #config .maps{margin-top:0}
  #config .field{margin-bottom:0}
@@ -649,7 +649,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #tabbar :focus-visible{outline:2px solid #ff994e;outline-offset:-4px;border-radius:12px}
  .canvas{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
  @media(prefers-reduced-motion:reduce){#tabbar,#tabbar.away{transform:none}}
- .accountbar .brand{font-size:22px}
+ .accountbar .brand{font-size:14.5px}
  .accountbar .mark{width:24px}
  .search{display:none}
  #topWallet .balance>span{display:none}
@@ -664,7 +664,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  :root{--pad:12px}
  .canvas>main{padding:0 var(--pad) 30px}
  .accountbar{height:61px;gap:7px}
- .accountbar .brand{font-size:17px;gap:5px}
+ .accountbar .brand{font-size:11px;gap:5px}
  .accountbar .brand .mark{width:18px}
  #topWallet{gap:8px}
  #topWallet .balance{flex-direction:column;align-items:flex-end;justify-content:center;gap:1px;height:36px;padding:0 6px 0 10px;font-size:12px}
@@ -688,7 +688,9 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #config .modes [data-mode="1"] .squad img{left:66%}
  #config .modes button[aria-pressed=true]:before{top:6px;left:6px;width:14px;height:14px;font-size:10px}
  #config .modes [data-mode="2"][aria-pressed=true]:before{top:3px;left:4px;width:12px;height:12px;font-size:9px}
- #config .modes strong{font-size:clamp(15px,4.8vw,23px)}
+ /* the narrower cut: "SpinCounter" is the longest name and has a third of the screen */
+ #config .modes strong{font-size:clamp(11px,3.5vw,15px);font-stretch:87.5%;letter-spacing:-.02em}
+ .rv-tiles.pics .opt{font-size:clamp(11px,3.4vw,15px);font-stretch:87.5%;letter-spacing:-.02em}
  #config .modes button>span:not(.squad){margin-top:3px;font-size:clamp(9px,2.6vw,12px)}
  #config .maps{order:2;gap:4px;grid-template-columns:repeat(3,minmax(0,1fr))}
  #config .maps button{height:50px;border-radius:9px;font-size:12px}
@@ -703,7 +705,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .mcard .art .x-tag{top:8px;right:8px;min-height:18px;padding:0 6px;font-size:9px}
  .lv-range{left:8px;bottom:8px;padding:2px;font-size:9px}
  .lv-range .fc-lvl{width:22px;height:22px}
- .mcard .duel{font-size:29px}
+ .mcard .duel{font-size:19px}
  .cardbody{gap:12px 6px;padding:11px}
  .cardbody h3,.cardbody .price{font-size:clamp(11px,3.4vw,16px)}
  .progress{gap:5px;font-size:10px}
@@ -712,7 +714,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 }
 @media(max-width:410px){.canvas .line h1 svg{display:none}.canvas .line h1{font-size:17px}}
 @media(max-width:375px){
- .accountbar .brand{font-size:15px}
+ .accountbar .brand{font-size:10px}
  #topWallet{gap:5px}
  #topWallet .avatar{width:24px;height:24px}
  #topWallet .deposit{padding:0 9px}

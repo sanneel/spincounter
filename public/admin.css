@@ -1,17 +1,20 @@
-/* Back office: the site's own menu, page head, filters and dialogs (lobby.css, style.css); only the working parts are here.
-   Tables are rows of their own on the page, like the leaderboard. */
+/* Back office: the site's own menu, page head, filters and dialogs (lobby.css, style.css), and the parts it shares with
+   the partner dashboard (dash.css); only the working parts are here. A table is one card with a line between its rows. */
 .bo .accountbar{display:none}
 .bo .canvas>main{display:grid;align-content:start;gap:12px;padding-top:26px}
 .bo-tab{display:grid;gap:12px;min-width:0}
 .bo-tab>*,.bo-grid>*{min-width:0}
 .bo .page-head{margin-bottom:8px}
 .bo .page-head p{max-width:760px}
+.bo .page-head h1+p{margin-top:9px}
 .bo .list-head{margin:20px 0 6px}
 #menu nav.support{display:grid;padding-bottom:12px}
 .bo #menu nav>a,.bo #menu nav>button{height:42px;margin:1px 0}
 .bo #menu .support>*{height:38px}
 .bo .signin{width:min(520px,100%);margin-top:8vh;padding:36px}
-.locked #menu nav:not(.support),.locked #lockNow{display:none}
+.locked #menu nav:not(.support),.locked #lockNow,.locked #tabbar>a{display:none}
+.bo #tabbar{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+@media(min-width:901px){.bo #tabbar{display:none}}
 /* a failed action, on screen wherever the page is scrolled to */
 .bo #error{position:fixed;left:50%;bottom:24px;z-index:9;width:max-content;max-width:min(560px,92vw);margin:0;transform:translateX(-50%);box-shadow:0 14px 40px #000c}
 .scroll{overflow-x:auto;scrollbar-width:thin;scrollbar-color:#333 transparent}
@@ -22,7 +25,7 @@
 .under{display:block;font-size:13px}
 
 .bo-card{padding:22px 24px;border-radius:var(--r-lg);background:var(--surface)}
-.bo-card h2{margin-bottom:12px;font-size:20px}
+.bo-card h2{margin-bottom:14px}
 .bo h3,.bo-dialog h3{margin:0 0 10px;font-size:15px;font-weight:800}
 .card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:14px}
 .card-head h2{margin:0}
@@ -36,12 +39,51 @@ details.bo-card{padding-block:16px}
 .bo summary{cursor:pointer}
 details.bo-card p{margin-top:10px;max-width:110ch}
 
-/* numbers */
-.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
-.kpi{display:grid;align-content:start;gap:4px;padding:20px 22px;border-radius:var(--r-lg);background:var(--surface)}
-.kpi small{color:var(--muted);font-size:14px;font-weight:650}
-.kpi b{font-size:30px;font-weight:840;line-height:1.15;letter-spacing:-.03em}
-.kpi .sub{color:#8a8a8a;font-size:13px;line-height:1.4}
+/* overview: cards with rows, a bar per day, set against actual */
+#tab-overview{gap:14px}
+#tab-overview .strip{margin:0}
+#tab-overview>.page-head{margin-bottom:0}
+.box{min-width:0;padding-bottom:10px;border-radius:20px;background:var(--surface)}
+.box-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;min-height:36px;padding:22px 24px 12px;box-sizing:content-box}
+.line-item{display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:14px;min-height:70px;padding:10px 20px 10px 18px}
+.line-item+.line-item{border-top:1px solid var(--line)}
+.line-item b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:750 15px/1.3 var(--text)}
+.line-item small{display:block;margin-top:3px;color:var(--muted);font:600 13px/1.35 var(--text)}
+.blank{padding:14px 24px 24px;color:var(--muted);font:650 14px/1.5 var(--text)}
+.chart{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:240px;margin:0 24px 12px}
+.chart .blank{padding:0}
+.day{position:relative;appearance:none;padding:0;border:0;background:none;color:var(--ink);cursor:default}
+.day i{position:absolute;left:50%;width:min(24px,68%);transform:translateX(-50%);background:var(--accent);border-radius:4px 4px 0 0}
+.day i.under{background:var(--loss);border-radius:0 0 4px 4px}
+.day b{position:absolute;z-index:1;left:50%;transform:translateX(-50%);font:italic 900 expanded 14px/1 var(--title);white-space:nowrap;opacity:0;transition:opacity .12s}
+.day.show b,.chart .day:hover b,.chart .day:focus-visible b{opacity:1}
+.chart:has(.day:hover,.day:focus-visible) .day b{opacity:0}
+.day:hover i{filter:brightness(1.15)}
+.day span{position:absolute;left:50%;bottom:0;transform:translateX(-50%);color:var(--muted);font:650 13px/1 var(--text);white-space:nowrap}
+.zero{position:absolute;left:0;right:0;height:1px;background:#4a4a4a}
+.versus{display:grid;gap:4px;padding:4px 24px 12px}
+.versus>div{display:grid;grid-template-columns:66px minmax(0,1fr) 58px 92px 76px 88px;align-items:center;gap:12px;min-height:34px}
+.versus.modes>div{grid-template-columns:142px minmax(0,1fr) 44px}
+.t-num{font-size:15px;line-height:1;white-space:nowrap}
+.bars{display:grid;gap:3px}
+.bars i{display:block;height:8px;min-width:2px;border-radius:0 4px 4px 0;background:var(--accent)}
+.bars i.set{background:#6b6b6b}
+.versus em{font:750 14px/1 var(--text);text-align:right}
+.versus small{color:var(--muted);font:600 13px/1 var(--text);white-space:nowrap}
+.versus small~small{text-align:right}
+.key{display:flex;gap:16px;color:var(--ink-2);font:650 13px/1 var(--text)}
+.key span{display:flex;align-items:center;gap:7px}
+.key i{width:10px;height:10px;border-radius:3px;background:var(--accent)}
+.key i.set{background:#6b6b6b}
+.foot-note{padding:0 24px 14px;color:var(--muted);font:600 13px/1.45 var(--text)}
+@container main (max-width:720px){
+ .versus>div{grid-template-columns:54px minmax(0,1fr) 52px 82px}
+ .versus small~small{display:none}
+ .box-head{padding:18px 18px 10px}
+ .chart{margin-inline:18px}
+ .versus,.foot-note{padding-inline:18px}
+}
+
 .kv{display:grid}
 .kv>div{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px;font-size:14px}
 .kv span{color:var(--muted)}
@@ -51,17 +93,16 @@ details.bo-card p{margin-top:10px;max-width:110ch}
 .kv.inline b{text-align:left}
 
 /* tables */
-.bo-table{width:100%;border-collapse:separate;border-spacing:0 5px;font-size:14px}
-.bo-table th{padding:2px 16px 4px;color:var(--muted);font-size:13px;font-weight:650;text-align:left;white-space:nowrap}
-.bo-table td{height:54px;padding:8px 14px;background:var(--surface)}
-/* closes the hairline between two cells at odd zoom levels */
-.bo-table td:not(:last-child){box-shadow:1px 0 var(--surface)}
-.bo-table td:first-child{border-radius:var(--r) 0 0 var(--r)}
-.bo-table td:last-child{border-radius:0 var(--r) var(--r) 0}
-.bo-table td:only-child{border-radius:var(--r)}
+.bo-list>.scroll{border-radius:20px;background:var(--surface)}
+.bo-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+.bo-table th{padding:16px 16px 10px;color:var(--muted);font-size:13px;font-weight:650;text-align:left;white-space:nowrap}
+.bo-table td{height:58px;padding:8px 16px;border-top:1px solid var(--line)}
+.bo-table tbody:first-child tr:first-child td{border-top:0}
+.bo-list :is(th,td):first-child{padding-left:24px}
+.bo-list :is(th,td):last-child{padding-right:24px}
 .bo-table .num{text-align:right;font-variant-numeric:tabular-nums}
 .bo-table tr.click{cursor:pointer}
-.bo-table tr.click:hover td{background:var(--row);box-shadow:none}
+.bo-table tr.click:hover td{background:#1c1c1c}
 .bo-table tr.banned .pl-cell{opacity:.6}
 .bo-table td.empty{height:110px;text-align:center}
 .bo-table .acts{white-space:nowrap;text-align:right}
@@ -71,9 +112,7 @@ details.bo-card p{margin-top:10px;max-width:110ch}
 .pl-cell small{font-size:12px}
 .linkish{padding:0;border:0;background:none;color:var(--ink);font:750 14px var(--text);text-align:left;cursor:pointer}
 .linkish:hover{color:var(--accent-text)}
-/* inside a card or a dialog the rows are a shade lighter than what they stand on */
-.bo-card .bo-table td,.bo-dialog .bo-table td{height:auto;padding:4px 12px;background:none;box-shadow:none}
-.bo-dialog .bo-table{border-spacing:0}
+.bo-card .bo-table td{height:auto;padding:4px 12px;border:0}
 .bo-dialog .bo-table td{padding:8px 12px 8px 0;font-size:13px}
 
 /* labels */
@@ -128,7 +167,7 @@ form.rules{grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
 .pays{color:var(--muted)}
 
 /* questions to the host */
-.review-dialog#ask h2{font-size:28px}
+.review-dialog#ask h2{font-size:19px}
 #ask .rv-facts dd{min-width:0;overflow-wrap:anywhere}
 .ask-field{display:grid;gap:8px;margin:18px 0;color:var(--muted);font:650 14px/1.4 var(--text)}
 .ask-field input{width:100%}
@@ -143,7 +182,9 @@ form.rules{grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
 .bo-dialog{width:min(1040px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:26px;border:0;border-radius:22px;background:var(--surface);color:var(--ink);overflow:auto}
 .bo-dialog::backdrop{background:#000b}
 .bo-dialog .pl-who .avatar{width:52px;height:52px;font-size:18px}
-.bo-dialog h2{font-size:24px}
+.bo-dialog h2{font-size:18px}
+/* a player's name as they write it */
+.bo-dialog .pl-who h2{text-transform:none}
 .bo-dialog .link{margin-left:8px;font-size:13px}
 .bo-dialog .flag-note{margin:14px 0 0}
 .pd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr));gap:10px;margin:18px 0}
@@ -156,17 +197,13 @@ form.rules{grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
 .pd-actions{display:flex;flex-wrap:wrap;gap:8px}
 .bo-dialog .pd-actions input{flex:1 1 220px;border-radius:999px}
 
-@media (max-width:1500px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:1180px){.bo-grid.wide-left{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:900px){
- .bo .accountbar{display:flex;justify-content:space-between}
+ .bo .accountbar{display:flex}
  .bo .canvas>main{padding-top:4px}
 }
 @media (max-width:640px){
  .bo-card{padding:18px}
- .kpis{grid-template-columns:1fr 1fr;gap:8px}
- .kpi{padding:16px}
- .kpi b{font-size:24px}
  .bo-dialog{padding:18px}
  .bo-table td{padding:8px 12px}
 }

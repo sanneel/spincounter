@@ -284,7 +284,7 @@ test('a database with sandbox deposits cannot be started live',t=>{
 
 test('the deposit window is served and loaded by the lobby and the wallet page, before the wallet script that uses it',async t=>{
  const {app}=await setup(t),base='http://127.0.0.1:'+app.server.address().port,page=async p=>{const r=await fetch(base+p);assert.equal(r.status,200,p);return r.text();};
- assert.ok((await page('/deposit.css')).includes('/fonts/exo2-latin-var.woff2'));await page('/fonts/exo2-latin-var.woff2');assert.match(await page('/deposit.js'),/spinDeposit/);assert.match(await page('/qr.js'),/spinQr/);
+ assert.match(await page('/deposit.js'),/spinDeposit/);assert.match(await page('/qr.js'),/spinQr/);
  const wallet=await page('/wallet');
  for(const html of [wallet,await page('/')])assert.ok(html.indexOf('src="/qr.js')>0&&html.indexOf('src="/qr.js')<html.indexOf('src="/deposit.js'));
  assert.ok(wallet.includes('href="/deposit.css'));assert.ok((await page('/site.css')).includes(await page('/deposit.css')));

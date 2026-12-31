@@ -2,7 +2,7 @@
 .db-dialog{width:min(580px,94vw);max-height:calc(100dvh - 32px);padding:26px 26px 22px;border:0;border-radius:24px;color:#fff;overflow:hidden auto;text-align:center;
  background:radial-gradient(80% 55% at 50% 38%,#ff70293a,transparent 70%),#161616}
 .db-dialog::backdrop{background:#000c}
-.db-dialog h2{margin:0;font:italic 30px/1 SprintDisplay,sans-serif;text-transform:uppercase}
+.db-dialog h2{margin:0;font:italic 900 expanded 20px/1 var(--title);text-transform:uppercase}
 .db-close{position:absolute;right:16px;top:16px;width:36px;height:36px;border:0;border-radius:50%;background:#262626;color:#fafafa;font:400 22px/1 Club,sans-serif;cursor:pointer}
 /* three packs side by side; --glow is each pack's colour */
 .db-packs{display:flex;justify-content:center;gap:clamp(8px,3vw,22px);margin:26px 0 10px;padding-top:34px}

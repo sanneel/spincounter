@@ -138,6 +138,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   logs:db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?'),
   logsFor:db.prepare('SELECT * FROM admin_log WHERE target=? ORDER BY id DESC LIMIT ?'),
   house:db.prepare("SELECT COALESCE(SUM(amount),0) AS net,COUNT(*) FILTER(WHERE kind='house') AS n FROM ledger WHERE user='#house' AND at>=?"),
+  houseDays:db.prepare("SELECT at/86400000 AS day,SUM(amount) AS net FROM ledger WHERE user='#house' AND at>=? GROUP BY at/86400000"),
   volume:db.prepare("SELECT COALESCE(SUM(-amount),0) AS staked FROM ledger WHERE kind='stake' AND at>=? AND user NOT LIKE '7656119000001%'"),
   backs:db.prepare("SELECT COALESCE(SUM(amount),0) AS back FROM ledger WHERE kind='stake_back' AND at>=? AND user NOT LIKE '7656119000001%'"),
   resultCount:db.prepare("SELECT kind,format,COUNT(*) AS n FROM results WHERE finished>=? AND id NOT LIKE 'demo-%' GROUP BY kind,format"),
@@ -279,6 +280,8 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
     matches:q.resultCount.all(since).map(x=>({kind:x.kind,format:x.format,n:x.n})),
     spins:q.spins.all(since).map(x=>({times:x.times,n:x.n,paid:x.paid,pot:x.pot}))};
   },
+  // What the house gained or lost per UTC day; a day is counted from 1970. Days without a change are left out.
+  houseDays:since=>q.houseDays.all(since).map(x=>({day:Number(x.day),net:Number(x.net)})),
   players:({q:term='',filter='all',limit=100}={})=>{const t=String(term).trim();return q.players.all(t,'%'+t+'%',t,filter,filter,filter,limit).map(x=>({user:x.user,name:x.name,avatar:x.avatar,balance:x.balance??0,level:x.level,warning:x.warning?JSON.parse(x.warning):null,tag:x.tag,reviewed:Boolean(x.reviewed),checked:x.checked,banned:x.banned,banAuto:Boolean(x.banAuto),played:x.played,wins:x.wins,net:x.net,lastSeen:x.lastSeen}));},
   flagCounts:()=>{const f=q.flagCounts.get();return {warned:f.warned??0,tagged:f.tagged??0,flagged:f.flagged??0,banned:q.banCount.get().n};},
   // The last finished match both played in, or null.

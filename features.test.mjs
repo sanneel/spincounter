@@ -103,6 +103,7 @@ test('back office: host only; ban stops a player from playing and unban lets the
  const {get,post,users}=await site(t);const [host,b]=users;
  assert.equal((await get('/api/admin/overview',b)).status,404,'others are told it does not exist');
  const ov=(await get('/api/admin/overview',host)).body;
+ assert.equal(ov.days.length,30);assert.ok(ov.days.at(-1).at<=Date.now()&&ov.days.at(-1).at>Date.now()-864e5,'the last bar is today');
  assert.ok(Math.abs(ov.wheel.rtp-0.9)<1e-9);assert.equal(ov.flags.tagged,1);assert.equal(ov.sources.faceit,'fixture');
  const flagged=(await get('/api/admin/players?filter=flagged',host)).body.players;
  assert.deepEqual(flagged.map(p=>p.user),[IDS[5]]);

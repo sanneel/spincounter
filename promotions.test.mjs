@@ -59,6 +59,10 @@ test('bonus cash-out is capped at cashCap × the bonus; the rest goes back to th
  assert.equal(ledger.balance(A),50+20,'only 2 × 10 becomes cash');
  const house=store.overview(0).house;
  assert.equal(house,-10+(40-500)+480,'grant cost, the spin, and the 480 over the cap back');
+ // the back office draws a bar per day; together they are the same profit
+ const days=store.houseDays(0);
+ assert.equal(days.reduce((n,d)=>n+d.net,0),house);assert.ok(days.every(d=>Math.abs(d.day-Date.now()/DAY)<2));
+ assert.deepEqual(store.houseDays(Date.now()+DAY),[]);
 });
 
 test('bonus expires after its days and goes back to the house',()=>{

@@ -44,9 +44,4 @@ Node 22.13+; `npm ci`, `npm test`. ადგილობრივად: `LOCAL_
 - OpenTelemetry: `OTEL_EXPORTER_OTLP_ENDPOINT` (მაგ. Grafana, Honeycomb, Jaeger collector), გასაღებისთვის `OTEL_EXPORTER_OTLP_HEADERS` (`name=value`), `OTEL_TRACES_SAMPLER_ARG` (0–1, ჩვეულებრივი მოთხოვნების წილი; ნელი და შეცდომიანი ყოველთვის იგზავნება), `OTEL_SERVICE_NAME`.
 
 ## ფონტები
-Barlow Condensed და Exo 2 (OFL, ლათინური), ქართულისთვის BPG Glaho (Besarion Gugushvili), თვითჰოსტინგით `public/fonts`-ში. წყარო: npm `georgian-fonts`; ლიცენზია ეკუთვნის ავტორებს (GPL / OFL / freeware). საჯარო გაშვებამდე გადაამოწმე თითოეული ფონტის პირობები.
-
-## ფონტები
-Barlow Condensed და Inter (OFL, ლათინური), ქართულისთვის BPG Glaho (Besarion Gugushvili), თვითჰოსტინგით `public/fonts`-ში. წყარო: npm `georgian-fonts`; ლიცენზია ეკუთვნის ავტორებს (GPL / OFL / freeware). საჯარო გაშვებამდე გადაამოწმე თითოეული ფონტის პირობები.
-
-ახალი დიზაინი: Archivo (OFL, Google Fonts, `public/fonts/archivo-latin-var.woff2`) და BPG Glaho ქართული სახელებისთვის. ბრენდის ლოგო (`public/logo.svg`) ჩვენი დახატულია. რუკების ფოტოები `public/assets/maps/` © Valve Corporation (counter-strike.net-ისა და Steam-ის CS2 გვერდიდან); საჯარო გაშვებამდე გადაამოწმე Valve-ის პირობები.
+Archivo ტექსტისთვის (`archivo-latin-var.woff2`), მისი განიერი შავი დახრილი ჭრა სათაურებისა და დიდი რიცხვებისთვის (`archivo-wide-italic.woff2`), Noto Sans Georgian ქართულისთვის (`noto-georgian-var.woff2`). ყველა OFL, Google Fonts, `public/fonts`-ში. ბრენდის ლოგო (`public/logo.svg`) ჩვენი დახატულია. რუკების ფოტოები `public/assets/maps/` © Valve Corporation (counter-strike.net-ისა და Steam-ის CS2 გვერდიდან); საჯარო გაშვებამდე გადაამოწმე Valve-ის პირობები.

@@ -14,7 +14,7 @@
 .sc-copy{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 0 0 4.1%}
 .sc-tag{display:none}
 .sc-lead{font:700 1.73cqw Club,sans-serif;margin:0;letter-spacing:-.01em;color:#fff6ed}
-.sc-title{display:flex;align-items:center;gap:2cqw;white-space:nowrap;text-transform:uppercase;font:italic 5cqw/.84 SprintDisplay,sans-serif;margin:1.05cqw 0 0 -.35cqw;transform:rotate(-1.5deg);transform-origin:center left}
+.sc-title{display:flex;align-items:center;gap:2cqw;white-space:nowrap;text-transform:uppercase;font:italic 900 expanded 3.3cqw/.84 var(--title);margin:1.05cqw 0 0 -.35cqw;transform:rotate(-1.5deg);transform-origin:center left}
 .sc-title strong{font:900 9.4cqw/.97 Club,sans-serif;letter-spacing:-.047em;transform:skew(-9deg);
  background:linear-gradient(177deg,#fff5c1 6%,color-mix(in srgb,var(--tone) 54%,#fff3bb) 30%,var(--tone) 63%,color-mix(in srgb,var(--tone) 68%,white) 96%);color:transparent;background-clip:text;-webkit-background-clip:text;-webkit-text-stroke:.075cqw #ffe1afad;
  filter:drop-shadow(0 .16cqw 0 color-mix(in srgb,var(--tone) 65%,#431400)) drop-shadow(0 .24cqw 0 color-mix(in srgb,var(--tone) 46%,#431400)) drop-shadow(0 .39cqw .45cqw #08030077)}
@@ -63,7 +63,7 @@
 @media(max-width:640px){
  #banner{border-radius:18px}
  #banner .sc-stage{height:58cqw}
- #banner .sc-slide .sc-image{width:66%;max-width:none;aspect-ratio:auto;background-size:auto 100%;background-position:50% 0;mask-image:linear-gradient(90deg,transparent,#000 45%)}
+ #banner .sc-slide .sc-image{width:66%;max-width:none;aspect-ratio:auto;background-size:auto 100%;background-position:92% 0;mask-image:linear-gradient(90deg,transparent,#000 45%)}
  #banner .sc-slide .sc-copy{padding:0 0 3cqw 4cqw}
  #banner .sc-lead{max-width:54%;font:700 3.4cqw/1.18 Club,sans-serif;letter-spacing:0}
  #banner .sc-title{display:block;margin:1.5cqw 0 0;transform:rotate(-1deg)}
@@ -138,4 +138,24 @@
  #banner .sc-operator .sc-title strong{font-size:12.6cqw}
  #banner .sc-operator .sc-title span{font-size:5cqw}
  #banner .sc-bottom{flex-direction:column;align-items:flex-start;gap:2.6cqw}
+}
+/* Upright phones: the picture is the whole banner, edge to edge, and the words stand large at its foot. */
+@media(max-width:480px){
+ #banner .sc-stage{height:100cqw}
+ #banner .sc-slide .sc-image{inset:0 0 auto;width:100%;height:69cqw;background-size:cover;background-position:82% 0;mask-image:linear-gradient(#000 58%,transparent)}
+ #banner .sc-slide .sc-copy{justify-content:flex-end;padding:0 0 8.5cqw 4.5cqw}
+ #banner .sc-slide .sc-lead{max-width:none;font-size:4.3cqw;text-shadow:0 1px 6px #000c}
+ #banner .sc-slide .sc-title{display:flex;align-items:center;gap:2.6cqw;margin:1.4cqw 0 0 -.4cqw}
+ #banner .sc-slide .sc-title strong{font-size:16.4cqw}
+ #banner .sc-slide .sc-title span{margin:0;font-size:7.4cqw}
+ #banner .sc-title br{display:inline}
+ #banner .sc-bottom{flex-direction:row;align-items:center;gap:4.5cqw;margin-top:3.6cqw}
+ #banner .sc-cta{height:11.8cqw;padding:0 5.4cqw;font-size:4.2cqw}
+ #banner .sc-cta svg{width:14px}
+ #banner .sc-terms{font-size:3.6cqw}
+ #banner .sc-ui,#banner:has(.sc-operator.active) .sc-ui{left:50%;right:auto;transform:translateX(-50%)}
+ #banner .op-scene{inset:0 0 auto;width:100%;height:72cqw;mask-image:linear-gradient(#000 62%,transparent)}
+ #banner .op-panel{inset:16% -4% 0 30%}
+ #banner .op-wheel{width:52%;left:3.5%;top:4%}
+ #banner .op-portrait{width:74%;left:35%;top:3%}
 }
