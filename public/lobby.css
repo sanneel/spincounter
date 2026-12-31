@@ -117,6 +117,10 @@ body{background:#050505;color:#fafafa}
 @starting-style{#config #partyBtn:not([hidden]){height:0;margin-top:0;opacity:0}}
 @media(prefers-reduced-motion:reduce){#config #partyBtn{transition:none}}
 
+/* the Daily Bonus card above Create table: only where the buttons stand beside the mode cards */
+#config .daily-card{display:none}
+#config .pair{display:contents}
+
 /* 5v5: the host picks the map */
 #config .maps{grid-column:1/-1;display:grid;grid-template-columns:repeat(var(--maps,5),minmax(0,1fr));gap:9px;margin-top:13px}
 #config .maps button{height:76px;border-radius:14px;background:linear-gradient(0deg,#08080adc,transparent),var(--photo,none) center 50%/cover #262626;color:#fff;font:800 16px Club,sans-serif;text-shadow:0 1px 4px #000}
@@ -597,7 +601,27 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .xb-row.xb-open{display:grid;background:#1b1b1b}
  .xb-open :is(i,em){background:#262626}
  .xb-none{background:none;padding:0 0 8px}
+ /* the card takes the height the buttons leave, so the column is as tall as the mode cards */
+ #config{row-gap:8px}
+ #config .modes{grid-row:1/span 2;grid-template-rows:subgrid;align-self:stretch}
+ #config>.deck{grid-area:1/2/span 2;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-end}
+ #config .daily-card:not([hidden]){position:relative;isolation:isolate;display:flex;flex:1 1 0;flex-direction:column;justify-content:center;align-items:start;gap:6px;min-height:0;margin-bottom:9px;padding:0 0 0 16px;overflow:hidden;border-radius:15px;background:radial-gradient(ellipse at 74% 55%,#ff9a3d,#e4570f 36%,#3a1606 84%);color:#fff;text-align:left}
+ #config .daily-card strong{font:italic 900 expanded clamp(14px,1.2cqw,23px)/1 var(--title);text-transform:uppercase;text-shadow:0 1px 5px #3a1606b0}
+ #config .daily-card span{padding:7px 14px;border-radius:30px;background:#fff;color:#111;font:800 13px/1 Club,sans-serif;font-variant-numeric:tabular-nums}
+ #config .daily-card img{position:absolute;z-index:-1;right:14px;top:50%;width:auto;height:92%;transform:translateY(-50%);transition:transform .2s}
+ #config .daily-card:hover img{transform:translateY(-50%) scale(1.06)}
+ #config .daily-card:focus-visible{outline:2px solid #ff9d5d;outline-offset:3px}
+ #config .daily-card.db-ready::after{content:none}
+ /* one row: Party slides open to the left of Challenge a friend, so the height stays */
+ #config .pair{display:flex;margin-top:9px}
+ #config .pair .party-btn{flex:1.7 1 0;min-width:0;margin-top:0}
+ #config .pair #partyBtn{flex-grow:1;margin-right:8px;transition:background-color .15s,flex-grow .28s cubic-bezier(.2,.8,.3,1),margin .28s,opacity .2s,display .28s allow-discrete}
+ #config .pair #partyBtn[hidden]{flex-grow:0;height:42px;margin-right:0}
+ @starting-style{#config .pair #partyBtn:not([hidden]){flex-grow:0;height:42px;margin-right:0;opacity:0}}
+ @media(prefers-reduced-motion:reduce){#config .pair #partyBtn{transition:none}}
 }
+/* big enough to start level with the mode cards instead of their heading */
+@container main (min-width:1480px){#config>.deck{grid-row:2}#config .daily-card:not([hidden]){gap:10px}}
 @container main (min-width:1900px){
  /* the buttons keep up with the bigger mode cards */
  #config .go{height:64px;font-size:23px}

@@ -113,9 +113,12 @@
      <button type="button" data-mode="2"><span class="squad" aria-hidden="true"></span><strong>5v5</strong><span>10 players · Teams</span></button>
     </div>
     <div class="deck">
+     <button type="button" class="daily-card" data-action="daily"><strong>Daily Bonus</strong><span>Open</span><img src="/assets/daily/packs.avif" width="490" height="300" alt="" loading="lazy"></button>
      <button type="button" class="go" id="createBtn" data-icon="plus" aria-haspopup="dialog">Create table</button>
-     <button type="button" class="party-btn" id="partyBtn" data-icon="team" aria-haspopup="dialog"><span id="partyBtnText">Party</span></button>
-     <button type="button" class="party-btn" id="friendsBtn" data-icon="duel" aria-haspopup="dialog"><span>Challenge a friend</span><b class="count" id="friendsCount" hidden></b></button>
+     <div class="pair">
+      <button type="button" class="party-btn" id="partyBtn" data-icon="team" aria-haspopup="dialog"><span id="partyBtnText">Party</span></button>
+      <button type="button" class="party-btn" id="friendsBtn" data-icon="duel" aria-haspopup="dialog"><span>Challenge a friend</span><b class="count" id="friendsCount" hidden></b></button>
+     </div>
     </div>
     <div class="maps" id="mapPick" role="group" aria-labelledby="mapField" hidden><div class="field" id="mapField">Host map</div></div>
    </section>

@@ -56,7 +56,7 @@ const PUBLIC=[
  'logo.svg','hero-ct.webp','hero-t.webp',...['promo/promo-hero','promo/invite','promo/cup','promo/cup-800','promo/topup-mask','promo/topup-mask-800','promo/topup-docks','promo/topup-docks-800','promo/chip-bonus','banners/operator-ember','banners/operator-ember-480'].map(f=>'assets/'+f+'.avif'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
  ...['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>'assets/agents/'+f+'.avif'),
- ...['orange','violet','teal'].map(f=>'assets/daily/pack-'+f+'.avif'),
+ ...['pack-orange','pack-violet','pack-teal','packs'].map(f=>'assets/daily/'+f+'.avif'),
  'assets/partners/poster-1v1.avif',
  ...['dust2','mirage','inferno','nuke','ancient','anubis'].map(f=>'assets/maps/'+f+'.avif'),
  ...['archivo-latin-var','archivo-wide-italic','noto-georgian-var'].map(f=>'fonts/'+f+'.woff2'),

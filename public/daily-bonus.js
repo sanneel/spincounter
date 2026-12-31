@@ -53,7 +53,14 @@
 
  function btn(text,onclick,href){const b=el(href?"a":"button",text,"db-btn");if(href)b.href=href;else{b.type="button";b.onclick=onclick;}return b;}
  function ready(){return Boolean(data?.signedIn&&data.daily?.on&&!data.daily.needsDeposit&&!data.daily.nextAt);}
- function dot(){document.querySelectorAll('[data-action="daily"]').forEach(b=>b.classList.toggle("db-ready",ready()));}
+ function dot(){
+  document.querySelectorAll('[data-action="daily"]').forEach(b=>b.classList.toggle("db-ready",ready()));
+  // the lobby's card: gone while the host has the bonus off, and the time left once today's pack is open
+  const card=document.querySelector(".daily-card"),d=data?.daily;if(!card||!d)return;
+  const min=Math.ceil(((data.signedIn&&d.nextAt||0)-Date.now())/6e4);
+  card.hidden=!d.on;
+  card.querySelector("span").textContent=min>0?"Next in "+Math.floor(min/60)+"h "+min%60+"m":"Open";
+ }
  // /api/promo for the whole page: the daily bonus and the promotions page share one copy, and asks
  // made at the same moment become one request. maxAge: how old (ms) a copy may be; forget() after a change.
  let promoReq=null,promoAt=0;
