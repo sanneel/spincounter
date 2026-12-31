@@ -165,11 +165,14 @@
     const n=list.length,top=list.indexOf(Math.max(...list)),faces=[...list.slice(top),...list.slice(0,top)],colors=sliceColors(segs);
     const svg=svgEl("svg",{viewBox:"-130 -130 260 260"}),turn=drawWheel(svg,faces,colors,null,"opSlices");
     turn.setAttribute("transform","rotate("+-180/n+")");svg.replaceChildren(svg.querySelector("defs"),turn);
-    box.replaceChildren(svg,...faces.map((t,i)=>{
+    // a new element: the wheel and the numbers on it start their turns in the same moment, or the numbers would lean
+    const wheel=box.cloneNode();
+    wheel.append(svg,...faces.map((t,i)=>{
       const label=el("b",times(t),"op-num"+(colors.get(t)[2]?" dark":"")+(n>8?" small":"")),a=i*2*Math.PI/n,r=(n>8?82:73)/2.6;
       label.style.left=(50+r*Math.sin(a)).toFixed(2)+"%";label.style.top=(50-r*Math.cos(a)).toFixed(2)+"%";
       return label;
     }));
+    box.replaceWith(wheel);
   }
   // The wheel, the prize above it and the odds under it. Returns whether the wheel has stopped.
   function renderWheel(t){
