@@ -91,21 +91,19 @@
 .op-panel:before{background:radial-gradient(#3d10004f 1px,transparent 1.3px) 0 0/5px 5px;mask-image:linear-gradient(125deg,#000,transparent 43%,#000)}
 .op-panel:after{background:linear-gradient(112deg,transparent 14%,#ffce6745 14% 16%,transparent 16% 78%,#ffca6b47 78% 85%,transparent 85% 87%,#ffce6745 87% 89%,transparent 89%)}
 .op-wheel,.op-portrait{position:absolute;display:block}
-.op-wheel{width:43%;left:10%;top:3%;filter:drop-shadow(0 .8cqw 1.1cqw #48170182)}
+.op-wheel{width:43%;left:10%;top:3%;aspect-ratio:1;container-type:inline-size;filter:drop-shadow(0 .8cqw 1.1cqw #48170182)}
 .op-scene svg{display:block;overflow:visible;height:auto}
-.op-dial,.op-hub{position:absolute;inset:0;width:100%}
-/* the dial is a layer of its own, so only the picture turns and nothing is drawn again */
-.op-dial{inset:9.090% auto auto 8.333%;width:83.334%;will-change:transform}
-.op-dial :is(path,circle){stroke:#0b0a0a;stroke-width:2.2}
-.op-dial .top>:first-child{fill:#ff6a1a}
-.op-dial .dark>:first-child{fill:#211e1c}
-.op-dial .light>:first-child{fill:#fff3e7}
-.op-dial text{fill:#fff;font-family:Club,sans-serif;font-weight:900;letter-spacing:-.04em;text-anchor:middle;dominant-baseline:central}
-.op-dial .light text{fill:#17120f}
+.op-wheel :is(svg,.op-turn){position:absolute;inset:0;width:100%;height:100%}
+/* what turns, and every number turning back on it, are layers of their own: only the pictures move, nothing is drawn again */
+.op-turn,.op-num{will-change:transform}
+.op-num{position:absolute;translate:-50% -50%;color:#fff;font:900 10cqi/1 Club,sans-serif;letter-spacing:-.03em;-webkit-text-stroke:.8cqi #00000059;paint-order:stroke}
+.op-num.dark{color:#1a1206;-webkit-text-stroke-color:#ffffff40}
+.op-num.small{font-size:5.6cqi}
 #banner:has(.sc-operator.active) .sc-ui{right:60%}
 .op-portrait{width:49%;height:auto;left:38%;top:2%;mask-image:linear-gradient(90deg,transparent,#000 13%,#000 94%,transparent);filter:drop-shadow(-1cqw .2cqw 1cqw #140a0580)}
 @media(prefers-reduced-motion:no-preference){
- .active .op-dial{animation:op-spin 11s infinite}
+ .active .op-turn{animation:op-spin 11s infinite}
+ .active .op-num{animation:op-back 11s infinite}
  .active .op-portrait{animation:op-breathe 7s ease-in-out infinite}
  .sc-slider:has(dialog[open]) .op-scene *{animation-play-state:paused}
 }
@@ -115,10 +113,16 @@
  24%{transform:rotate(-8deg);animation-timing-function:cubic-bezier(.2,.55,.12,1)}
  80%,100%{transform:rotate(1800deg)}
 }
+/* the same turn the other way, for the numbers */
+@keyframes op-back{
+ 0%,20%{transform:rotate(0);animation-timing-function:ease-out}
+ 24%{transform:rotate(8deg);animation-timing-function:cubic-bezier(.2,.55,.12,1)}
+ 80%,100%{transform:rotate(-1800deg)}
+}
 @keyframes op-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.45%)}}
 @container main (max-width:950px){
  .op-scene{width:51%}
- .op-wheel{width:48%;left:3%;top:5%}
+ .op-wheel{width:46%;left:5.5%;top:5%}
  .op-portrait{width:57%;left:36%}
  #banner:has(.sc-operator.active) .sc-ui{right:65%}
 }

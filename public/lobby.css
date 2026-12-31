@@ -47,12 +47,6 @@ body{background:#050505;color:#fafafa}
 .accountbar{display:flex;align-items:center;gap:15px;height:84px;padding:0 var(--pad);font:var(--bold)}
 .accountbar .brand{display:none}
 #tabbar{display:none}
-.search{display:flex;align-items:center;gap:10px;height:44px;padding:0 17px;border-radius:25px;background:#161616;color:var(--mute)}
-.search svg{width:18px;height:18px}
-.search input{width:158px;min-width:0;text-overflow:ellipsis;appearance:none;outline:none;border:0;background:none;color:#fafafa;font:650 14px Club,sans-serif}
-.search input::placeholder{color:#999}
-.search input::-webkit-search-cancel-button{filter:invert(1) brightness(.7)}
-.search:focus-within{box-shadow:0 0 0 2px var(--orange)}
 #topWallet{display:flex;align-items:center;gap:12px;margin-left:auto}
 /* the frame is the border's own background layer */
 #topWallet .balance{display:flex;align-items:center;gap:10px;height:46px;padding:0 12px 0 18px;border:2px solid transparent;border-radius:28px;background:linear-gradient(#171310,#171310) padding-box,linear-gradient(120deg,#ff994e,#ff7029 35%,#5a2c15 75%,#ff7029) border-box;color:#fff;font:var(--bold);white-space:nowrap}
@@ -416,17 +410,17 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 .big-wheel{width:100%;max-width:440px;margin:0 auto;aspect-ratio:1;filter:drop-shadow(0 17px 17px #0009)}
 .big-wheel svg{display:block;width:100%;height:100%;overflow:visible}
 .big-wheel .wheel-rot{transform-origin:0 0}
-.big-wheel .wslice{stroke:#0b0a09;stroke-width:1.6;stroke-linejoin:round}
+:is(.big-wheel,.op-wheel) .wslice{stroke:#0b0a09;stroke-width:1.6;stroke-linejoin:round}
 .big-wheel .wlab{fill:#fff;font-family:Club,sans-serif;font-weight:900;text-anchor:middle;dominant-baseline:middle;letter-spacing:-.5px;paint-order:stroke;stroke:#00000059;stroke-width:2px}
 .big-wheel .wunit{fill:#ffffffd0;font-family:Club,sans-serif;font-weight:800;text-anchor:middle;dominant-baseline:middle;letter-spacing:1.2px}
 .big-wheel .dark .wlab{fill:#1a1206;stroke:#ffffff40}
 .big-wheel .dark .wunit{fill:#1a1206cc}
-.big-wheel .wstud{fill:#ffffffb3}
+:is(.big-wheel,.op-wheel) .wstud{fill:#ffffffb3}
 .big-wheel .gloss{pointer-events:none}
 .big-wheel .face{transition:opacity .5s}
 .stage.landed .big-wheel .face:not(.hit){opacity:.38}
 .big-wheel .face.hit .wslice{stroke:#fff;stroke-width:2.6}
-.big-wheel .pin{fill:#ff6c1c;stroke:#ffd59e;stroke-width:1}
+:is(.big-wheel,.op-wheel) .pin{fill:#ff6c1c;stroke:#ffd59e;stroke-width:1}
 
 /* the semifinals */
 .semi{display:grid;gap:0;min-width:0}
@@ -675,7 +669,6 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  @media(prefers-reduced-motion:reduce){#tabbar,#tabbar.away{transform:none}}
  .accountbar .brand{font-size:14.5px}
  .accountbar .mark{width:24px}
- .search{display:none}
  #topWallet .balance>span{display:none}
  #topWallet .profile{padding:0}
  #topWallet .profile svg{display:none}
@@ -767,9 +760,8 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #menu nav.support{padding:8px 12px 6px}
  #menu .fold{min-height:36px}
 }
-/* small laptops: the menu starts folded (app.js); opened by hand, it leaves no room for the search */
-@container main (max-width:790px){.accountbar .search{display:none}}
-@media(min-width:901px) and (max-width:1200px){.accountbar .search{flex:0 1 215px;width:auto;min-width:46px}#topWallet{flex:none}#topWallet .balance>span,#topWallet .lvl-top small{display:none}#topWallet .deposit{padding:0 16px}}
+/* small laptops: a shorter account bar */
+@media(min-width:901px) and (max-width:1200px){#topWallet{flex:none}#topWallet .balance>span,#topWallet .lvl-top small{display:none}#topWallet .deposit{padding:0 16px}}
 /* narrow phones: the level badge keeps its number, so a big balance with a bonus still fits */
 @media(max-width:440px){#topWallet .lvl-top{padding:0;background:none}#topWallet .lvl-top small{display:none}}
 /* narrow phones: the choices in a pop-up take a second row instead of running out of it */

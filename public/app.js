@@ -88,7 +88,6 @@
   }
   const SVG="http://www.w3.org/2000/svg";
   function svgEl(tag,attrs){const n=document.createElementNS(SVG,tag);for(const [k,v] of Object.entries(attrs||{}))n.setAttribute(k,v);return n;}
-  // The wheel of the SpinCounter room: a metal rim, the faces, the mark in the hub and the pin on top.
   // Every multiple has its own colour, from cool (small prizes) to hot (big ones); the biggest is always SpinCounter orange.
   // [light, dark, dark text]
   const SLICE_COLORS=[["#4f8dff","#1d4ed8"],["#2dd4bf","#0f766e"],["#b47cff","#6d28d9"],["#ff5fa8","#be185d"],["#ffd23f","#c98a00",true],["#4ade80","#15803d",true],["#ff5a5a","#b91c1c"],["#38d5f0","#0e7490"],["#c0f055","#4d7c0f",true],["#f08cff","#a21caf"],["#7dd3fc","#0369a1",true]];
@@ -101,7 +100,7 @@
   // The amount on a slice: "1,250", or "12.5K" from 10,000 up; the unit goes under it.
   const shortAmount = v => v>=10000?(Math.round(v/100)/10).toLocaleString("en-US")+"K":(Math.round(v*100)/100).toLocaleString("en-US");
   // The wheel of the SpinCounter room: a metal rim, a coloured slice for every prize with its amount, the mark in the hub and the pin on top.
-  // `p` prefixes the gradient ids, so the banner's copy and the room's never share one.
+  // `p` prefixes the gradient ids, so the banner's copy and the room's never share one. Without a stake the slices stay bare.
   function drawWheel(svg,faces,colors,stake,p="wheel"){
     const n=faces.length,R=108,g=svgEl("g",{class:"wheel-rot"}),few=n<=8;
     const defs=svgEl("defs");
@@ -115,16 +114,19 @@
       const a0=(i/n)*2*Math.PI-Math.PI/2,a1=((i+1)/n)*2*Math.PI-Math.PI/2,mid=(i+0.5)/n*360,c=colors.get(t);
       const face=svgEl("g",{class:"face"+(c[2]?" dark":"")});face.dataset.i=i;
       face.append(svgEl("path",{d:"M0 0L"+(R*Math.cos(a0)).toFixed(2)+" "+(R*Math.sin(a0)).toFixed(2)+"A"+R+" "+R+" 0 0 1 "+(R*Math.cos(a1)).toFixed(2)+" "+(R*Math.sin(a1)).toFixed(2)+"Z",class:"wslice",fill:"url(#"+ids.get(t)+")"}));
-      const label=shortAmount(stake*t),size=label.length>=5?Math.round(big*0.8):big;
-      // the label's place on the slice; inside it the label turns against the wheel (turnWheel), so it is always upright
-      const at=svgEl("g",{transform:"rotate("+mid.toFixed(2)+") translate(0 "+(ry+8)+") rotate("+(-mid).toFixed(2)+")"}),lab=svgEl("g",{class:"wtext"});
-      const amount=svgEl("text",{x:0,y:-8,class:"wlab","font-size":size});amount.textContent=label;
-      // the SD coin under the amount
-      const cy=size*0.72-6-small*0.35,u=svgEl("g",{class:"wunit"});
-      u.append(svgEl("circle",{cx:0,cy,r:small*0.85,fill:"#ff7029",stroke:"#a63a06","stroke-width":.6}));
-      const d=svgEl("text",{x:0,y:cy+.3,"font-size":small,fill:"#fff","text-anchor":"middle","font-weight":900});d.textContent="$";u.append(d);
-      lab.append(amount,u);at.append(lab);
-      face.append(at,svgEl("circle",{cy:-101,r:1.3,transform:"rotate("+mid.toFixed(2)+")",class:"wstud"}));
+      if(stake!==null){
+        const label=shortAmount(stake*t),size=label.length>=5?Math.round(big*0.8):big;
+        // the label's place on the slice; inside it the label turns against the wheel (turnWheel), so it is always upright
+        const at=svgEl("g",{transform:"rotate("+mid.toFixed(2)+") translate(0 "+(ry+8)+") rotate("+(-mid).toFixed(2)+")"}),lab=svgEl("g",{class:"wtext"});
+        const amount=svgEl("text",{x:0,y:-8,class:"wlab","font-size":size});amount.textContent=label;
+        // the SD coin under the amount
+        const cy=size*0.72-6-small*0.35,u=svgEl("g",{class:"wunit"});
+        u.append(svgEl("circle",{cx:0,cy,r:small*0.85,fill:"#ff7029",stroke:"#a63a06","stroke-width":.6}));
+        const d=svgEl("text",{x:0,y:cy+.3,"font-size":small,fill:"#fff","text-anchor":"middle","font-weight":900});d.textContent="$";u.append(d);
+        lab.append(amount,u);at.append(lab);
+        face.append(at);
+      }
+      face.append(svgEl("circle",{cy:-101,r:1.3,transform:"rotate("+mid.toFixed(2)+")",class:"wstud"}));
       g.append(face);
     });
     const hub=svgEl("g",{class:"wheel-hub"});
@@ -153,20 +155,20 @@
   // "$30–500"
   const moneyRange = (a,b) => money(a)+"–"+money(b).slice(1);
   let wheelFor="",wheelSpun="";
-  // The banner's wheel: the live multiples on a dial in our own colours, the top one under the pin. The numbers belong to the
-  // dial and turn with it (promo.css); every spin ends on a full turn, so at rest they are all upright.
+  // The banner's wheel is the room's: the same slices and colours, with the multiples on them, because no entry is chosen yet.
+  // It rests with the top one under the pin. The labels are elements of their own, so promo.css can turn each of them back
+  // while the wheel spins and they stay upright without drawing anything again.
   let bannerWheelFor="";
   function renderBannerWheel(){
-    const svg=document.querySelector("svg.op-dial"),list=wheelFaces(state?.wheel?.segments),key=list.join();
-    if(!svg||!list.length||bannerWheelFor===key)return;bannerWheelFor=key;
-    const n=list.length,R=108,top=list.indexOf(Math.max(...list)),faces=[...list.slice(top),...list.slice(0,top)],size=n<=4?34:n<=6?30:n<=8?22:15;
-    const at=(deg,r)=>(r*Math.sin(deg*Math.PI/180)).toFixed(2)+" "+(-r*Math.cos(deg*Math.PI/180)).toFixed(2);
-    svg.replaceChildren(...faces.map((t,i)=>{
-      const mid=i*360/n,half=180/n,text=times(t),face=svgEl("g",{class:i?i%2?"dark":"light":"top"});
-      const label=svgEl("text",{"font-size":text.length>3?size*.84:size});["x","y"].forEach((k,j)=>label.setAttribute(k,at(mid,n<=6?70:80).split(" ")[j]));
-      label.textContent=text;
-      face.append(n>1?svgEl("path",{d:"M0 0L"+at(mid-half,R)+"A"+R+" "+R+" 0 0 1 "+at(mid+half,R)+"Z"}):svgEl("circle",{r:R}),label);
-      return face;
+    const box=document.querySelector(".op-turn"),segs=state?.wheel?.segments,list=wheelFaces(segs),key=list.join();
+    if(!box||!list.length||bannerWheelFor===key)return;bannerWheelFor=key;
+    const n=list.length,top=list.indexOf(Math.max(...list)),faces=[...list.slice(top),...list.slice(0,top)],colors=sliceColors(segs);
+    const svg=svgEl("svg",{viewBox:"-130 -130 260 260"}),turn=drawWheel(svg,faces,colors,null,"opSlices");
+    turn.setAttribute("transform","rotate("+-180/n+")");svg.replaceChildren(svg.querySelector("defs"),turn);
+    box.replaceChildren(svg,...faces.map((t,i)=>{
+      const label=el("b",times(t),"op-num"+(colors.get(t)[2]?" dark":"")+(n>8?" small":"")),a=i*2*Math.PI/n,r=(n>8?82:73)/2.6;
+      label.style.left=(50+r*Math.sin(a)).toFixed(2)+"%";label.style.top=(50-r*Math.cos(a)).toFixed(2)+"%";
+      return label;
     }));
   }
   // The wheel, the prize above it and the odds under it. Returns whether the wheel has stopped.
@@ -877,25 +879,23 @@
     window.spinClips?.attach(art,clipFor(t),li);
     return li;
   }
-  const searchTerm = () => by("search").value.toLowerCase().trim();
-  const matchesSearch = (t,term) => !term||["#"+t.no,cardTitle(t),money(t.stake),t.levels?levelText(t.levels):""].join(" ").toLowerCase().includes(term);
   let rowsKey="",filtersBuilt=false;
   function renderLists(){
-    const all=state.tables||[],term=searchTerm();
+    const all=state.tables||[];
     const box=by("kindFilter");
     if(!filtersBuilt){filtersBuilt=true;box.replaceChildren(...LOBBY_TABS.map(([v,label])=>{const b=el("button",label);b.type="button";b.dataset.filter=v;return b;}));}
     for(const b of box.children)b.setAttribute("aria-pressed",String(b.dataset.filter===kindFilter));
     const total=state.lobby.tables;
     set("tablesCount",total);show("tablesCount",total>0);
     // closest to starting first
-    const list=all.filter(t=>inTab(t,kindFilter)&&matchesSearch(t,term)).sort((a,b)=>(a.total-a.taken)-(b.total-b.taken));
-    const key=JSON.stringify([kindFilter,term,list,all.length,total,state.me&&[state.me.balance,state.me.bonus,state.me.faceit?.level],Boolean(state.table),busy]);
+    const list=all.filter(t=>inTab(t,kindFilter)).sort((a,b)=>(a.total-a.taken)-(b.total-b.taken));
+    const key=JSON.stringify([kindFilter,list,all.length,total,state.me&&[state.me.balance,state.me.bonus,state.me.faceit?.level],Boolean(state.table),busy]);
     if(key===rowsKey)return;rowsKey=key;
     if(list.length){by("rows").replaceChildren(...list.map(tableRow));}
     else{
       const li=el("li",undefined,"noresults");
-      if(term||kindFilter!=="all"){
-        li.append(term?"No matches found for “"+by("search").value.trim()+"”.":"No "+LOBBY_TABS.find(([v])=>v===kindFilter)[1]+" matches.");
+      if(kindFilter!=="all"){
+        li.append("No "+LOBBY_TABS.find(([v])=>v===kindFilter)[1]+" matches.");
         const clear=el("button","Clear filters");clear.type="button";clear.dataset.action="reset";li.append(clear);
       }else li.append("No open matches");
       by("rows").replaceChildren(li);
@@ -1270,7 +1270,7 @@
     }
     actionError="";window.scrollTo(0,0);render();
   });
-  /* ---------- the shell: menu, account bar, search and short notes ---------- */
+  /* ---------- the shell: menu, account bar and short notes ---------- */
   const body=document.body,phone=matchMedia("(max-width:900px)"),laptop=matchMedia("(max-width:1200px)");
   const ICONS={
     tables:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -1362,7 +1362,7 @@
         +"\n\nEvery spin can be checked. When a match opens we show a hash of a secret seed; after the spin the seed is shown. The result is HMAC-SHA256(seed, match id), so it was fixed before anyone sat down.");
     },
     safer(){info("Responsible play","18+ only. Set a time and a spending limit before you play, and never chase losses."+(!state?.wallet||state.wallet.testnet?"\n\nSpinCounter runs on test SD (SpinDollar), which have no cash value.":""));},
-    reset(){by("search").value="";kindFilter="all";render();}
+    reset(){kindFilter="all";render();}
   };
   document.addEventListener("click",e=>{
     if(!by("meMenu").hidden&&!e.target.closest("#meMenu"))closeMenu();
@@ -1387,9 +1387,6 @@
   by("createBtn").addEventListener("click",()=>openReview({play:true}));
   // the mode cards play their clip on hover too
   document.querySelectorAll("#config .modes [data-mode]").forEach(b=>window.spinClips?.attach(b,["mode-spincounter","mode-1v1","mode-5v5"][Number(b.dataset.mode)]));
-  // Search narrows the open matches; Enter jumps to them.
-  by("search").addEventListener("input",()=>{if(routeName()==="play"&&!state?.table)renderLists();});
-  by("search").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();toLobby(()=>{render();by("matches").scrollIntoView({behavior:"smooth"});});}});
 
   // A hidden tab is only refreshed for alerts: while the viewer sits at a table that is not over, and every 15s for a
   // challenge when the viewer has friends. A seated player is

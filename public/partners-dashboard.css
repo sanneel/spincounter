@@ -16,7 +16,7 @@
 .note{margin:0 0 16px;padding:13px 18px;border-radius:14px;background:#2a2208;color:#f3e3b0;font:650 14px/1.45 Club,sans-serif}
 .note.bad{background:#2e1218;color:#ff9aa8}
 
-/* account bar: paste a link where the lobby has its search */
+/* account bar: paste a link */
 .pd #menu nav:first-of-type small{margin-top:4px}
 .paste{display:flex;align-items:center;gap:10px;flex:0 1 470px;min-width:0;height:44px;padding:0 5px 0 16px;border-radius:25px;background:#161616}
 .paste i{display:flex;color:var(--mute)}

@@ -58,7 +58,6 @@
 <div class="canvas" id="canvas">
  <header class="accountbar">
   <a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a>
-  <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="search" type="search" aria-label="Search matches" placeholder="Search matches" autocomplete="off"></label>
   <div id="topWallet">
    <a class="lvl-top" id="lvTop" href="#/profile" hidden><small>FACEIT</small><b id="lvTopN"></b></a>
    <div class="balance" id="balanceBox" hidden><span>Balance</span><b id="balance">—</b><em id="balanceBonus" title="Bonus: pays for SpinCounter entries" hidden></em></div>
@@ -89,11 +88,11 @@
    <!-- the first slide is here so it shows with the page; promo.js takes it over and writes the same texts -->
    <div id="banner" class="sc-slider"><div class="sc-stage"><div class="sc-slide sc-operator active">
     <div class="op-scene" aria-hidden="true"><div class="op-panel"></div>
-     <!-- the rim and the hub stand still; app.js draws the live prizes on the dial between them -->
+     <!-- the wheel of the match room (drawWheel in app.js): its ring, hub and pin are written here so they show with the page; app.js adds the slices -->
      <div class="op-wheel">
-      <svg class="op-rim" viewBox="-132 -134 264 264"><defs><linearGradient id="opRim" x2=".35" y2="1"><stop stop-color="#fff3e7"/><stop offset=".2" stop-color="#8d8379"/><stop offset=".5" stop-color="#2f2d2b"/><stop offset=".75" stop-color="#141313"/><stop offset="1" stop-color="#8d8379"/></linearGradient></defs><circle r="125" fill="#0b0a0a"/><circle r="122" fill="#171615" stroke="url(#opRim)" stroke-width="4"/><circle r="114.5" fill="none" stroke="#fff3e7" stroke-width="3" pathLength="360" stroke-dasharray=".8 14.2" stroke-linecap="round"/><circle r="109.5" fill="#101010" stroke="#ff7029" stroke-width="2"/></svg>
-      <svg class="op-dial" viewBox="-110 -110 220 220"></svg>
-      <svg class="op-hub" viewBox="-132 -134 264 264"><circle r="31" fill="#0b0a0a" stroke="url(#opRim)" stroke-width="3"/><path fill="#ff681e" d="M1.8-1.8V-19A19 19 0 0 1 19-1.8Z"/><path fill="#fff3e7" d="M-1.8-1.8H-19A19 19 0 0 1-1.8-19ZM1.8 1.8H19A19 19 0 0 1 1.8 19ZM-1.8 1.8V19A19 19 0 0 1-19 1.8Z"/><path d="M-14-126Q-15.5-131-10.5-131H10.5Q15.5-131 14-126L0-94Z" fill="#ff6c1c" stroke="#fff3e7" stroke-width="2.5"/></svg>
+      <svg viewBox="-130 -130 260 260"><defs><linearGradient id="opRim" x2=".35" y2="1"><stop stop-color="#e0ddd7"/><stop offset=".18" stop-color="#80786e"/><stop offset=".43" stop-color="#373633"/><stop offset=".71" stop-color="#141313"/><stop offset="1" stop-color="#71685f"/></linearGradient></defs><circle r="124" fill="#090909" stroke="#030303" stroke-width="4"/><circle r="121" fill="#181817" stroke="url(#opRim)" stroke-width="3"/><circle r="115.5" fill="none" stroke="#b4aca2" stroke-width="2.4" pathLength="360" stroke-dasharray=".5 3.5"/><circle r="110" fill="#101010" stroke="#ff7627"/></svg>
+      <div class="op-turn"></div>
+      <svg viewBox="-130 -130 260 260"><defs><linearGradient id="opGloss" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".2"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-opacity=".18"/></linearGradient></defs><circle r="108" fill="url(#opGloss)"/><circle r="30" fill="#090909" stroke="url(#opRim)" stroke-width="2.5"/><circle r="26" fill="#191818" stroke="#3c3834" stroke-width=".6"/><path fill="#ff681e" d="M1.5-1.5V-15A15 15 0 0 1 15-1.5Z"/><path fill="#fff3e7" d="M-1.5-1.5H-15A15 15 0 0 1-1.5-15ZM1.5 1.5H15A15 15 0 0 1 1.5 15ZM-1.5 1.5V15A15 15 0 0 1-15 1.5Z"/><path class="pin" d="M-11-124Q-12-128-8-128H8Q12-128 11-124L0-100Z"/></svg>
      </div>
      <img class="op-portrait" alt="" width="900" height="900" fetchpriority="high" sizes="(max-width:640px) 40vw, 26vw" srcset="/assets/banners/operator-ember-480.avif 480w, /assets/banners/operator-ember.avif 900w" src="/assets/banners/operator-ember.avif">
     </div>
