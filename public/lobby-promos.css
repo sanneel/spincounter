@@ -8,15 +8,19 @@
 .promos-grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
 .promo-card{position:relative;isolation:isolate;display:flex;align-items:flex-end;aspect-ratio:16/10;border-radius:22px;overflow:hidden;background:#0b0b0b;transition:transform .2s}
 .promo-card:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff14;pointer-events:none;transition:box-shadow .2s}
-.promo-card:hover{transform:translateY(-3px)}
-.promo-card:hover:after{box-shadow:inset 0 0 0 1.5px var(--orange)}
+.promo-card:focus-within:after{box-shadow:inset 0 0 0 1.5px var(--orange)}
 .promo-art,.promo-banner{position:relative;overflow:hidden;background:#000}
 .promo-art{position:absolute;inset:0;z-index:-1}
 .promo-art:after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 25%,#080504d9 72%,#080504),linear-gradient(90deg,#080504b3,#0000 60%)}
 .promo-art img,.promo-banner img{display:block;width:100%;height:100%;object-fit:cover;object-position:76% 40%}
 .promo-art img[src$=".webp"]{object-position:100% 50%}
 .promo-art img{transition:transform .5s cubic-bezier(.2,.7,.2,1)}
-.promo-card:hover .promo-art img{transform:scale(1.05)}
+@media(hover:hover) and (pointer:fine){
+ .promo-card:hover:after{box-shadow:inset 0 0 0 1.5px var(--orange)}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ .promo-card:hover .promo-art img{transform:scale(1.05)}
+}
 .promo-art.soon img,.promo-banner.soon img{filter:saturate(.75) brightness(.85)}
 .promo-tag{position:absolute;left:16px;top:16px;z-index:1;padding:6px 11px;border-radius:16px;background:#0e0e11d9;color:#fff;font:700 12px Club,sans-serif}
 .promo-text{display:grid;gap:6px;padding:20px}

@@ -197,7 +197,7 @@
   if(busy)return;busy=true;
   const n=gift?1:count,s=stage=fresh(p.id,{demo,rolling:true,quantity:n});draw();
   const view=by("packView"),area=view.querySelector(".cs-stage"),r=area.getBoundingClientRect();
-  if(r.top<0||r.bottom>innerHeight)area.scrollIntoView({block:"center",behavior:still.matches?"auto":"smooth"});
+  if(r.top<document.querySelector(".accountbar").getBoundingClientRect().bottom||r.bottom>innerHeight)area.scrollIntoView({block:"center",behavior:"auto"});
   let got=null;
   try{
    got=demo?{skins:Array.from({length:n},()=>pick(p))}:await post("open",{pack:p.id,rev:p.rev,next:data.next,count:n,gift});

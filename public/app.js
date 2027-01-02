@@ -624,7 +624,7 @@
     });
     if(!rows.length)list.push(el("li","No wheel wins yet today.","xb-none"));
     // the first places still open, shown only next to the open matches
-    for(let i=rows.length+1;i<=5;i++){const li=el("li",undefined,"xb-row xb-open");li.setAttribute("aria-hidden","true");li.append(el("span",i,"xb-rank"),el("i"),el("em"));list.push(li);}
+    if(rows.length)for(let i=rows.length+1;i<=5;i++){const li=el("li",undefined,"xb-row xb-open");li.setAttribute("aria-hidden","true");li.append(el("span",i,"xb-rank"),el("i"),el("em"));list.push(li);}
     by("xbRows").replaceChildren(...list);
   }
 
@@ -1221,7 +1221,7 @@
         if(r.status===401)throw new Error("Please sign in with Steam again.");
         throw new Error(typeof data?.error==="string"&&data.error.length<200?data.error:"That did not work. Try again.");
       }
-      if(["tables","join","play"].includes(route))window.scrollTo({top:0,behavior:"smooth"});
+      if(["tables","join","play"].includes(route))window.scrollTo({top:0,behavior:"auto"});
     }catch(e){actionError=e.message;}
     finally{busy=false;await read();}
   }
@@ -1271,11 +1271,18 @@
       else backToTables();
       return;
     }
-    actionError="";window.scrollTo(0,0);render();
+    // A new route starts in place. Don't scroll through the new page from the old offset.
+    actionError="";render();
+    window.scrollTo({top:0,behavior:"instant"});
+    if(!reduceMotion.matches)by("main").animate([
+      {opacity:.65,translate:"0 6px"},{opacity:1,translate:"none"}
+    ],{duration:185,easing:"cubic-bezier(.2,.75,.3,1)"});
   });
   /* ---------- the shell: menu, account bar and short notes ---------- */
   const body=document.body,phone=matchMedia("(max-width:900px)"),laptop=matchMedia("(max-width:1200px)");
+  const reduceMotion=matchMedia("(prefers-reduced-motion:reduce)");
   const ICONS={
+    up:"M12 20V4m-7 7 7-7 7 7",
     tables:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",
     crate:"M3 8h18v12H3z M5 8l2-4h10l2 4 M10 8v5h4V8 M3 15h7m4 0h7",
@@ -1326,15 +1333,22 @@
   });
   by("tabMenu").addEventListener("click",()=>drawer(!body.classList.contains("drawer")));
   by("shade").addEventListener("click",()=>drawer(false));
-  // Phones: the bottom bar slides away while you scroll down and comes back
-  // as soon as you scroll up or stop scrolling.
+  // Leave wheel and touch scrolling to the browser. Only change the bars at thresholds.
+  const header=document.querySelector(".accountbar"),tabbar=by("tabbar");
+  by("backTop").addEventListener("click",()=>window.scrollTo({top:0,behavior:"auto"}));
+  function updateHeader(y){
+    header.classList.toggle("scrolled",y>8);
+    header.classList.toggle("deep",y>220);
+  }
+  updateHeader(scrollY);
   let lastY=scrollY,barTimer=0;
   addEventListener("scroll",()=>{
+    const y=Math.max(0,scrollY);
+    updateHeader(y);
     if(!phone.matches)return;
-    const y=Math.max(0,scrollY),bar=by("tabbar");
-    if(y>lastY+6){if(y>60)bar.classList.add("away");lastY=y;}
-    else if(y<lastY-6){bar.classList.remove("away");lastY=y;}
-    clearTimeout(barTimer);barTimer=setTimeout(()=>bar.classList.remove("away"),350);
+    if(y>lastY+6){if(y>60)tabbar.classList.add("away");lastY=y;}
+    else if(y<lastY-6||y===0){tabbar.classList.remove("away");lastY=y;}
+    clearTimeout(barTimer);barTimer=setTimeout(()=>tabbar.classList.remove("away"),350);
   },{passive:true});
   phone.addEventListener("change",()=>{drawer(false);updateFold();});
   laptop.addEventListener("change",startFold);
@@ -1382,7 +1396,7 @@
       // a mode in the menu: choose it and show only its matches
       const i=Number(d.sideMode);if(!modeOn(i))return;
       [pick.kind,pick.format]=MODES[i];kindFilter=MODE_TAB[i];
-      toLobby(()=>{render();by("config").scrollIntoView({block:"nearest",behavior:"smooth"});});
+      toLobby(()=>{render();by("config").scrollIntoView({block:"nearest",behavior:"auto"});});
       return;
     }
     if(d.map!==undefined&&n.closest("#mapPick")){pick.map=d.map;render();return;}

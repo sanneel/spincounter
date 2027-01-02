@@ -59,6 +59,7 @@
 <div class="canvas" id="canvas">
  <header class="accountbar">
   <a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a>
+  <button type="button" id="backTop" data-icon="up">Back to top</button>
   <div id="topWallet">
    <a class="lvl-top" id="lvTop" href="#/profile" hidden><small>FACEIT</small><b id="lvTopN"></b></a>
    <div class="balance" id="balanceBox" hidden><span>Balance</span><b id="balance">—</b><em id="balanceBonus" title="Bonus: pays for SpinCounter entries" hidden></em></div>
@@ -136,12 +137,12 @@
 
    <!-- today's biggest wheel wins: next to the open matches on computers, below them on phones -->
    <section id="xboard" class="block" aria-labelledby="xbTitle">
-    <div class="line"><div><h1 id="xbTitle">X Leaderboard</h1><p class="sub">Biggest X today, resets at 00:00 UTC</p></div></div>
+    <div class="line"><div><h1 id="xbTitle" data-icon="cup">X Leaderboard</h1><p class="sub">Biggest X today, resets at 00:00 UTC</p></div></div>
     <ol id="xbRows"></ol>
    </section>
 
    <section id="caseRow" class="block" aria-labelledby="caseTitle" hidden>
-    <div class="line"><h1 id="caseTitle">Cases</h1><a class="cs-chip" href="#/cases">All cases</a></div>
+    <div class="line"><h1 id="caseTitle" data-icon="crate">Cases</h1><a class="cs-chip" href="#/cases">All cases</a></div>
     <div class="cs-grid" id="caseCards"></div>
    </section>
 
