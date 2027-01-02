@@ -68,7 +68,7 @@ const assets=Object.fromEntries([['/','index.html'],['/wallet','wallet.html'],['
 const PACKS_RAW=JSON.parse(readFileSync(new URL('./packs.json',import.meta.url),'utf8'));
 for(const p of PACKS_RAW){
  assets['/assets/cases/'+p.id+'.webp']=['assets/cases/'+p.id+'.webp','image/webp'];
- for(const s of p.skins)assets[s.image]=[s.image.slice(1),'image/webp'];
+ for(const s of p.skins)if(s.image.startsWith('/'))assets[s.image]=[s.image.slice(1),'image/webp'];
 }
 // The lobby's style sheets as one file, in the order they build on each other.
 const LOBBY_CSS=['style','coin','promo','lobby','lobby-promos','daily-bonus','packs','deposit'].map(f=>f+'.css');

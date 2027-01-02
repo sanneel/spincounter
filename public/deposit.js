@@ -6,7 +6,7 @@
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=(text,cls,click)=>{const b=el("button",text,cls);b.type="button";b.onclick=click;return b;};
  // "$10" is SD and gets the coin icon (coin.js); real dollars are "USD", or a $ on its own next to the number
- const money=n=>"$"+Number(n).toLocaleString("en-US");
+ const money=n=>"$"+Number(n).toLocaleString("en-US",{minimumFractionDigits:Number.isInteger(Number(n))?0:2,maximumFractionDigits:2});
  const dollars=n=>{const f=document.createDocumentFragment();f.append(el("i","$"),Number(n).toLocaleString("en-US"));return f;};
  const usd=n=>Number(n).toLocaleString("en-US",{minimumFractionDigits:Number.isInteger(Number(n))?0:2,maximumFractionDigits:2})+" USD";
  const QUICK=[20,50,100,250];

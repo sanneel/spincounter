@@ -28,7 +28,7 @@
   }
   // Money is SD (SpinDollar), written "$10"; coin.js shows the "$" as the orange SD coin.
   // With a wallet switched on, 1 SD = 1 USD in USDC/USDT; in test mode SD have no cash value.
-  const money = n => "$"+(Math.round(n*100)/100).toLocaleString("en-US");
+  const money = n => {const v=Math.round(n*100)/100;return "$"+v.toLocaleString("en-US",{minimumFractionDigits:Number.isInteger(v)?0:2});};
   // "4–7", or "5" for a single level
   const rangeText = l => l.min===l.max?String(l.min):l.min+"–"+l.max;
   const levelText = l => "FACEIT "+rangeText(l);

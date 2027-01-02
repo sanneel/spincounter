@@ -5,7 +5,13 @@ import {createHmac,createHash,randomUUID} from 'node:crypto';
 import {newSeed,seedHash} from './wheel.mjs';
 
 export const CHANCE_TOTAL=100000, PACK_RETURN=0.9, PRICE_DRIFT=1.05, MAX_OPEN=5;
+// where a lasting case stands on the page; limited ones stand under their season
+export const CATEGORIES=['budget','weapons','knives','classic'];
+const round=n=>Math.round(n*100)/100;
 const PRICES_MS=10*60e3, STALE_MS=6*3600e3;
+// The most we pay for a skin worth this much: a little over, since prices move after it is won. 5% of a cheap skin is
+// less than a cent, so a few cents are always allowed.
+export const mostCents=value=>{const c=Math.round(value*100);return Math.max(c+3,Math.floor(c*PRICE_DRIFT));};
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 
 export function parsePacks(raw){
@@ -13,11 +19,12 @@ export function parsePacks(raw){
  return raw.map(p=>{
   if(!/^[a-z]{2,20}$/.test(p.id||'')||names.has(p.id))throw new Error('Every pack needs its own id');
   names.add(p.id);
-  if(!Number.isInteger(p.price)||p.price<1||p.price>1000)throw new Error(p.id+': price must be 1 to 1000');
+  if(typeof p.price!=='number'||round(p.price)!==p.price||p.price<0.1||p.price>1000)throw new Error(p.id+': price must be 0.10 to 1000, in whole cents');
+  if(!CATEGORIES.includes(p.category??'classic'))throw new Error(p.id+': unknown category');
   if(!Array.isArray(p.skins)||p.skins.length<3||new Set(p.skins.map(s=>s.name)).size!==p.skins.length)throw new Error(p.id+': needs at least 3 different skins');
   const until=p.until===undefined?null:Date.parse(p.until);
   if(Number.isNaN(until))throw new Error(p.id+': until must be a date');
-  return {id:p.id,name:p.name,price:p.price,season:p.season||null,until,skins:p.skins.map(s=>({name:s.name,image:s.image,rarity:s.rarity}))};
+  return {id:p.id,name:p.name,price:p.price,category:p.category??'classic',season:p.season||null,until,skins:p.skins.map(s=>({name:s.name,image:s.image,rarity:s.rarity}))};
  });
 }
 
@@ -33,6 +40,16 @@ export function chancesFor(values,price,share=PACK_RETURN){
  const parts=weigh(hi).map(x=>Math.floor(x*CHANCE_TOTAL));
  parts[values.indexOf(low)]+=CHANCE_TOTAL-parts.reduce((x,y)=>x+y,0);
  return parts.every(x=>x>0)?parts:null;
+}
+
+// The chances of a case at today's prices, the dearest skin first. A skin that has become so dear that its chance
+// would be under 1 in 100000 leaves until its price is back. null when the rest cannot give back `share` either.
+export function fitCase(skins,price){
+ for(let list=[...skins].sort((a,b)=>b.value-a.value);list.length>=3;list=list.slice(1)){
+  const chances=chancesFor(list.map(s=>s.value),price);
+  if(chances)return list.map((s,i)=>({...s,chance:chances[i]}));
+ }
+ return null;
 }
 
 export function draw(skins,seed,packId){
@@ -56,13 +73,14 @@ export function parseTradeUrl(url,user){
 export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,playerKey=()=>null,free=null,now:clock=Date.now,log=console}){
  const {db,tx,credit,journal}=store.money;
  db.exec(`
-  CREATE TABLE IF NOT EXISTS skins(id TEXT PRIMARY KEY,user TEXT NOT NULL,pack TEXT NOT NULL,name TEXT NOT NULL,image TEXT NOT NULL,rarity TEXT NOT NULL,price INTEGER NOT NULL,value INTEGER NOT NULL,
+  CREATE TABLE IF NOT EXISTS skins(id TEXT PRIMARY KEY,user TEXT NOT NULL,pack TEXT NOT NULL,name TEXT NOT NULL,image TEXT NOT NULL,rarity TEXT NOT NULL,price NUMERIC NOT NULL,value NUMERIC NOT NULL,
    status TEXT NOT NULL,proof TEXT NOT NULL,trade_url TEXT,order_id TEXT,cost INTEGER,note TEXT,at INTEGER NOT NULL,updated INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS skins_user ON skins(user,at DESC);
   CREATE INDEX IF NOT EXISTS skins_status ON skins(status);
   CREATE INDEX IF NOT EXISTS skins_at ON skins(at);
   CREATE TABLE IF NOT EXISTS pack_seeds(user TEXT PRIMARY KEY,seed TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS trade_urls(user TEXT PRIMARY KEY,url TEXT NOT NULL);`);
+ db.widen?.('skins',['price','value']);
  const q={
   seed:db.prepare('SELECT seed FROM pack_seeds WHERE user=?'),
   setSeed:db.prepare('INSERT INTO pack_seeds(user,seed) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET seed=excluded.seed'),
@@ -86,11 +104,10 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
   loading=(async()=>{
    const open=packs.filter(onSale),cents=await supplier.prices([...new Set(open.flatMap(p=>p.skins.map(s=>s.name)))]);
    offers=open.map(p=>{
-    const skins=p.skins.map(s=>({...s,value:Math.floor((cents.get(s.name)||0)/100)})).filter(s=>s.value>=1).sort((a,b)=>b.value-a.value);
-    const chances=skins.length>=3?chancesFor(skins.map(s=>s.value),p.price):null;
-    if(!chances)return null;
-    const list=skins.map((s,i)=>({...s,chance:chances[i]}));
-    return {id:p.id,name:p.name,price:p.price,season:p.season??null,until:p.until??null,skins:list,average:list.reduce((n,s)=>n+s.value*s.chance,0)/CHANCE_TOTAL,
+    // a skin CSBoard has no price for is not in the case
+    const list=fitCase(p.skins.filter(s=>cents.get(s.name)>0).map(s=>({...s,value:Math.round(cents.get(s.name))/100})),p.price);
+    if(!list)return null;
+    return {id:p.id,name:p.name,price:p.price,category:p.category??'classic',season:p.season??null,until:p.until??null,skins:list,average:list.reduce((n,s)=>n+s.value*s.chance,0)/CHANCE_TOTAL,
      rev:createHash('sha256').update(JSON.stringify(list.map(s=>[s.name,s.value,s.chance]))).digest('hex').slice(0,16)};
    }).filter(Boolean);
    pricedAt=Date.now();
@@ -117,7 +134,7 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
    for(const r of q.by.all('sending')){
     try{
      const o=await supplier.order(r.id,r.order_id);
-     if(o.status==='sent')tx(()=>{move(r,'sent');journal('#house',-Math.ceil((o.cents??r.cost??r.value*100)/100),'skin_sent',r.id);});
+     if(o.status==='sent')tx(()=>{move(r,'sent');journal('#house',-Math.round(o.cents??r.cost??r.value*100)/100,'skin_sent',r.id);});
      else if(o.status==='failed')move(r,'owned','Steam delivery failed. Your skin is back.');
     }catch(e){log.error('[packs] order',r.id.slice(0,8),String(e?.message||e).slice(0,120));}
    }
@@ -135,7 +152,7 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
    if(p.rev!==rev)throw fail(409,'Skin prices have just changed. Look at the new chances first.');
    if(nextHash(user)!==next)throw fail(409,'You just opened a case in another window. Try again.');
    const price=gift?0:p.price;
-   if(store.ledger.balance(user)<price*count)throw fail(409,'Not enough SD');
+   if(store.ledger.balance(user)<round(price*count))throw fail(409,'Not enough SD');
    const seed=q.seed.get(user).seed,now=Date.now(),won=Array.from({length:count},(_,i)=>({id:randomUUID(),...draw(p.skins,seed,drawName(p.id,i))}));
    tx(()=>{
     if(gift)free.use(user,p.id);
@@ -154,7 +171,7 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
    const rows=list.map(id=>own(user,id));
    for(const r of rows)if(r.status!=='owned')throw fail(409,r.status==='sold'?'You already sold that skin':'That skin is on its way to Steam');
    tx(()=>{for(const r of rows){move(r,'sold');credit(user,r.value,'skin_sold',r.id);journal('#house',-r.value,'skin_sold',r.id);}});
-   return {value:rows.reduce((n,r)=>n+r.value,0)};
+   return {value:round(rows.reduce((n,r)=>n+r.value,0))};
   },
   send(user,id,url){
    if(!delivery)throw fail(409,'Sending skins to Steam is not open yet');
@@ -172,7 +189,7 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
   async approve(id){
    const r=q.one.get(String(id||''));if(!r||r.status!=='asked')throw fail(409,'Nobody is waiting for that skin');
    move(r,'sending');
-   try{const o=await supplier.buy({ref:r.id,name:r.name,maxCents:Math.floor((r.value*100+99)*PRICE_DRIFT),tradeUrl:r.trade_url});q.order.run(o.id,o.cents??null,r.id);}
+   try{const o=await supplier.buy({ref:r.id,name:r.name,maxCents:mostCents(r.value),tradeUrl:r.trade_url});q.order.run(o.id,o.cents??null,r.id);}
    catch(e){
     if(!e?.refused)throw fail(502,'The supplier did not answer clearly. The order is being checked.');
     q.move.run('owned','Not available from the supplier right now. Sell it or try again later.',Date.now(),r.id,'sending');

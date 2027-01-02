@@ -76,6 +76,11 @@ export function openPg(url,{ca=null,schema=null,log=console,onFatal=stop,openMs=
    return {get:(...p)=>run(sql,p).rows[0],all:(...p)=>run(sql,p).rows,run:(...p)=>({changes:run(sql,p).count})};
   },
   columns:table=>new Set(run('SELECT column_name AS name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1',[table]).rows.map(c=>c.name)),
+  // Whole-number columns that now hold cents. Done once; the values stay the same.
+  widen(table,names){
+   const whole=new Set(run("SELECT column_name AS name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1 AND data_type='bigint'",[table]).rows.map(c=>c.name));
+   for(const c of names)if(whole.has(c))exec('ALTER TABLE '+table+' ALTER COLUMN '+c+' TYPE NUMERIC');
+  },
   // for the tests: ends the connection as a failover would
   dropConnection:()=>call({op:'drop'},queryMs),
   close(){if(closed)return;try{call({op:'close'},5e3);}catch(e){log.error('[db] close:',e.message);}closed=true;port1.close();void worker.terminate();},

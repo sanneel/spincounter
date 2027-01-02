@@ -25,7 +25,9 @@
   path.setAttribute("d",paths[key]);svg.append(path);return svg;
  }
  function chip(text,href,key){const a=link(text,"cs-chip",href);a.prepend(icon(key));return a;}
- const money=n=>"$"+Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
+ const round=n=>Math.round(n*100)/100;
+ const money=n=>{const v=Math.round(n*100)/100;return "$"+v.toLocaleString("en-US",{minimumFractionDigits:Number.isInteger(v)?0:2});};
+ const sd=n=>money(n).slice(1)+" SD";
  const pct=c=>Number((c/1000).toFixed(c<1000?3:2))+"%";
  const tone=s=>"r-"+s.rarity.toLowerCase().replace(/\W+/g,"-");
  const pic=(src,cls,now)=>{const i=el("img",undefined,cls);i.src=src;i.alt="";if(!now)i.loading="lazy";return i;};
@@ -33,7 +35,7 @@
  const names=n=>{const m=n.match(/^(★ )?(.*?) \| (.*) \((.*?)\)$/);return m?{gun:m[2],skin:m[3].replace(/^[^\x00-\x7f]+ \((.*)\)$/,"$1"),wear:m[4]}:{gun:n,skin:n,wear:""};};
  const still=matchMedia("(prefers-reduced-motion: reduce)");
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
- const sum=list=>list.reduce((n,s)=>n+s.value,0);
+ const sum=list=>round(list.reduce((n,s)=>n+s.value,0));
  const fresh=(pack,more)=>({pack,wins:[],sold:new Set(),note:"",proof:null,demo:false,rolling:false,...more});
  let data=null,off=false,at=0,skew=0,busy=false,count=1,fast=false,stage=fresh(null),sending=null,skinsNote="";
 
@@ -62,7 +64,7 @@
   a.append(box("cs-art",pic(crate(p.id),"cs-crate",eager),pic(best.image,"cs-best")),el("b",p.name,"cs-name"),el("span",money(p.price),"cs-price"));
   if(p.until)a.classList.add("limited");
   if(free)a.append(el("span",free>1?free+" free":"Free","cs-free"));
-  a.setAttribute("aria-label",p.name+" case, "+p.price+" SD, best skin "+best.value+" SD"+(p.until?", limited":"")+(free?", "+free+" free":""));return a;
+  a.setAttribute("aria-label",p.name+" case, "+sd(p.price)+", best skin "+sd(best.value)+(p.until?", limited":"")+(free?", "+free+" free":""));return a;
  }
  // limited cases: the time left by the server's clock; at zero the case leaves the page
  const day=p=>new Date(p.until-1).toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"Asia/Tbilisi"});
@@ -98,6 +100,10 @@
  // so a shared clock is only shown for cases that actually expire together.
  let query="",descending=false;
  const winter=p=>p.season==="New Year special";
+ // the lasting cases by kind, in this order; the same names as CATEGORIES in packs.mjs
+ const KINDS={budget:"Budget",weapons:"Weapon",knives:"Knife and glove",classic:"Classic"};
+ const kindOf=p=>p.until?"limited":p.category;
+ let kind="all";
  function collection(p,featured){
   const sec=el("section",undefined,p.until?"cs-season":"cs-classic"),title=el("h2",p.season||"Limited cases");
   if(p.until){
@@ -108,11 +114,11 @@
    const label=el("span","Limited series","cs-label");label.prepend(icon(winter(p)?"snow":"crate"));
    sec.append(box("cs-banner",label,title,timer(p)));
   }else if(featured){
-   const covers=data.packs.slice(-2).map(x=>pic(crate(x.id),"",true));
-   title.replaceChildren("Classic ",el("span","cases"));
+   const covers=data.packs.filter(x=>x.category===p.category).slice(-2).map(x=>pic(crate(x.id),"",true));
+   title.replaceChildren(KINDS[p.category]+" ",el("span","cases"));
    sec.append(box("cs-armory",title,...covers));
   }else{
-   title.replaceChildren(icon("crate"),"Classic cases");sec.append(title);
+   title.replaceChildren(icon("crate"),KINDS[p.category]+" cases");sec.append(title);
   }
   sec.append(box("cs-grid"));return sec;
  }
@@ -124,40 +130,45 @@
   input.type="search";input.placeholder="Search cases or skins";input.setAttribute("aria-label",input.placeholder);input.value=query;
   search.append(icon("search"),input);sort.prepend(icon("sort"));
   head.append(box("cs-filters",search,sort),links);
+  const kinds=box("filters cs-kinds"),all=[["all","All"],["limited","Limited"],["budget","Budget"],["weapons","Weapons"],["knives","Knives and gloves"],["classic","Classic"]].filter(([id])=>id==="all"||data.packs.some(p=>kindOf(p)===id));
+  kinds.setAttribute("role","group");kinds.setAttribute("aria-label","Kind of case");
+  if(!all.some(([id])=>id===kind))kind="all";
+  for(const [id,name] of all){const b=button(name,"",()=>{kind=id;populate();});b.dataset.kind=id;kinds.append(b);}
   const results=box("cs-collections"),status=el("span","","sr-only");
   status.setAttribute("role","status");
   function populate(){
    sort.classList.toggle("descending",descending);
    sort.title=descending?"Highest price first in each series":"Lowest price first in each series";
    sort.setAttribute("aria-label",sort.title+". Switch order");
+   for(const b of kinds.children)b.setAttribute("aria-pressed",String(b.dataset.kind===kind));
    const term=query.trim().toLowerCase(),groups=new Map();
-   const matches=data.packs.filter(p=>p.name.toLowerCase().includes(term)||p.season?.toLowerCase().includes(term)||p.skins.some(s=>s.name.toLowerCase().includes(term)));
+   const matches=data.packs.filter(p=>kind==="all"||kindOf(p)===kind).filter(p=>p.name.toLowerCase().includes(term)||p.season?.toLowerCase().includes(term)||p.skins.some(s=>s.name.toLowerCase().includes(term)));
    matches.sort((a,b)=>(descending?-1:1)*(a.price-b.price));
-   const featured=!term&&!matches.some(p=>p.until);
+   const featured=!term&&!matches.some(p=>p.until)&&(kind!=="all"?kind:Object.keys(KINDS).find(k=>matches.some(p=>p.category===k)));
    results.classList.toggle("cs-filtered",!!term);
    status.textContent=matches.length+(matches.length===1?" case. ":" cases. ")+sort.title;
    for(const [index,p] of matches.entries()){
-    const key=p.until?p.season+"-"+p.until:"classic";
-    if(!groups.has(key))groups.set(key,collection(p,featured));
+    const key=p.until?p.season+"-"+p.until:p.category;
+    if(!groups.has(key))groups.set(key,collection(p,featured===p.category));
     groups.get(key).querySelector(".cs-grid").append(card(p,index<6));
    }
-   const classic=groups.get("classic");groups.delete("classic");
-   results.replaceChildren(...groups.values());if(classic)results.append(classic);
+   const last=Object.keys(KINDS).filter(k=>groups.has(k)).map(k=>{const sec=groups.get(k);groups.delete(k);return sec;});
+   results.replaceChildren(...groups.values(),...last);
    if(!matches.length){
     const empty=box("cs-empty",el("p",data.packs.length?"No matching cases.":"No cases are available right now.","muted"));
-    if(data.packs.length)empty.append(button("Clear search","cs-chip",()=>{query=input.value="";populate();input.focus();}));
+    if(data.packs.length)empty.append(button("Clear search","cs-chip",()=>{query=input.value="";kind="all";populate();input.focus();}));
     results.append(empty);
    }
   }
   input.oninput=()=>{query=input.value;populate();};
   const active=document.activeElement,restore=active?.matches(".cs-search input");
-  view.replaceChildren(drops(),head,status,results);populate();
+  view.replaceChildren(drops(),head,kinds,status,results);populate();
   if(restore){input.focus({preventScroll:true});input.setSelectionRange(active.selectionStart,active.selectionEnd);}
  }
  function home(){
   const row=by("caseRow");if(!row)return;
   row.hidden=!data?.packs.length;if(row.hidden)return;
-  const limited=data.packs.filter(p=>p.until),items=limited.concat(data.packs.filter(p=>!p.until)).slice(0,8);
+  const limited=data.packs.filter(p=>p.until),items=limited.concat(data.packs.filter(p=>!p.until).sort((a,b)=>a.price-b.price)).slice(0,8);
   const cards=items.map(p=>{
    const a=card(p);
    if(p.until)a.append(el("span","Limited","cs-limited"));
@@ -207,7 +218,7 @@
   finally{
    s.rolling=false;busy=false;
    if(got){s.wins=got.skins;s.proof=got.proof||null;window.spinAlerts?.play(sum(got.skins)>=p.price*n?"won":"end");}
-   draw();by("packSay").textContent=got?(demo?"Demo: ":"You got ")+got.skins.map(x=>x.name+", "+x.value+" SD").join("; "):s.note;
+   draw();by("packSay").textContent=got?(demo?"Demo: ":"You got ")+got.skins.map(x=>x.name+", "+sd(x.value)).join("; "):s.note;
   }
  }
  async function sell(skins){
@@ -228,7 +239,7 @@
   out.append(acts);return out;
  }
  function controls(p){
-  const bar=box("cs-controls"),free=data.free?.[p.id]||0,total=p.price*count;
+  const bar=box("cs-controls"),free=data.free?.[p.id]||0,total=round(p.price*count);
   const sizes=box("cs-count");sizes.setAttribute("role","group");sizes.setAttribute("aria-label","How many cases");
   for(let i=1;i<=(data.max||1);i++){const b=button("x"+i,"",()=>{count=i;draw();view().querySelectorAll(".cs-count button")[i-1].focus();});b.setAttribute("aria-pressed",String(i===count));b.setAttribute("aria-label",i+(i===1?" case":" cases"));b.disabled=busy;sizes.append(b);}
   bar.append(sizes);

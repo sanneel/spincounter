@@ -5,7 +5,7 @@ import {seedHash} from './wheel.mjs';
 import {readFileSync,existsSync} from 'node:fs';
 import {build} from './server.mjs';
 import {makeCsboard,fixtureSupplier} from './csboard.mjs';
-import {parsePacks,makePacks,chancesFor,draw,drawName,parseTradeUrl,CHANCE_TOTAL} from './packs.mjs';
+import {parsePacks,makePacks,chancesFor,fitCase,mostCents,draw,drawName,parseTradeUrl,CHANCE_TOTAL} from './packs.mjs';
 
 const quiet={log(){},error(){},warn(){}},ME='76561198000000101',URL_ME='https://steamcommunity.com/tradeoffer/new/?partner=39734373&token=abcd-123';
 const list=[['Knife',24000],['Sniper',3450],['Rifle',1420],['Smg',610],['Pistol',250]];
@@ -74,6 +74,38 @@ test('chances that moved are shown before anything is paid',async t=>{
  assert.equal(store.ledger.balance(ME),1000);
 });
 
+test('a case for 10 cents: cents are paid, kept and sold back exactly',async t=>{
+ const store=openStore(':memory:',{log:quiet,startBalance:0});t.after(()=>store.close());
+ const cents=new Map([['Gold',207],['Blue',29],['Grey',7],['Sand',3]]),skins=[...cents.keys()].map(name=>({name,image:'/x.webp',rarity:'Mil-Spec'}));
+ const packs=makePacks({store,log:quiet,packs:parsePacks([{id:'penny',name:'Penny',price:.1,category:'budget',skins}]),supplier:{prices:async()=>cents}});
+ await packs.refresh();store.money.tx(()=>store.money.credit(ME,1,'test'));
+ const go=count=>{const v=packs.view(ME);return packs.open(ME,{pack:'penny',rev:v.packs[0].rev,next:v.next,count});};
+ assert.equal(packs.view(ME).packs[0].category,'budget');assert.ok(Math.abs(packs.view(ME).packs[0].average-.09)<.0005);
+ // 3 × 0.10 is 0.30000000000000004 for the computer: a player with 0.30 left can still open three
+ go(5);go(2);assert.equal(store.ledger.balance(ME),.3);go(3);assert.equal(store.ledger.balance(ME),0);
+ assert.throws(()=>go(1),/Not enough SD/);
+ const mine=packs.view(ME).skins,value=mine.reduce((n,s)=>n+Math.round(s.value*100),0)/100;assert.equal(mine.length,10);
+ assert.deepEqual(packs.sell(ME,mine.map(s=>s.id)),{value});assert.equal(store.ledger.balance(ME),value);
+ const sum=user=>Math.round(store.money.db.prepare('SELECT SUM(amount) AS n FROM ledger WHERE user=?').get(user).n*100)/100;
+ assert.equal(sum(ME),value);assert.equal(sum('#house'),Math.round((1-value)*100)/100);
+ for(const price of [.05,.125,'1',0])assert.throws(()=>parsePacks([{...PACK[0],price}]),/price/);
+ assert.throws(()=>parsePacks([{...PACK[0],category:'other'}]),/category/);
+ assert.equal(mostCents(.03),6);assert.equal(mostCents(100),10500);
+});
+
+test('chances follow the prices, and a skin CSBoard no longer has leaves the case',async t=>{
+ const {packs,prices}=await setup(t),look=()=>packs.view(ME).packs[0],back=p=>p.skins.reduce((n,s)=>n+s.value*s.chance,0)/CHANCE_TOTAL;
+ const before=look(),chance=(p,name)=>p.skins.find(s=>s.name===name)?.chance;
+ prices.set('Sniper',6900);await packs.refresh();
+ assert.ok(chance(look(),'Sniper')<chance(before,'Sniper'),'dearer, so rarer');assert.ok(Math.abs(back(look())-9)<.01);
+ prices.delete('Smg');await packs.refresh();
+ assert.deepEqual(look().skins.map(s=>s.name),['Knife','Sniper','Rifle','Pistol']);assert.ok(Math.abs(back(look())-9)<.01);
+ prices.set('Smg',610);await packs.refresh();assert.equal(look().skins.length,5,'it comes back with its price');
+ prices.set('Knife',9e9);await packs.refresh();
+ assert.equal(chance(look(),'Knife'),undefined,'too dear for any chance');assert.ok(Math.abs(back(look())-9)<.01);
+ for(const n of ['Rifle','Smg','Pistol'])prices.delete(n);await packs.refresh();assert.equal(packs.view(ME).packs.length,0);
+});
+
 test('a limited case opens until its last second and its skins stay',async t=>{
  const store=openStore(':memory:',{log:quiet});t.after(()=>store.close());
  let now=1000,asked=[];const limited=parsePacks([...PACK,{...PACK[0],id:'santa',name:'Santa',until:'1970-01-01T00:00:05Z'}]);
@@ -111,7 +143,7 @@ test('sending to Steam: own trade link only, an operator yes, bought once, no se
  assert.throws(()=>packs.sell(ME,skin.id),/on its way/);
  await packs.approve(skin.id);await assert.rejects(packs.approve(skin.id),{code:409});
  assert.equal(calls.length,1);assert.equal(calls[0].ref,skin.id);assert.equal(calls[0].tradeUrl,URL_ME);
- assert.equal(calls[0].maxCents,Math.floor((skin.value*100+99)*1.05));
+ assert.equal(calls[0].maxCents,mostCents(skin.value));
  assert.throws(()=>packs.cancelSend(ME,skin.id),/Too late/);
  await packs.tick();assert.equal(packs.view(ME).skins.length,0);
  assert.throws(()=>packs.sell(ME,skin.id),{code:409});
@@ -141,8 +173,11 @@ test('packs.json: real names, a picture for each, and chances that work at the s
  const raw=JSON.parse(readFileSync(new URL('./packs.json',import.meta.url),'utf8')),prices=fixtureSupplier(raw);
  for(const p of parsePacks(raw)){
   const cents=await prices.prices(p.skins.map(s=>s.name));
-  assert.ok(chancesFor(p.skins.map(s=>Math.floor(cents.get(s.name)/100)),p.price),p.id);
-  for(const f of [...p.skins.map(s=>s.image),'/assets/cases/'+p.id+'.webp'])assert.ok(existsSync(new URL('./public'+f,import.meta.url)),f);
+  const list=fitCase(p.skins.map(s=>({...s,value:cents.get(s.name)/100})),p.price);assert.equal(list?.length,p.skins.length,p.id);
+  assert.ok(Math.abs(list.reduce((n,s)=>n+s.value*s.chance,0)/CHANCE_TOTAL/p.price-.9)<.001,p.id);
+  // other pictures come from Steam, from an address the page is allowed to load
+  for(const s of p.skins)if(!s.image.startsWith('/'))assert.match(s.image,/^https:\/\/community\.akamai\.steamstatic\.com\/economy\/image\/[\w-]+$/);
+  for(const f of [...p.skins.map(s=>s.image).filter(i=>i.startsWith('/')),'/assets/cases/'+p.id+'.webp'])assert.ok(existsSync(new URL('./public'+f,import.meta.url)),f);
  }
 });
 

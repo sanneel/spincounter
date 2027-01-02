@@ -1,7 +1,9 @@
 /* Cases, the page of one case and My skins (packs.js). --c is the case's colour, --r the skin's rarity. */
 .cs-recruit{--c:#8a9a5b}.cs-frost{--c:#4cc3ff}.cs-tiger{--c:#ff6a1f}.cs-breach{--c:#0fa968}.cs-blaze{--c:#e0242c}.cs-dragon{--c:#2f66f0}.cs-phantom{--c:#8a44f4}.cs-eagle{--c:#e0a020}
 .cs-xmas{--c:#e8434b}.cs-ginger{--c:#d98a3a}.cs-lights{--c:#22a860}.cs-gift{--c:#e0283a}.cs-santa{--c:#d8202c}.cs-midnight{--c:#4a5ae8}
-.r-industrial{--r:#5e98d9}.r-mil-spec{--r:#4b69ff}.r-restricted{--r:#8847ff}.r-classified{--r:#d32ce6}.r-covert{--r:#eb4b4b}.r-rare-special{--r:#ffb81c}
+.cs-penny{--c:#b08a55}.cs-pocket{--c:#2f7fb8}.cs-scrap{--c:#8b95a3}.cs-rookie{--c:#e0601c}.cs-glock{--c:#8d5fd3}.cs-deagle{--c:#e39a2d}.cs-sidearm{--c:#c0264a}.cs-spray{--c:#2fb0a4}
+.cs-scout{--c:#2fb4dd}.cs-carbine{--c:#7fb02a}.cs-kalash{--c:#d8202c}.cs-sniper{--c:#2fb573}.cs-shank{--c:#cf6a35}.cs-gloves{--c:#e0509a}.cs-blade{--c:#a9bccb}.cs-crown{--c:#c9305c}
+.r-consumer{--r:#b0c3d9}.r-industrial{--r:#5e98d9}.r-mil-spec{--r:#4b69ff}.r-restricted{--r:#8847ff}.r-classified{--r:#d32ce6}.r-covert{--r:#eb4b4b}.r-rare-special{--r:#ffb81c}
 .cs-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:20px}
 .cs-head h1{margin:0;font:820 clamp(28px,2.6cqw,40px)/1.1 var(--text)}
 .cs-links,.cs-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
@@ -16,6 +18,8 @@
 .cs-search input::placeholder{color:var(--muted)}
 .cs-search:focus-within{border-color:var(--hot)}
 .cs-sort.descending svg{transform:scaleY(-1)}
+.cs-kinds{margin:0 0 20px;overflow-x:auto;scrollbar-width:none}
+.cs-kinds button{flex:none;height:36px;padding:0 16px}
 .cs-empty{display:grid;justify-items:center;gap:16px;padding:60px 20px}
 :is(.cs-chip,.cs-card,.cs-drop,.cs-go,.cs-ghost,.cs-fast,.cs-count button,.cs-fair summary):focus-visible{outline:3px solid #ff994e;outline-offset:2px}
 
@@ -214,6 +218,7 @@
 
 @container main (min-width:1020px){
  .cs-inside .sk-tiles{grid-template-columns:repeat(7,minmax(0,1fr))}
+ .cs-inside .sk-tiles:has(>:nth-child(8)){grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 @container main (min-width:641px) and (max-width:1019px){
  .cs-inside .sk-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
