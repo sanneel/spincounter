@@ -27,6 +27,12 @@ body{background:#050505;color:#fafafa}
 #menu nav>.selected{background:#ff78221a;color:var(--hot)}
 #menu nav>.selected svg{color:inherit}
 #menu nav b{margin-left:auto;padding:4px 7px;border-radius:7px;background:#ff7e2822;font:800 12px Club,sans-serif}
+#menu nav>.nav-cases{height:54px;margin:5px 0;overflow:hidden;background:linear-gradient(90deg,var(--orange),#e4570f 62%,#8f2c08);color:#160b04;font-size:16px;font-weight:800}
+#menu nav>.nav-cases svg{color:inherit}
+#menu nav>.nav-cases:is(:hover,.selected){background:linear-gradient(90deg,var(--hot),var(--orange) 62%,#a8380c);color:#160b04}
+#menu nav>.nav-cases.selected{box-shadow:inset 0 0 0 2px #fff}
+.nav-cases img{position:absolute;right:6px;top:50%;width:74px;height:auto;transform:translateY(-50%);filter:drop-shadow(0 5px 5px #0008);transition:transform .2s}
+.nav-cases:hover img{transform:translateY(-50%) scale(1.08)}
 #menu nav.support{margin-top:auto;padding:15px 12px 8px}
 #menu .support button{height:40px;color:#bcbcbc;font-size:13px}
 #menu .fold{position:sticky;bottom:12px;z-index:1;flex:none;box-shadow:0 0 0 12px #161616;display:flex;align-items:center;justify-content:center;gap:9px;min-height:42px;margin:2px 12px 12px;border-radius:25px;background:#050505;color:#bcbcbc;font:var(--bold);font-size:13px}
@@ -113,6 +119,13 @@ body{background:#050505;color:#fafafa}
 
 /* the Daily Bonus card above Create table: only where the buttons stand beside the mode cards */
 #config .daily-card{display:none}
+#config .cases-cta:not([hidden]){position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:center;align-items:start;gap:8px;min-height:104px;margin-bottom:12px;padding:0 0 0 18px;box-sizing:border-box;overflow:hidden;border-radius:15px;background:radial-gradient(ellipse at 74% 55%,#ff9a3d,#e4570f 36%,#3a1606 84%);color:#fff;text-decoration:none}
+#config .cases-cta strong{font:italic 900 expanded 28px/1 var(--title);text-transform:uppercase;text-shadow:0 1px 5px #3a1606b0}
+#config .cases-cta span{padding:8px 15px;border-radius:30px;background:#fff;color:#111;font:800 14px/1 Club,sans-serif}
+#config .cases-cta img{position:absolute;z-index:-1;right:10px;top:50%;width:min(44%,190px);height:auto;transform:translateY(-50%);filter:drop-shadow(0 8px 8px #0008);transition:transform .2s}
+#config .cases-cta img:nth-of-type(1){right:min(20%,110px);z-index:-2;transform:translateY(-58%) scale(.72)}
+#config .cases-cta:hover img:nth-of-type(2){transform:translateY(-50%) scale(1.06)}
+#config .cases-cta:focus-visible{outline:2px solid #ff9d5d;outline-offset:3px}
 #config .pair{display:contents}
 
 /* 5v5: the host picks the map */
@@ -606,6 +619,13 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #config .daily-card:hover img{transform:translateY(-50%) scale(1.06)}
  #config .daily-card:focus-visible{outline:2px solid #ff9d5d;outline-offset:3px}
  #config .daily-card.db-ready::after{content:none}
+ /* there is room for one card here: Cases when they are on, Daily Bonus when they are off */
+ #config .cases-cta:not([hidden])~.daily-card{display:none}
+ #config .cases-cta:not([hidden]){flex:1 1 0;min-height:0;margin-bottom:9px;padding-left:16px;gap:6px}
+ #config .cases-cta strong{font-size:clamp(18px,1.6cqw,30px)}
+ #config .cases-cta span{padding:7px 13px;font-size:13px}
+ #config .cases-cta img{width:auto;height:104%}
+ #config .cases-cta img:nth-of-type(1){right:24%}
  /* one row: Party slides open to the left of Challenge a friend, so the height stays */
  #config .pair{display:flex;margin-top:9px}
  #config .pair .party-btn{flex:1.7 1 0;min-width:0;margin-top:0}
@@ -631,6 +651,8 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .compact #menu .fold{margin-inline:14px;transform:rotate(180deg)}
  .compact #menu nav{padding-inline:10px}
  .compact #menu nav>a,.compact #menu nav>button{justify-content:center;gap:0;padding:0;font-size:0}
+ .compact .nav-cases svg{display:none}
+ .compact .nav-cases img{position:static;width:58px;transform:none}
 }
 
 /* the page column narrows */

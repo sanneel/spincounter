@@ -25,17 +25,17 @@
 
 /* the list */
 .cs-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.cs-card{position:relative;display:grid;justify-items:center;padding:0 14px 20px;border-radius:20px;background:radial-gradient(75% 55% at 50% 40%,color-mix(in srgb,var(--c) 42%,transparent),transparent),#141414;color:#fff!important;text-align:center;text-decoration:none;overflow:hidden}
+.cs-card{position:relative;display:grid;gap:5px;padding-bottom:16px;border-radius:16px;background:#171717;color:#fff!important;text-decoration:none;overflow:hidden}
 .cs-card:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff12;transition:box-shadow .2s;pointer-events:none}
 .cs-card:hover:after{box-shadow:inset 0 0 0 2px var(--c)}
-.cs-art{position:relative;width:100%;aspect-ratio:1.28}
-.cs-crate{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 16px 14px #000a);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
-.cs-best{position:absolute;left:12%;top:-2%;width:76%;height:auto;opacity:0;transform:translateY(30%) scale(.6);filter:drop-shadow(0 12px 10px #000c);transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .2s}
-.cs-card:is(:hover,:focus-visible) .cs-crate{transform:translateY(12%) scale(.9)}
+.cs-art{position:relative;width:100%;aspect-ratio:1.42;margin-bottom:9px;background:radial-gradient(60% 50% at 50% 62%,color-mix(in srgb,var(--c) 38%,transparent),transparent),linear-gradient(#262626,#5c5c5c);overflow:hidden}
+.cs-crate{position:absolute;left:8%;top:8%;width:84%;height:84%;object-fit:contain;filter:drop-shadow(0 14px 10px #0008);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.cs-best{position:absolute;left:14%;top:0;width:72%;height:auto;opacity:0;transform:translateY(30%) scale(.6);filter:drop-shadow(0 12px 10px #000c);transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .2s}
+.cs-card:is(:hover,:focus-visible) .cs-crate{transform:translateY(14%) scale(.9)}
 .cs-card:is(:hover,:focus-visible) .cs-best{opacity:1;transform:rotate(-6deg)}
-.cs-name{font:800 19px/1.2 Club,sans-serif}
-.cs-price{display:inline-flex;align-items:center;margin-top:10px;padding:9px 18px;border-radius:20px;background:#262626;font:800 16px/1 Club,sans-serif;transition:background .2s,color .2s}
-.cs-card:hover .cs-price{background:var(--orange);color:#140a04}
+.cs-name,.cs-price{padding:0 16px}
+.cs-name{font:700 16px/1.25 Club,sans-serif}
+.cs-price{display:flex;align-items:center;font:800 19px/1.2 Club,sans-serif}
 .cs-free{position:absolute;right:12px;top:12px;padding:7px 12px;border-radius:16px;background:#4fc985;color:#07170e;font:800 13px/1 Club,sans-serif}
 
 /* one case: the stage, then the buttons */
@@ -135,9 +135,9 @@
  .cs-drop img{width:70px}
  .cs-live{width:50px}
  .cs-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .cs-card{padding:0 8px 14px;border-radius:16px}
- .cs-name{font-size:16px}
- .cs-price{padding:8px 14px;font-size:15px}
+ .cs-card{padding-bottom:13px;border-radius:14px}
+ .cs-name,.cs-price{padding:0 13px}
+ .cs-price{font-size:17px}
  .cs-stage{min-height:330px}
  .cs-reels:not(.tall) .cs-cell{width:146px;height:146px}
  .cs-reels:not(.tall) .cs-cell img{width:130px}

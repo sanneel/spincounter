@@ -17,6 +17,9 @@ The site says cases; the code, the database and the settings say packs. A player
 - Demo plays the reel in the browser with the same chances. Nothing is paid and nothing is won.
 - The reel is only for show. The server has already picked the skin, and the skins rolling past are drawn with the same chances. Tap it to skip.
 
+## Pictures
+`public/assets/cases/<id>.webp` is drawn in Blender by `art/cases/case.py`. A new case needs a look of its own in `art/cases/themes.py`; the box, latches and padlock stay the same.
+
 ## Live wins
 The strip on top shows the last 20 skins won, with the player's Steam name. It never holds a SteamID or the id of the skin. `GET /api/drops` is the same list.
 

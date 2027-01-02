@@ -46,6 +46,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `public/wallet.js` | The `/wallet` page for the own-chain money in `crypto/`; without it, `/wallet` goes to the lobby's Wallet |
 | `public/deposit.js`, `public/deposit.css` | The top up window: every link to `/wallet` opens it, except the menu's Wallet link. Its frame is also the withdraw window's. Also the cards in the corner that say how a top-up is doing after the window is closed |
 | `payouts.mjs` | Withdrawal requests for the NOWPayments money; the host sends the coins by hand, or releases an automatic payout |
+| `art/cases/` | Draws the pictures of the cases in Blender: the box in `case.py`, one look per case in `themes.py` |
 | `public/qr.js` | Draws the QR code of a payment address |
 | `public/terms.html` | Terms and Conditions at `/terms`. The owner's text for the planned skins and Points model; do not reword it. The draft notice stays until the site works that way (no wheel, no packs) and the brackets are filled in |
 | `public/packs.js`, `public/packs.css` | Cases: the list, a case with its reel, the row on the home page, My skins. Links with `data-cases` hide when cases are off |
