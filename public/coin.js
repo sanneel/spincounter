@@ -10,7 +10,7 @@
   const frag=document.createDocumentFragment(),parts=String(text).split(/\$(?=\d)/);
   parts.forEach((part,i)=>{
    if(i===0){if(part)frag.append(part);return;}
-   const m=part.match(/^[\d.,]+/),num=document.createElement("span");num.className="amt";
+   const m=part.match(/^\d+(?:,\d{3})*(?:\.\d+)?/),num=document.createElement("span");num.className="amt";
    const ic=document.createElement("i");ic.className="coin-ic";ic.textContent="$";ic.title="SD (SpinDollar)";
    num.append(m[0],ic);frag.append(num,part.slice(m[0].length));
   });

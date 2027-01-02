@@ -355,6 +355,6 @@ export function makePromotions({store,salt,config=()=>DEFAULT_PROMO,now=()=>Date
  const playerAdmin=user=>({bonus:bonusOf(user),offer:offerView(q.offer.get(user)),
   referral:q.referral.get(user)||null,linked:q.linkedTo.all(user)});
 
- return {note,linked,canPlay,publicView,openPack,codeFor,attach,cleanCode,
+ return {note,linked,linkedTo:user=>q.linkedTo.all(user).map(x=>x.user),canPlay,publicView,openPack,codeFor,attach,cleanCode,
   canUseCode,setReferralStatus,payReferrals,voidOffer,expire,onDeposit,onResult,view,adminView,playerAdmin};
 }

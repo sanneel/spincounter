@@ -68,6 +68,14 @@
     return ol;
    },
    rules:p=>window.promoTerms(p,money).ranks},
+  {id:"daily",cat:"cup",title:"Daily Champion",art:"/assets/banners/operator-ember.avif",href:"#/cup/DAILY",
+   mark:()=>"Daily",
+   on:()=>Boolean(window.spinCups?.daily()),
+   big:()=>{const d=window.spinCups.daily();return "Free 1v1 cup"+(d.cup?", "+money(d.cup.prize)+" in prizes":"");},
+   tag:()=>{const d=window.spinCups.daily(),x=d.champion;return x?window.spinCups.crowned(x.name+", "+x.days+(x.days===1?" day":" days")):null;},
+   more:()=>{const c=window.spinCups.daily().cup;if(!c)return null;const p=el("p","","promo-next");
+    if(c.state==="running")p.append("Running now");else {const s=el("span","Next cup in ");s.append(window.spinCups.countdown(c.starts));p.append(s);}
+    p.append(el("span",c.me?.in?"You are in":"Sign up","promo-go"));return p;}},
   {id:"invite",cat:"invite",title:"Invite friends",art:"/assets/promo/invite.avif",
    mark:p=>p.referral.share+"%",
    on:p=>Boolean(p.referral),
@@ -109,13 +117,14 @@
  function art(d,cls){
   const box=el("div","",cls+(d.soon?" soon":""));
   const img=el("img");img.alt="";img.loading="lazy";img.src=d.art;box.append(img);
-  const t=data&&d.tag(data);if(t)box.append(el("span",t,"promo-tag"));
+  const t=data&&d.tag(data);if(t){const s=el("span","","promo-tag");s.append(t);box.append(s);}
   return box;
  }
  function card(d){
-  const a=el("a","","promo-card");a.href="#/promotions/"+d.id;
+  const a=el("a","","promo-card");a.href=d.href||"#/promotions/"+d.id;
   const text=el("div","","promo-text");
   text.append(el("b",d.mark(data),"promo-mark"),el("h2",d.name||d.title),el("p",d.big(data),"promo-line"));
+  const more=d.more?.();if(more)text.append(more);
   a.append(art(d,"promo-art"),text);
   return a;
  }
@@ -132,8 +141,8 @@
  }
  function draw(){
   if(!data)return;
-  const id=location.hash.match(/^#\/promotions\/(\w+)/)?.[1],d=id&&PROMOS.find(x=>x.id===id&&x.on(data));
-  const k=(d?d.id:"list")+"|"+cat+"|"+loadedAt;
+  const id=location.hash.match(/^#\/promotions\/(\w+)/)?.[1],d=id&&PROMOS.find(x=>x.id===id&&!x.href&&x.on(data));
+  const k=(d?d.id:"list")+"|"+cat+"|"+loadedAt+"|"+(id?"":JSON.stringify(window.spinCups?.daily()??null));
   if(k===key)return;key=k;
   by("promosList").hidden=Boolean(d);by("promosDetail").hidden=!d;
   if(d){page(d);return;}

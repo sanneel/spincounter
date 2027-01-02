@@ -629,7 +629,8 @@
   }
 
   /* ---------- profile and matches ---------- */
-  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":/^#\/cases(\/|$)/.test(location.hash)?"cases":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/wallet":"wallet","#/skins":"skins"})[location.hash]||"play";
+  const hashCup=()=>location.hash.match(/^#\/cup\/([A-Za-z0-9]{1,12})$/)?.[1].toUpperCase()||null;
+  const routeName=()=>hashCup()?"cup":location.hash.startsWith("#/promotions")?"promotions":/^#\/cases(\/|$)/.test(location.hash)?"cases":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/wallet":"wallet","#/skins":"skins"})[location.hash]||"play";
   // A table has its own link, #/table/<id>, so it can be shared and the back button means "back to tables".
   const hashTable=()=>location.hash.match(/^#\/table\/([\w-]{8,64})$/)?.[1]||null;
   let seatedIn=null;
@@ -1171,12 +1172,13 @@
     }
     const play=route==="play";
     show("home",play&&!t);show("tableView",play&&Boolean(t));
-    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","cases"].includes(route));show("packView",route==="cases");show("skinsView",Boolean(me)&&route==="skins");show("walletView",Boolean(me)&&route==="wallet");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
+    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","cases","cup"].includes(route));show("packView",route==="cases");show("cupView",route==="cup");show("skinsView",Boolean(me)&&route==="skins");show("walletView",Boolean(me)&&route==="wallet");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();loadXBoard();renderBannerWheel();}
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
     }else if(route==="promotions"){window.spinPromos?.show(Boolean(me));
     }else if(me&&["profile","matches"].includes(route)){renderAccount(route);loadProfile();}
+    window.spinCups?.show(hashCup());window.spinCups?.update(state);
     window.spinDeposit?.follow(Boolean(me&&state.wallet));
     window.spinWallet?.show(route==="wallet"?me:null,Boolean(state.wallet?.withdraw)&&!state.wallet.own);
     window.spinPacks?.show(route,me?.key);
@@ -1226,6 +1228,8 @@
     finally{busy=false;await read();}
   }
 
+  // for cups.js
+  window.spinAct=act;window.spinSeated=seated;
   by("ready").addEventListener("click",()=>act("ready"));
   by("leave").addEventListener("click",()=>act("leave"));
   function backToTables(){
@@ -1419,9 +1423,9 @@
   function poll(){
     if(Date.now()<nextRead)return;
     const sits=Boolean(state)&&seated();
-    const wait=Math.min(30000,(state?.table?2000:document.hidden?15000:4000)*2**Math.min(failures,4));
+    const wait=Math.min(30000,(state?.table||state?.cup?.match||routeName()==="cup"&&!document.hidden?2000:document.hidden&&!state?.cup?15000:4000)*2**Math.min(failures,4));
     nextRead=Date.now()+wait*(0.85+Math.random()*0.3);
-    if(!document.hidden||((sits||state?.me?.friends)&&window.spinAlerts?.wanted()))read();
+    if(!document.hidden||((sits||state?.me?.friends||state?.daily?.cup?.me?.in||state?.cup||routeName()==="cup"&&state?.me)&&window.spinAlerts?.wanted()))read();
   }
   document.addEventListener("visibilitychange",()=>{if(!document.hidden){nextRead=0;poll();}});
   read().then(()=>{if(state){takeReturn();takePlayerHash();}nextRead=Date.now()+2000;if(window.spinAlerts)window.spinAlerts.ticker(poll);else setInterval(poll,500);});

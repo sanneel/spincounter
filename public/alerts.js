@@ -64,6 +64,7 @@
     const now=look(state),was=last,first=!was;
     last={now,me:state?.me?.id??null};
     title(now,state);renderSettings();renderAsk(now,state);
+    cupAlerts(state?.cup);
     for(const c of state?.challenges||[])if(!called.has(c.id)){called.add(c.id);tell("join","1v1 challenge",c.from.name+" challenges you for "+c.stake+" SD.");}
     if(!now||now.t.id!==was?.now?.t.id){done=new Set();remindAt=joinAt=0;}
     if(!now){
@@ -91,9 +92,23 @@
     }
     return null;
   }
+  // A cup: check-in opens, is about to close, and every match that has a server.
+  const cupSaid=new Set(),sayOnce=(key,...words)=>{if(cupSaid.has(key))return;cupSaid.add(key);tell(...words);};
+  function cupAlerts(c){
+    if(!c)return;
+    const m=c.match,left=m?.joinLeft??null;
+    if(c.checkin){
+      const min=Math.ceil((c.closes-Date.now())/60e3);
+      sayOnce("in "+c.code+c.closes,"ready","Cup check-in is open",c.name+": check in within "+min+" min or you lose your seat.");
+      if(min<=3)sayOnce("late "+c.code+c.closes,"ready","Check in now",c.name+": "+min+" min left.");
+    }else if(m?.state==="joining"&&m.address){
+      sayOnce("join "+c.code+m.key,"join","Join the server",c.name+", "+m.label+(m.opponent?" against "+m.opponent.name:"")+(left!==null?": you have "+clock(left)+" to join.":"."));
+      if(left!==null&&left<=LAST_MINUTE&&left>0)sayOnce("last "+c.code+m.key,"join",left+" seconds left to join",c.name+": a player who is not on the server loses the match.");
+    }
+  }
   function title(now,state){
     const call=state?.challenges?.[0];
-    let text=call?call.from.name+" challenges you":"";
+    let text=call?call.from.name+" challenges you":state?.cup?.checkin?"Check in":state?.cup?.match?.state==="joining"&&state.cup.match.address?"Join the server":state?.cup?.match?.live?.join(" : ")||"";
     if(now){
       const {t,cur}=now,live=cur?.live||t.matches?.find(m=>m.live&&m.state==="live")?.live;
       if(now.ready)text="Press Ready, "+t.readyLeft+" s";

@@ -249,5 +249,7 @@ export function makePartners({store,fetcher=fetch,program=()=>DEFAULT_PROGRAM,no
   partners:q.list.all().map(p=>({user:p.user,name:p.name??null,status:p.status,channels:JSON.parse(p.channels),contact:p.contact,code:p.code,share:p.share,...crowd(p.user),rate:p.rate,address:p.address,note:p.note,applied:p.applied,...money(p.user)})),
   videos:q.videosAdmin.all().map(v=>({...videoRow(v),user:v.user,name:v.name??null}))});
 
- return {useCode,hasCode,creatorOf,onResult,apply,addVideo,removeVideo,setAddress,view,decide,count,declineVideo,pay,adminView,waiting:()=>q.waiting.get().n,status:user=>q.get.get(user)?.status??null};
+ // The code of an approved partner, for a cup that belongs to them.
+ const codeOf=user=>{const p=q.get.get(user);return p?.status==='approved'&&p.code?{code:p.code}:null;};
+ return {useCode,hasCode,creatorOf,codeOf,onResult,apply,addVideo,removeVideo,setAddress,view,decide,count,declineVideo,pay,adminView,waiting:()=>q.waiting.get().n,status:user=>q.get.get(user)?.status??null};
 }
