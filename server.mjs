@@ -54,7 +54,8 @@ const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8'
 const PUBLIC=[
  ...['app','alerts','clips','coin','deposit','levels','lobby-wallet','daily-bonus','lobby-promos','packs','promo','promo-terms','qr','ticker','wallet','partners','partners-dashboard','admin'].map(f=>f+'.js'),
  ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','dash','partners','partners-dashboard','admin'].map(f=>f+'.css'),
- 'logo.svg','hero-ct.webp','hero-t.webp',...['promo/missions','promo/missions-800','promo/ranks','promo/ranks-800','cases/edge'].map(f=>'assets/'+f+'.webp'),...['promo/promo-hero','promo/invite','promo/cup','promo/cup-800','promo/chip-bonus','banners/operator-ember','banners/operator-ember-480'].map(f=>'assets/'+f+'.avif'),
+ 'logo.svg','hero-ct.webp','hero-t.webp',...['promo/missions','promo/missions-800','promo/ranks','promo/ranks-800'].map(f=>'assets/'+f+'.webp'),...['promo/promo-hero','promo/invite','promo/cup','promo/cup-800','promo/chip-bonus','banners/operator-ember','banners/operator-ember-480'].map(f=>'assets/'+f+'.avif'),
+ ...['edge','winter','winter-sm','armory','armory-sm'].map(f=>'assets/cases/'+f+'.webp'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
  ...['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>'assets/agents/'+f+'.avif'),
  ...['pack-orange','pack-violet','pack-teal','packs'].map(f=>'assets/daily/'+f+'.avif'),

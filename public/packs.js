@@ -7,6 +7,24 @@
  const button=(text,cls,onclick)=>{const b=el("button",text,cls);b.type="button";b.onclick=onclick;return b;};
  const link=(text,cls,href)=>{const a=el("a",text,cls);a.href=href;return a;};
  const box=(cls,...kids)=>{const d=el("div",undefined,cls);d.append(...kids);return d;};
+ const paths={
+  search:"M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-2 6 6 6",
+  sort:"M6 20V4l-4 4m4-4 4 4m3-2h3m-3 6h6m-6 6h9",
+  snow:"M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3M3 7l18 10M3 10l4-1-1-4m12 14-1-4 4-1M3 17 21 7M3 14l4 1-1 4m12-14-1 4 4 1",
+  clock:"M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2",
+  back:"M20 12H4m7-7-7 7 7 7",
+  bag:"M3 8h18l1 13H2L3 8ZM8 9V6a4 4 0 0 1 8 0v3",
+  gift:"M4 12v9h16v-9 M2 8h20v4H2z M12 8v13 M12 8Q11 2 7 2C3 2 4 8 9 8 M12 8q1-6 5-6c4 0 3 6-2 6",
+  crate:"M3 8h18v12H3z M5 8l2-4h10l2 4 M10 8v5h4V8 M3 15h7m4 0h7",
+  bolt:"M14 2 4 14h7l-1 8 10-12h-7z",
+  play:"M6 4v16l13-8z",
+ };
+ function icon(key){
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"),path=document.createElementNS(svg.namespaceURI,"path");
+  svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("class","ic cs-icon");svg.setAttribute("aria-hidden","true");
+  path.setAttribute("d",paths[key]);svg.append(path);return svg;
+ }
+ function chip(text,href,key){const a=link(text,"cs-chip",href);a.prepend(icon(key));return a;}
  const money=n=>"$"+Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
  const pct=c=>Number((c/1000).toFixed(c<1000?3:2))+"%";
  const tone=s=>"r-"+s.rarity.toLowerCase().replace(/\W+/g,"-");
@@ -36,19 +54,25 @@
  /* ---------- skins and cases as cards ---------- */
  function tile(s,...more){
   const li=el("li",undefined,"sk-tile "+tone(s)),n=names(s.name);
+  li.title=s.name;
   li.append(pic(s.image),box("sk-name",el("small",n.gun),el("b",n.skin),el("small",n.wear)),el("b",money(s.value),"sk-value"),...more);return li;
  }
- function card(p){
+ function card(p,eager=false){
   const a=link(undefined,"cs-card cs-"+p.id,"#/cases/"+p.id),best=p.skins[0],free=data.free?.[p.id];
-  a.append(box("cs-art",pic(crate(p.id),"cs-crate"),pic(best.image,"cs-best")),el("b",p.name,"cs-name"),el("span",money(p.price),"cs-price"));
-  if(p.until){a.classList.add("limited");a.append(pic("/assets/cases/edge.webp","cs-snow"),el("span","Limited","cs-limited"),timer(p));}
+  a.append(box("cs-art",pic(crate(p.id),"cs-crate",eager),pic(best.image,"cs-best")),el("b",p.name,"cs-name"),el("span",money(p.price),"cs-price"));
+  if(p.until)a.classList.add("limited");
   if(free)a.append(el("span",free>1?free+" free":"Free","cs-free"));
   a.setAttribute("aria-label",p.name+" case, "+p.price+" SD, best skin "+best.value+" SD"+(p.until?", limited":"")+(free?", "+free+" free":""));return a;
  }
  // limited cases: the time left by the server's clock; at zero the case leaves the page
- const day=p=>new Date(p.until-1).toLocaleDateString("en-GB",{day:"numeric",month:"long"});
- const left=until=>{const s=Math.max(0,Math.ceil((until-Date.now()-skew)/1000)),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60;return s>=86400?Math.floor(s/86400)+"D:"+h+"H:"+m+"M":h+"H:"+m+"M:"+s%60+"S";};
- function timer(p){const t=el("span",left(p.until),"cs-timer");t.dataset.until=p.until;return t;}
+ const day=p=>new Date(p.until-1).toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"Asia/Tbilisi"});
+ const two=n=>String(n).padStart(2,"0");
+ const left=until=>{const s=Math.max(0,Math.ceil((until-Date.now()-skew)/1000)),h=two(Math.floor(s/3600)%24),m=two(Math.floor(s/60)%60);return (s>=86400?Math.floor(s/86400)+"d ":"")+h+"h "+m+"m "+two(s%60)+"s";};
+ function timer(p){
+  const t=el("time",left(p.until),"cs-timer");t.dataset.until=p.until;t.dateTime=new Date(p.until).toISOString();
+  const label=box("cs-clock",icon("clock"),el("span","Ends in"),t);
+  label.title="Last day: "+day(p)+" (Tbilisi time). The skins you win stay yours.";return label;
+ }
  setInterval(()=>{
   if(document.hidden||busy||!data)return;
   const on=data.packs.filter(p=>!p.until||p.until>Date.now()+skew);
@@ -59,7 +83,7 @@
  function drops(){
   const d=box("cs-drops"),ul=el("ul");d.setAttribute("aria-label","Latest wins");
   for(const x of data.drops){
-   const n=names(x.name),a=link(undefined,"cs-drop "+tone(x),"#/cases/"+x.pack);a.title=x.player+" won "+x.name;
+   const n=names(x.name),cls="cs-drop "+tone(x),a=data.packs.some(p=>p.id===x.pack)?link(undefined,cls,"#/cases/"+x.pack):box(cls);a.title=x.player+" won "+x.name;
    a.append(pic(x.image),el("small",n.skin),el("span",x.player));const li=el("li");li.append(a);ul.append(li);
   }
   d.append(el("b","Live","cs-live"),ul);d.hidden=!data.drops.length;return d;
@@ -70,20 +94,80 @@
  }
  setInterval(freshDrops,15e3);
 
- function list(view){
-  const head=box("cs-head",el("h1","Cases","x")),links=box("cs-links");
-  if(data.balance!==null)links.append(link("My skins"+(data.skins.length?" ("+data.skins.length+")":""),"cs-chip","#/skins"));
-  links.append(link("Earn free cases","cs-chip","#/promotions/missions"));head.append(links);
-  const grid=box("cs-grid");grid.append(...data.packs.filter(p=>!p.until).map(card));
-  const seasons=[...new Set(data.packs.filter(p=>p.until).map(p=>p.season))].map(name=>{
-   const some=data.packs.filter(p=>p.until&&p.season===name),sec=el("section",undefined,"cs-season"),cards=box("cs-grid");cards.append(...some.map(card));
-   sec.append(box("cs-head",el("h2",name),el("p","Last day: "+day(some[0])+". The skins you win stay yours.")),cards);return sec;});
-  view.replaceChildren(drops(),head,...seasons,data.packs.length?grid:el("p","No case is on sale right now. Try again in a minute.","muted"));
+ // Keep the filters when returning from a case. Group by deadline as well as series
+ // so a shared clock is only shown for cases that actually expire together.
+ let query="",descending=false;
+ const winter=p=>p.season==="New Year special";
+ function collection(p,featured){
+  const sec=el("section",undefined,p.until?"cs-season":"cs-classic"),title=el("h2",p.season||"Limited cases");
+  if(p.until){
+   if(winter(p)){
+    sec.classList.add("cs-winter");
+    title.replaceChildren("New Year ",el("span","special"));
+   }
+   const label=el("span","Limited series","cs-label");label.prepend(icon(winter(p)?"snow":"crate"));
+   sec.append(box("cs-banner",label,title,timer(p)));
+  }else if(featured){
+   const covers=data.packs.slice(-2).map(x=>pic(crate(x.id),"",true));
+   title.replaceChildren("Classic ",el("span","cases"));
+   sec.append(box("cs-armory",title,...covers));
+  }else{
+   title.replaceChildren(icon("crate"),"Classic cases");sec.append(title);
+  }
+  sec.append(box("cs-grid"));return sec;
  }
- function home(){const row=by("caseRow");if(!row)return;row.hidden=!data?.packs.length;if(row.hidden)return;
-  const limited=data.packs.filter(p=>p.until);by("caseCards").replaceChildren(...limited.concat(data.packs.filter(p=>!p.until)).slice(0,8).map(card));
-  const cta=document.querySelector(".cases-cta"),[back,front]=cta.querySelectorAll("img"),[a,b]=limited.length>1?limited.slice(-2):[{id:"eagle"},{id:"tiger"}];
-  cta.querySelector("span").textContent=limited[0]?.season||"Open a case";back.src=crate(a.id);front.src=crate(b.id);}
+ function list(view){
+  const head=box("cs-head cs-catalog",el("h1","Cases")),links=box("cs-links");
+  if(data.balance!==null)links.append(chip("My skins"+(data.skins.length?" ("+data.skins.length+")":""),"#/skins","bag"));
+  links.append(chip("Earn free cases","#/promotions/missions","gift"));
+  const input=el("input"),search=el("label",undefined,"cs-search"),sort=button("Price","cs-chip cs-sort",()=>{descending=!descending;populate();});
+  input.type="search";input.placeholder="Search cases or skins";input.setAttribute("aria-label",input.placeholder);input.value=query;
+  search.append(icon("search"),input);sort.prepend(icon("sort"));
+  head.append(box("cs-filters",search,sort),links);
+  const results=box("cs-collections"),status=el("span","","sr-only");
+  status.setAttribute("role","status");
+  function populate(){
+   sort.classList.toggle("descending",descending);
+   sort.title=descending?"Highest price first in each series":"Lowest price first in each series";
+   sort.setAttribute("aria-label",sort.title+". Switch order");
+   const term=query.trim().toLowerCase(),groups=new Map();
+   const matches=data.packs.filter(p=>p.name.toLowerCase().includes(term)||p.season?.toLowerCase().includes(term)||p.skins.some(s=>s.name.toLowerCase().includes(term)));
+   matches.sort((a,b)=>(descending?-1:1)*(a.price-b.price));
+   const featured=!term&&!matches.some(p=>p.until);
+   results.classList.toggle("cs-filtered",!!term);
+   status.textContent=matches.length+(matches.length===1?" case. ":" cases. ")+sort.title;
+   for(const [index,p] of matches.entries()){
+    const key=p.until?p.season+"-"+p.until:"classic";
+    if(!groups.has(key))groups.set(key,collection(p,featured));
+    groups.get(key).querySelector(".cs-grid").append(card(p,index<6));
+   }
+   const classic=groups.get("classic");groups.delete("classic");
+   results.replaceChildren(...groups.values());if(classic)results.append(classic);
+   if(!matches.length){
+    const empty=box("cs-empty",el("p",data.packs.length?"No matching cases.":"No cases are available right now.","muted"));
+    if(data.packs.length)empty.append(button("Clear search","cs-chip",()=>{query=input.value="";populate();input.focus();}));
+    results.append(empty);
+   }
+  }
+  input.oninput=()=>{query=input.value;populate();};
+  const active=document.activeElement,restore=active?.matches(".cs-search input");
+  view.replaceChildren(drops(),head,status,results);populate();
+  if(restore){input.focus({preventScroll:true});input.setSelectionRange(active.selectionStart,active.selectionEnd);}
+ }
+ function home(){
+  const row=by("caseRow");if(!row)return;
+  row.hidden=!data?.packs.length;if(row.hidden)return;
+  const limited=data.packs.filter(p=>p.until),items=limited.concat(data.packs.filter(p=>!p.until)).slice(0,8);
+  const cards=items.map(p=>{
+   const a=card(p);
+   if(p.until)a.append(el("span","Limited","cs-limited"));
+   return a;
+  });
+  by("caseCards").replaceChildren(...cards);
+  const cta=document.querySelector(".cases-cta"),[back,front]=cta.querySelectorAll("img"),[a,b]=limited.length>1?limited.slice(-2):items.slice(-2).reverse();
+  cta.classList.toggle("cs-winter",!!limited.length&&winter(limited[0]));
+  cta.querySelector("span").textContent=limited[0]?.season||"View collection";back.src=crate(a.id);front.src=crate((b||a).id);back.hidden=!b;
+ }
 
  /* ---------- one case ---------- */
  const pick=p=>{let r=Math.random()*1e5;return p.skins.find(s=>(r-=s.chance)<0)||p.skins[0];};
@@ -111,7 +195,7 @@
  }
  async function open(p,{demo=false,gift=false}={}){
   if(busy)return;busy=true;
-  const n=gift?1:count,s=stage=fresh(p.id,{demo,rolling:true});draw();
+  const n=gift?1:count,s=stage=fresh(p.id,{demo,rolling:true,quantity:n});draw();
   const view=by("packView"),area=view.querySelector(".cs-stage"),r=area.getBoundingClientRect();
   if(r.top<0||r.bottom>innerHeight)area.scrollIntoView({block:"center",behavior:still.matches?"auto":"smooth"});
   let got=null;
@@ -155,8 +239,8 @@
   else if(data.balance>=total)go.append(Object.assign(button((stage.wins.length&&!stage.demo?"Open again for ":"Open for ")+money(total),cls,()=>open(p)),{disabled:busy}));
   else if(data.wallet)go.append(link("Top up "+money(total-data.balance)+" to open",cls,"/wallet"));
   else go.append(Object.assign(button("You need "+money(total),cls,()=>{}),{disabled:true}));
-  go.append(Object.assign(button("Demo","cs-ghost",()=>open(p,{demo:true})),{disabled:busy}));bar.append(go);
-  const quick=button("Fast","cs-fast",()=>{fast=!fast;quick.setAttribute("aria-pressed",String(fast));});quick.setAttribute("aria-pressed",String(fast));quick.disabled=busy;bar.append(quick);
+  const demo=button("Demo","cs-ghost",()=>open(p,{demo:true}));demo.disabled=busy;demo.prepend(icon("play"));go.append(demo);bar.append(go);
+  const quick=button("Fast","cs-fast",()=>{fast=!fast;quick.setAttribute("aria-pressed",String(fast));});quick.prepend(icon("bolt"));quick.setAttribute("aria-pressed",String(fast));quick.disabled=busy;bar.append(quick);
   return bar;
  }
  function fairness(p){
@@ -177,13 +261,23 @@
   if(stage.pack!==id)stage=fresh(id);
   const was=v.querySelector(".cs-fair")?.open,area=box("cs-stage");
   if(stage.wins.length)area.append(result(p));
-  else area.append(pic(crate(id),"cs-big"+(stage.rolling?" opening":""),true),...(stage.note?[el("p",stage.note,"cs-note")]:[]));
-  const head=box("cs-head",el("h1",p.name+" case","x"),box("cs-links",...(p.until?[el("span","Limited","cs-limited"),timer(p)]:[]),link("All cases","cs-chip","#/cases"),...(data.balance!==null?[link("My skins","cs-chip","#/skins")]:[])));
+  else{
+   const preview=box("cs-preview"+(stage.rolling?" opening":""));
+   for(let i=0;i<(stage.rolling?stage.quantity:count);i++)preview.append(pic(crate(id),"cs-big",true));
+   area.append(preview);
+   if(stage.note)area.append(el("p",stage.note,"cs-note"));
+  }
+  const head=box("cs-head cs-detail",chip("All cases","#/cases","back"),el("h1",p.name+" case"),
+   data.balance!==null?chip("My skins","#/skins","bag"):chip("Earn free cases","#/promotions/missions","gift"));
+  const meta=box("cs-meta",box("cs-unit",el("span","Per case"),el("b",money(p.price))));
+  if(p.until)meta.append(timer(p));
   const ul=el("ul",undefined,"sk-tiles");
   for(const s of p.skins){const li=tile(s,el("span",pct(s.chance),"sk-chance"));if(stage.wins.some(w=>w.name===s.name))li.classList.add("got");ul.append(li);}
-  const sec=el("section",undefined,"cs-inside");sec.append(el("h2","What is inside"),ul,el("p","This case gives back "+Math.round(p.average/p.price*100)+"% of its price on average, and most openings give less than that."+(p.until?" Its last day is "+day(p)+".":"")+" 18+","cs-fine"),fairness(p));
-  const frame=box("cs-open cs-"+id,area,controls(p));
-  v.replaceChildren(drops(),head,frame,sec);if(was)v.querySelector(".cs-fair").open=true;
+  const sec=el("section",undefined,"cs-inside"),title=el("h2","Case contents");title.prepend(icon("crate"));
+  const info=el("p","This case gives back "+Math.round(p.average/p.price*100)+"% of its price on average, and most openings give less than that."+(p.until?" Last day: "+day(p)+" (Tbilisi).":"")+" 18+","cs-fine");
+  sec.append(title,ul,fairness(p));
+  const frame=box("cs-open cs-"+id+(winter(p)?" cs-winter":""),meta,area,controls(p));
+  v.replaceChildren(drops(),head,frame,info,sec);if(was)v.querySelector(".cs-fair").open=true;
  }
 
  /* ---------- My skins ---------- */
