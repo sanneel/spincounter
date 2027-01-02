@@ -90,7 +90,7 @@
   <div id="home">
    <!-- the first slide is here so it shows with the page; promo.js takes it over and writes the same texts -->
    <div id="banner" class="sc-slider"><div class="sc-stage"><div class="sc-slide sc-operator active">
-    <div class="op-scene" aria-hidden="true"><div class="op-panel"></div>
+    <div class="op-scene" aria-hidden="true">
      <!-- the wheel of the match room (drawWheel in app.js): its ring, hub and pin are written here so they show with the page; app.js adds the slices -->
      <div class="op-wheel">
       <svg viewBox="-130 -130 260 260"><defs><linearGradient id="opRim" x2=".35" y2="1"><stop stop-color="#e0ddd7"/><stop offset=".18" stop-color="#80786e"/><stop offset=".43" stop-color="#373633"/><stop offset=".71" stop-color="#141313"/><stop offset="1" stop-color="#71685f"/></linearGradient></defs><circle r="124" fill="#090909" stroke="#030303" stroke-width="4"/><circle r="121" fill="#181817" stroke="url(#opRim)" stroke-width="3"/><circle r="115.5" fill="none" stroke="#b4aca2" stroke-width="2.4" pathLength="360" stroke-dasharray=".5 3.5"/><circle r="110" fill="#101010" stroke="#ff7627"/></svg>
@@ -99,8 +99,8 @@
      </div>
      <img class="op-portrait" alt="" width="900" height="900" fetchpriority="high" sizes="(max-width:640px) 45vw, 26vw" srcset="/assets/banners/operator-ember-480.avif 480w, /assets/banners/operator-ember.avif 900w" src="/assets/banners/operator-ember.avif">
     </div>
-    <button type="button" class="sc-hit" aria-label="Play SpinCounter"></button>
-    <div class="sc-copy"><div class="sc-tag">SpinCounter</div><div class="sc-lead">Four players, one winner</div><div class="sc-title"><strong>Spin</strong><span>counter</span></div></div></div></div></div>
+    <button type="button" class="sc-hit" aria-label="View matches"></button>
+    <div class="sc-copy"><div class="sc-tag">Featured mode</div><div class="sc-title"><strong>Spin</strong><span>counter</span></div><div class="sc-lead">Four players. One winner.</div><div class="sc-actions"><span class="sc-cta" aria-hidden="true">View matches</span></div></div></div></div></div>
 
    <!-- someone who opened a shared match link sees that match first -->
    <section id="invite" class="invite" aria-labelledby="inviteTitle" hidden>
@@ -110,10 +110,10 @@
 
    <section id="config" aria-label="Set up a match">
     <div class="modes" role="group" aria-labelledby="modeField">
-     <div class="field" id="modeField">Game mode</div>
-     <button type="button" data-mode="0"><span class="squad" aria-hidden="true"><img src="/assets/agents/darryl_royale.avif" alt=""></span><strong>SpinCounter</strong><span>4 players · Bracket</span></button>
-     <button type="button" data-mode="1"><span class="squad" aria-hidden="true"><img src="/assets/agents/ava.avif" alt=""></span><strong>1v1</strong><span>2 players · Duel</span></button>
-     <button type="button" data-mode="2"><span class="squad" aria-hidden="true"></span><strong>5v5</strong><span>10 players · Teams</span></button>
+     <div class="field" id="modeField" data-icon="spin">Game mode</div>
+     <button type="button" data-mode="0" data-icon="check"><span class="squad" aria-hidden="true"><img src="/assets/agents/darryl_royale.avif" alt=""></span><strong>SpinCounter</strong><span>4 players · Bracket</span></button>
+     <button type="button" data-mode="1" data-icon="check"><span class="squad" aria-hidden="true"><img src="/assets/agents/ava.avif" alt=""></span><strong>1v1</strong><span>2 players · Duel</span></button>
+     <button type="button" data-mode="2" data-icon="check"><span class="squad" aria-hidden="true"></span><strong>5v5</strong><span>10 players · Teams</span></button>
     </div>
     <div class="deck">
      <a href="#/cases" class="cases-cta" data-cases><strong>Cases</strong><span>Open a case</span><img src="/assets/cases/eagle.webp" width="828" height="601" alt=""><img src="/assets/cases/tiger.webp" width="828" height="601" alt=""></a>

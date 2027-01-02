@@ -7,16 +7,16 @@
  function offers(p){
   const money=n=>'$'+Number(n).toLocaleString('en-US'),list=[];
   if(p.missions?.on)list.push({name:'Weekly missions', tag:'Weekly missions', art:'/assets/promo/missions.webp', small:'/assets/promo/missions-800.webp', color:'#ff7a1c', lead:'Three missions, one free case',
-   emphasis:'Free', headline:'case', action:'Weekly missions', terms:'Rules', title:'Weekly missions', href:'#/promotions/missions', details:window.promoTerms(p,money).missions.join(' ')});
+   emphasis:'Free', headline:'case', action:'View missions', terms:'Rules', title:'Weekly missions', href:'#/promotions/missions', details:window.promoTerms(p,money).missions.join(' ')});
   if(p.ranks?.on)list.push({name:'Ranks', tag:'Ranks', art:'/assets/promo/ranks.webp', small:'/assets/promo/ranks-800.webp', color:'#e0a020', lead:'Silver to Global Elite',
-   emphasis:'Rank', headline:'up', action:'Ranks', terms:'Rules', title:'Ranks', href:'#/promotions/ranks', details:window.promoTerms(p,money).ranks.join(' ')});
+   emphasis:'Rank', headline:'up', action:'View ranks', terms:'Rules', title:'Ranks', href:'#/promotions/ranks', details:window.promoTerms(p,money).ranks.join(' ')});
   return list;
  }
  const matches=[
-  {name:'SpinCounter', operator:true, color:'#ff681d', mode:0,
-   tag:'SpinCounter', lead:'Four players, one winner', emphasis:'Spin', headline:'counter', action:'Play SpinCounter'},
-  {name:'Teams', art:'/assets/promo/cup.avif', small:'/assets/promo/cup-800.avif', color:'#ffbf48', mode:2,
-   tag:'5v5', lead:'Bring your squad and play', emphasis:'5v5', headline:'team matches', action:'Play 5v5'},
+  {name:'SpinCounter', operator:true, color:'#ff792f', mode:0,
+   tag:'Featured mode', lead:'Four players. One winner.', emphasis:'Spin', headline:'counter', action:'View matches'},
+  {name:'5v5', clip:'teams', art:'/assets/promo/cup.avif', small:'/assets/promo/cup-800.avif', color:'#ffbf48', mode:2,
+   tag:'Team mode', lead:'Bring your squad and pick a map.', emphasis:'5v5', headline:'matches', action:'View matches'},
  ];
  const svg=(path,width)=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'" stroke="currentColor" stroke-width="'+(width||2.6)+'" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -36,20 +36,24 @@
    pane.setAttribute('aria-label',item.name);
    pane.style.setProperty('--tone',item.color);
    if(item.phone)pane.style.setProperty('--phone',item.phone);
-   if(!kept)pane.innerHTML='<div class="sc-image"></div><button type="button" class="sc-hit"></button><div class="sc-copy"><div class="sc-tag"></div><div class="sc-lead"></div><div class="sc-title"><strong></strong><span></span></div></div>';
+   if(!kept)pane.innerHTML='<div class="sc-image"></div><button type="button" class="sc-hit"></button><div class="sc-copy"><div class="sc-tag"></div><div class="sc-title"><strong></strong><span></span></div><div class="sc-lead"></div><div class="sc-actions"><span class="sc-cta" aria-hidden="true"></span></div></div>';
    const get=sel=>pane.querySelector(sel);
    get('.sc-tag').textContent=item.tag;
    get('.sc-lead').textContent=item.lead;
    get('strong').textContent=item.emphasis;
-   // "deposit bonus" sets on two lines on wide screens
-   get('.sc-title span').replaceChildren();
-   item.headline.split(' ').forEach((word,j)=>{if(j)get('.sc-title span').append(' ',document.createElement('br'));get('.sc-title span').append(word);});
-   get('.sc-hit').setAttribute('aria-label',item.action);
-   // a swipe that ends on the slide is not a click on it
-   get('.sc-hit').onclick=()=>{if(swiped)return;if(item.href)location.assign(item.href);else document.querySelector('#menu [data-side-mode="'+item.mode+'"]').click();};
-   if(item.terms){const terms=document.createElement('button');terms.type='button';terms.className='sc-terms';terms.textContent=item.terms;terms.onclick=()=>showDetails(item);get('.sc-copy').append(terms);}
+   get('.sc-title span').textContent=item.headline;
+   get('.sc-cta').textContent=item.action;
+   const hit=get('.sc-hit');
+   hit.setAttribute('aria-label',item.action);
+   if(item.mode!==undefined)hit.dataset.matchMode=item.mode;
+   // Swiping must not trigger the delegated match filter or follow a promotion.
+   hit.onclick=e=>{
+    if(swiped&&e.detail>0){e.stopPropagation();return;}
+    if(item.href)location.assign(item.href);
+   };
+   if(item.terms){const terms=document.createElement('button');terms.type='button';terms.className='sc-terms';terms.textContent=item.terms;terms.onclick=()=>showDetails(item);get('.sc-actions').append(terms);}
    // The visible banner loops automatically: banner-<offer name> (CLIPS.md)
-   if(!item.operator)window.spinClips?.attach(get('.sc-image'),'banner-'+item.name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),pane);
+   if(!item.operator)window.spinClips?.attach(get('.sc-image'),'banner-'+(item.clip||item.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')),pane);
    stage.append(pane);
    return pane;
   };
@@ -72,7 +76,7 @@
    btn.innerHTML=markup;btn.onclick=fn;ui.append(btn);return btn;
   };
   control('Previous banner',svg('M15 4l-8 8 8 8'),()=>show(current-1,true));
-  const dot=(item,i)=>control('Show '+(item.tag||item.name),'',()=>show(i,true),'sc-dot');
+  const dot=(item,i)=>control('Show '+item.name,'',()=>show(i,true),'sc-dot');
   const dots=slides.map(dot);
   const next=control('Next banner',svg('M9 4l8 8-8 8'),()=>show(current+1,true));
   const toggle=control('Start slideshow','',()=>{paused=!paused;manual=!paused;schedule();});

@@ -1282,6 +1282,7 @@
   const body=document.body,phone=matchMedia("(max-width:900px)"),laptop=matchMedia("(max-width:1200px)");
   const reduceMotion=matchMedia("(prefers-reduced-motion:reduce)");
   const ICONS={
+    check:"M6 12l4 4 8-8",
     up:"M12 20V4m-7 7 7-7 7 7",
     tables:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",
@@ -1392,11 +1393,16 @@
     if(d.action&&ACTIONS[d.action]){ACTIONS[d.action]();return;}
     if(!state)return;
     if(d.mode!==undefined&&n.closest("#config")){const i=Number(d.mode);if(modeOn(i)){[pick.kind,pick.format]=MODES[i];render();}return;}
-    if(d.sideMode!==undefined){
-      // a mode in the menu: choose it and show only its matches
-      const i=Number(d.sideMode);if(!modeOn(i))return;
+    if(d.sideMode!==undefined||d.matchMode!==undefined){
+      // Menu links target setup, while the banner points directly to the filtered matches.
+      const i=Number(d.sideMode??d.matchMode);if(!modeOn(i))return;
       [pick.kind,pick.format]=MODES[i];kindFilter=MODE_TAB[i];
-      toLobby(()=>{render();by("config").scrollIntoView({block:"nearest",behavior:"auto"});});
+      toLobby(()=>{
+        render();
+        if(d.matchMode===undefined){by("config").scrollIntoView({block:"nearest"});return;}
+        by("kindFilter").querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+        by("lobbyTitle").scrollIntoView({block:"center"});
+      });
       return;
     }
     if(d.map!==undefined&&n.closest("#mapPick")){pick.map=d.map;render();return;}
