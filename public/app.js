@@ -629,7 +629,7 @@
   }
 
   /* ---------- profile and matches ---------- */
-  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":location.hash.startsWith("#/packs/")?"packs":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/wallet":"wallet","#/skins":"skins"})[location.hash]||"play";
+  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":/^#\/cases(\/|$)/.test(location.hash)?"cases":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/wallet":"wallet","#/skins":"skins"})[location.hash]||"play";
   // A table has its own link, #/table/<id>, so it can be shared and the back button means "back to tables".
   const hashTable=()=>location.hash.match(/^#\/table\/([\w-]{8,64})$/)?.[1]||null;
   let seatedIn=null;
@@ -1171,7 +1171,7 @@
     }
     const play=route==="play";
     show("home",play&&!t);show("tableView",play&&Boolean(t));
-    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","packs"].includes(route));show("packView",route==="packs");show("skinsView",Boolean(me)&&route==="skins");show("walletView",Boolean(me)&&route==="wallet");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
+    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","cases"].includes(route));show("packView",route==="cases");show("skinsView",Boolean(me)&&route==="skins");show("walletView",Boolean(me)&&route==="wallet");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();loadXBoard();renderBannerWheel();}
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
@@ -1278,6 +1278,7 @@
   const ICONS={
     tables:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",
+    crate:"M3 8h18v12H3z M5 8l2-4h10l2 4 M10 8v5h4V8 M3 15h7m4 0h7",
     promo:"M3 10l17-6v16L3 14z M6 15l2 6h4l-2-5 M15 6v12",
     cup:"M6 3h12v6a6 6 0 01-12 0z M6 5H2v2q0 5 5 5 M18 5h4v2q0 5-5 5 M12 15v5 M7 21h10",
     gift:"M4 12v9h16v-9 M2 8h20v4H2z M12 8v13 M12 8Q11 2 7 2C3 2 4 8 9 8 M12 8q1-6 5-6c4 0 3 6-2 6",

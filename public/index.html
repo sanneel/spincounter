@@ -31,6 +31,7 @@
  <div class="brandline"><a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a></div>
  <nav aria-label="Lobby">
   <a href="#/" data-route="play" data-icon="tables">Home <b id="tablesCount" hidden></b></a>
+  <a href="#/cases" data-route="cases" data-icon="crate" data-cases>Cases</a>
   <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
   <a href="#/leaderboard" data-route="leaderboard" data-icon="cup">Leaderboard</a>
   <button type="button" data-icon="gift" data-action="daily">Daily Bonus</button>
@@ -50,7 +51,7 @@
 <!-- phones and tablets: the bottom tab bar, always on screen -->
 <nav id="tabbar" aria-label="Quick menu">
  <a href="#/" data-route="play" data-icon="tables">Home</a>
- <button type="button" data-icon="gift" data-action="daily">Daily</button>
+ <a href="#/cases" data-route="cases" data-icon="crate" data-cases>Cases</a>
  <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
  <button type="button" id="tabMenu" data-icon="hamb" aria-controls="menu" aria-expanded="false">Menu</button>
 </nav>
@@ -68,6 +69,7 @@
      <div class="me-head"><strong id="meName">—</strong><span class="mode" id="mode">Test SD</span><span class="me-faceit" id="faceitBox" hidden>FACEIT <b id="faceitValue">—</b></span></div>
      <a href="#/profile" data-route="profile">Profile</a>
      <a href="#/matches" data-route="matches">My matches</a>
+     <a href="#/skins" data-route="skins" data-cases>My skins</a>
      <button type="button" id="friendsMenu">Friends</button>
      <a href="#/wallet" id="walletLink" data-route="wallet" hidden>Wallet</a>
      <button type="button" id="withdrawLink" hidden>Withdraw</button>
@@ -135,6 +137,11 @@
    <section id="xboard" class="block" aria-labelledby="xbTitle">
     <div class="line"><div><h1 id="xbTitle">X Leaderboard</h1><p class="sub">Biggest X today, resets at 00:00 UTC</p></div></div>
     <ol id="xbRows"></ol>
+   </section>
+
+   <section id="caseRow" class="block" aria-labelledby="caseTitle" hidden>
+    <div class="line"><h1 id="caseTitle">Cases</h1><a class="cs-chip" href="#/cases">All cases</a></div>
+    <div class="cs-grid" id="caseCards"></div>
    </section>
 
    <section id="recentSec" class="block" aria-labelledby="recentTitle" hidden>
@@ -439,6 +446,7 @@
    </nav>
    <nav aria-label="Lobby"><h2>Lobby</h2>
     <a href="#/">Tables</a>
+    <a href="#/cases" data-cases>Cases</a>
     <a href="#/promotions">Promotions</a>
     <a href="#/leaderboard">Leaderboard</a>
     <button type="button" data-action="daily">Daily Bonus</button>

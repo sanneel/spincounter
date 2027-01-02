@@ -19,19 +19,20 @@
   }
   addEventListener("pointerdown",unlock,{passive:true});
   addEventListener("keydown",unlock);
-  // [frequency, start, length] of each note
+  // [frequency, start, length, volume] of each note
   const TUNES = {
     ready:[[660,0,.14],[880,.16,.14],[660,.42,.14],[880,.58,.2]],
     join:[[523,0,.14],[659,.15,.14],[784,.3,.3]],
     won:[[523,0,.12],[659,.12,.12],[784,.24,.12],[1047,.36,.4]],
-    end:[[523,0,.18],[392,.2,.3]]
+    end:[[523,0,.18],[392,.2,.3]],
+    tick:[[1250,0,.035,.07]]
   };
   function play(name){
     if(!name||!sound||audio?.state!=="running")return;
-    for(const [hz,at,len] of TUNES[name]){
+    for(const [hz,at,len,vol=.22] of TUNES[name]){
       const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at;
       o.type="triangle";o.frequency.value=hz;
-      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.22,t+.015);g.gain.exponentialRampToValueAtTime(.001,t+len);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.015,len/4));g.gain.exponentialRampToValueAtTime(.001,t+len);
       o.connect(g).connect(audio.destination);o.start(t);o.stop(t+len+.02);
     }
   }
@@ -133,5 +134,5 @@
     const plain=()=>setInterval(beat,500);
     try{const w=new Worker("/ticker.js");w.onmessage=beat;w.onerror=()=>{w.terminate();plain();};}catch{plain();}
   }
-  window.spinAlerts={update,tell,ticker,wanted:()=>sound||notesOn()};
+  window.spinAlerts={update,tell,play,ticker,wanted:()=>sound||notesOn()};
 })();

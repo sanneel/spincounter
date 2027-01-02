@@ -72,21 +72,6 @@ label.dp-coin:has(:checked) em{transform:none;opacity:1;color:#ffb185}
 .dp-quick button[aria-pressed=true]{background:#fff;color:#111}
 .dp-quick i{margin-right:3px;color:var(--hot)}
 .dp-quick [aria-pressed=true] i{color:#b8400a}
-.dp-bonus{position:relative;padding:16px;border-radius:14px;background:radial-gradient(circle at 78% 0,#8a4019,#472211 62%,#36190c)}
-.dp-ticket{position:absolute;right:8px;top:-16px;width:92px;pointer-events:none}
-.dp-ticket svg{display:block;width:100%}
-.dp-bonus label{display:flex;align-items:center;gap:14px;padding-right:88px;cursor:pointer}
-.dp-bonus label>span{display:grid;line-height:1.35}
-.dp-bonus label b{font-size:16px;font-weight:700}
-.dp-bonus :is(small,summary,ul){color:#f0d3c4}
-.dp-bonus input{appearance:none;flex:none;position:relative;width:48px;height:28px;margin:0;border-radius:14px;background:#0008;cursor:pointer;transition:background .15s}
-.dp-bonus input::after{content:"";position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
-.dp-bonus input:checked{background:var(--orange)}
-.dp-bonus input:checked::after{transform:translateX(20px)}
-.dp-bonus input:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.dp-bonus details{margin-top:10px;font-size:13px}
-.dp-bonus summary{width:max-content;cursor:pointer;text-decoration:underline}
-.dp-bonus ul{display:grid;gap:5px;margin:8px 0 0;padding-left:18px}
 /* a creator's code: a ticket, torn off at the dashed line */
 .dp-code{--notch:#0000 11px,#000 11.5px;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:16px 0 16px 28px;border-radius:12px;background:radial-gradient(220px circle at var(--mx,80%) var(--my,0),#a8501f99,#0000),linear-gradient(100deg,#5a2c17,#3c1d10);
  -webkit-mask:radial-gradient(circle at 0 50%,var(--notch)) 0 0/51% 100% no-repeat,radial-gradient(circle at 100% 50%,var(--notch)) 100% 0/51% 100% no-repeat;mask:radial-gradient(circle at 0 50%,var(--notch)) 0 0/51% 100% no-repeat,radial-gradient(circle at 100% 50%,var(--notch)) 100% 0/51% 100% no-repeat}
@@ -107,10 +92,6 @@ label.dp-coin:has(:checked) em{transform:none;opacity:1;color:#ffb185}
 .dp-code details{margin-top:4px;color:#e0c4b6;font-size:13px}
 .dp-code summary{width:max-content;cursor:pointer;text-decoration:underline}
 .dp-code ul{display:grid;gap:5px;margin:8px 0 0;padding-left:18px}
-.dp-note-row{margin-top:auto}
-.dp-note-row:empty{display:none}
-.dp-spin{color:#ccc;font-size:13px;line-height:1.4}
-.dp-note-row:not(:empty)+.dp-total{margin-top:0}
 .dp-total{margin-top:auto;border-radius:14px;background:#262626}
 .dp-get{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:72px;padding:12px 16px}
 .dp-get>span{display:grid;line-height:1.35}
@@ -363,15 +344,6 @@ div.dp-coin:hover{background:#1f1f1f}
  .dp-to button{height:36px;padding:0 14px}
  .dp-amount>i,.dp-amount input{font-size:20px}
  .dp-quick button{height:34px}
- .dp-bonus{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:0 10px;padding:8px 12px}
- .dp-ticket{display:none}
- .dp-bonus label{gap:10px;padding:0}
- .dp-bonus label b{font-size:14px}
- .dp-bonus input{width:42px;height:24px}
- .dp-bonus input::after{width:16px;height:16px}
- .dp-bonus input:checked::after{transform:translateX(18px)}
- .dp-bonus details{margin:0;font-size:12px}
- .dp-bonus details[open]{flex-basis:100%}
  .dp-get{min-height:0;padding:8px 12px}
  .dp-get strong{font-size:20px}
  .dp-dialog .dp-go{min-height:46px;border-radius:12px;font-size:16px}

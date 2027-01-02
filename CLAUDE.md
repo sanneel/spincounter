@@ -27,10 +27,11 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `playerkey.mjs` | The key players see instead of someone's SteamID |
 | `friends.mjs` | Friend requests and friends lists |
 | `wheel.mjs` | Wheel odds and the provably fair spin |
-| `packs.mjs`, `packs.json` | Skin packs: chances from live prices, opening, selling back, sending to Steam |
+| `packs.mjs`, `packs.json` | Cases (packs in the code): chances from live prices, opening up to five at once, latest wins, selling back, sending to Steam |
+| `progress.mjs` | Weekly missions and ranks: free cases for playing. Off when cases are off |
 | `csboard.mjs` | CSBoard: skin prices without a key, buying skins and selling players' skins with one |
 | `skin-deposits.mjs` | Top-ups with CS2 skins: prices, the trade offer, the hold, credit, reviews |
-| `promotions.mjs` | Bonus offers, wagering, the top-up wheel (a spin once the top-up was played), daily pack, referrals, linked accounts |
+| `promotions.mjs` | The creator code's bonus, wagering, daily pack, referrals, linked accounts, and the settings of missions and ranks |
 | `partners.mjs` | Creators: applications, their codes, their share of what the house keeps, views, payouts |
 | `matchzy-provider.mjs`, `servers.mjs` | DatHost control, MatchZy and SpinBracket configs and webhooks |
 | `faceit.mjs`, `leetify.mjs`, `risk.mjs` | Player levels and smurf checks |
@@ -47,10 +48,10 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `payouts.mjs` | Withdrawal requests for the NOWPayments money; the host sends the coins by hand, or releases an automatic payout |
 | `public/qr.js` | Draws the QR code of a payment address |
 | `public/terms.html` | Terms and Conditions at `/terms`. The owner's text for the planned skins and Points model; do not reword it. The draft notice stays until the site works that way (no wheel, no packs) and the brackets are filled in |
-| `public/packs.js`, `public/packs.css` | Pack page with the tear, My skins. No page links to them: packs are off the site for now |
+| `public/packs.js`, `public/packs.css` | Cases: the list, a case with its reel, the row on the home page, My skins. Links with `data-cases` hide when cases are off |
 | `public/alerts.js`, `public/ticker.js` | Sound, browser notifications, tab title and the timer that keeps running in a hidden tab |
 
-More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs and CSBoard), `CRYPTO.md` (payments), `NOWPAYMENTS.md` (NOWPayments deposits, setup on Render), `SKIN-DEPOSITS.md` (top-ups with skins), `deploy/aws/README.md` (AWS), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt`, `CRYPTO.md` and `deploy/aws/README.md` are in Georgian; keep them in Georgian.
+More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (cases, missions, ranks and CSBoard), `CRYPTO.md` (payments), `NOWPAYMENTS.md` (NOWPayments deposits, setup on Render), `SKIN-DEPOSITS.md` (top-ups with skins), `deploy/aws/README.md` (AWS), `deploy/signer/README.md` (signer machine), `plugin/README.md`, `CLIPS.md`. `README.md`, `START_HERE.txt`, `CRYPTO.md` and `deploy/aws/README.md` are in Georgian; keep them in Georgian.
 
 ## Rules for money
 - Every balance change goes through `store.mjs` inside `tx()` and writes a ledger row. Never update a balance on its own. `tx()` cannot be nested.
@@ -59,6 +60,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - Once the wheel has spun, only the operator can cancel. A refund a player can trigger after seeing the result breaks the odds.
 - No-shows forfeit; see `no-show.test.mjs`. When nobody is left in a SpinCounter match the prize is split, never refunded.
 - Challenges (private 1v1 tables, `t.private`) settle like any 1v1 but stay out of the lobby, Quick Play, recent results and the leaderboard, so friends cannot pass points to each other to climb it.
+- Free cases are paid out of what the house earned: XP is what it kept from an entry in cents, and only matches with a house share count, never challenges. Keep it that way, or two accounts can farm them.
 - Packs give back 90% of their price on average (`PACK_RETURN`). If a price or chance moved since the player saw it, the opening is refused and nothing is taken. Bonus S$ never pays for packs.
 - A skin is marked `sending` before CSBoard is called. An unclear answer stays `sending`: never buy again and never hand the skin back while the order could still exist.
 - The odds a player saw when joining do not change for that table (wheel and commission).

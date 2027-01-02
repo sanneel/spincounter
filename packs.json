@@ -1,4 +1,22 @@
 [
+ {"id":"recruit","name":"Recruit","price":2,"skins":[
+  {"name":"AWP | Asiimov (Battle-Scarred)","image":"/assets/skins/awp_cu_awp_asimov.webp","rarity":"Covert","usd":75.16},
+  {"name":"AK-47 | Redline (Field-Tested)","image":"/assets/skins/ak47_cu_ak47_cobra.webp","rarity":"Classified","usd":26.31},
+  {"name":"M4A1-S | Decimator (Field-Tested)","image":"/assets/skins/m4a1_silencer_gs_m4a1_decimator.webp","rarity":"Classified","usd":11.43},
+  {"name":"USP-S | Cortex (Field-Tested)","image":"/assets/skins/usp_silencer_cu_usp_cut.webp","rarity":"Classified","usd":3.65},
+  {"name":"AWP | Phobos (Field-Tested)","image":"/assets/skins/awp_gs_awp_phobos.webp","rarity":"Restricted","usd":1.97},
+  {"name":"AK-47 | Crossfade (Field-Tested)","image":"/assets/skins/ak47_cu_graphic_overlay_ak47.webp","rarity":"Mil-Spec","usd":1.7},
+  {"name":"AK-47 | Steel Delta (Field-Tested)","image":"/assets/skins/ak47_gs_ak47_strone.webp","rarity":"Mil-Spec","usd":1.54}
+ ]},
+ {"id":"frost","name":"Frost","price":5,"skins":[
+  {"name":"M4A1-S | Icarus Fell (Factory New)","image":"/assets/skins/m4a1_silencer_hy_icarus.webp","rarity":"Restricted","usd":445.14},
+  {"name":"AWP | Neo-Noir (Field-Tested)","image":"/assets/skins/awp_cu_awp_neonoir.webp","rarity":"Covert","usd":38.86},
+  {"name":"AK-47 | Blue Laminate (Factory New)","image":"/assets/skins/ak47_hy_ak47lam_blue.webp","rarity":"Restricted","usd":24.06},
+  {"name":"USP-S | Blueprint (Field-Tested)","image":"/assets/skins/usp_silencer_cu_usps_blueprint.webp","rarity":"Mil-Spec","usd":8.13},
+  {"name":"AK-47 | Ice Coaled (Field-Tested)","image":"/assets/skins/ak47_cu_ak47_cogthings.webp","rarity":"Classified","usd":3.93},
+  {"name":"AWP | Worm God (Factory New)","image":"/assets/skins/awp_aq_awp_twine.webp","rarity":"Restricted","usd":3.39},
+  {"name":"AWP | Acheron (Minimal Wear)","image":"/assets/skins/awp_hy_nuclear_skulls_redblue.webp","rarity":"Mil-Spec","usd":1.6}
+ ]},
  {"id":"tiger","name":"Tiger","price":10,"skins":[
   {"name":"★ Flip Knife | Tiger Tooth (Factory New)","image":"/assets/skins/knife_flip_an_tiger_orange.webp","rarity":"Rare Special","usd":174.3},
   {"name":"AUG | Bengal Tiger (Minimal Wear)","image":"/assets/skins/aug_hy_tiger.webp","rarity":"Classified","usd":20.21},

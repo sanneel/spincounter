@@ -1,10 +1,10 @@
-// Skin packs: pay SD, get a real CS2 skin, then sell it back for SD or have it sent to Steam.
-// The supplier (csboard.mjs) says what each skin costs; the chances follow from that, so a pack
+// Cases ("packs" in the code and the database): pay SD, get a real CS2 skin, then sell it back for SD or have it
+// sent to Steam. The supplier (csboard.mjs) says what each skin costs; the chances follow from that, so a case
 // always gives back the same share of its price on average.
 import {createHmac,createHash,randomUUID} from 'node:crypto';
 import {newSeed,seedHash} from './wheel.mjs';
 
-export const CHANCE_TOTAL=100000, PACK_RETURN=0.9, PRICE_DRIFT=1.05;
+export const CHANCE_TOTAL=100000, PACK_RETURN=0.9, PRICE_DRIFT=1.05, MAX_OPEN=5;
 const PRICES_MS=10*60e3, STALE_MS=6*3600e3;
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 
@@ -40,6 +40,9 @@ export function draw(skins,seed,packId){
  throw new Error('chances do not cover the roll');
 }
 
+// Several cases opened at once share one seed: the first is drawn for "tiger", the next for "tiger:2", and so on.
+export const drawName=(id,i)=>i?id+':'+(i+1):id;
+
 // The link must belong to the signed-in account, so a skin cannot be sent to somebody else.
 export function parseTradeUrl(url,user){
  const m=String(url||'').trim().match(/^https:\/\/steamcommunity\.com\/tradeoffer\/new\/\?partner=(\d{1,10})&token=([\w-]{8})$/);
@@ -48,13 +51,14 @@ export function parseTradeUrl(url,user){
  return m[0];
 }
 
-export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,log=console}){
+export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,playerKey=()=>null,free=null,log=console}){
  const {db,tx,credit,journal}=store.money;
  db.exec(`
   CREATE TABLE IF NOT EXISTS skins(id TEXT PRIMARY KEY,user TEXT NOT NULL,pack TEXT NOT NULL,name TEXT NOT NULL,image TEXT NOT NULL,rarity TEXT NOT NULL,price INTEGER NOT NULL,value INTEGER NOT NULL,
    status TEXT NOT NULL,proof TEXT NOT NULL,trade_url TEXT,order_id TEXT,cost INTEGER,note TEXT,at INTEGER NOT NULL,updated INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS skins_user ON skins(user,at DESC);
   CREATE INDEX IF NOT EXISTS skins_status ON skins(status);
+  CREATE INDEX IF NOT EXISTS skins_at ON skins(at);
   CREATE TABLE IF NOT EXISTS pack_seeds(user TEXT PRIMARY KEY,seed TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS trade_urls(user TEXT PRIMARY KEY,url TEXT NOT NULL);`);
  const q={
@@ -62,6 +66,7 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
   setSeed:db.prepare('INSERT INTO pack_seeds(user,seed) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET seed=excluded.seed'),
   add:db.prepare("INSERT INTO skins(id,user,pack,name,image,rarity,price,value,status,proof,at,updated) VALUES(?,?,?,?,?,?,?,?,'owned',?,?,?)"),
   mine:db.prepare("SELECT * FROM skins WHERE user=? AND status NOT IN ('sold','sent') ORDER BY at DESC,id LIMIT 200"),
+  drops:db.prepare('SELECT s.id,s.user,s.pack,s.name,s.image,s.rarity,s.value,s.at,p.name AS player FROM skins s LEFT JOIN profiles p ON p.user=s.user ORDER BY s.at DESC,s.id LIMIT 20'),
   one:db.prepare('SELECT * FROM skins WHERE id=?'),
   by:db.prepare('SELECT s.*,p.name AS player FROM skins s LEFT JOIN profiles p ON p.user=s.user WHERE s.status=? ORDER BY s.updated LIMIT 200'),
   move:db.prepare('UPDATE skins SET status=?,note=?,updated=? WHERE id=? AND status=?'),
@@ -97,6 +102,9 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
  }
  function own(user,id){const r=q.one.get(String(id||''));if(!r||r.user!==user)throw fail(404,'No such skin');return r;}
  function move(r,to,note=null){if(!q.move.run(to,note,Date.now(),r.id,r.status).changes)throw fail(409,'That skin has just changed. Reload the page.');}
+ // what everyone won lately; kept in memory, since every visitor asks for it
+ let drops=null;
+ const live=()=>drops??=q.drops.all().map(d=>({id:createHash('sha256').update(d.id).digest('hex').slice(0,12),pack:d.pack,name:d.name,image:d.image,rarity:d.rarity,value:d.value,at:d.at,player:d.player||'Player',key:playerKey(d.user)}));
 
  return {
   refresh,
@@ -110,27 +118,39 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
     }catch(e){log.error('[packs] order',r.id.slice(0,8),String(e?.message||e).slice(0,120));}
    }
   },
-  view:user=>({delivery,packs:fresh(),...(user?{next:nextHash(user),skins:q.mine.all(user).map(card),tradeUrl:q.url.get(user)?.url??null}:{})}),
+  drops:live,
+  view:user=>({delivery,packs:fresh(),max:MAX_OPEN,drops:live(),...(user?{free:free?.left(user)??{},next:nextHash(user),skins:q.mine.all(user).map(card),tradeUrl:q.url.get(user)?.url??null}:{})}),
   // rev and next: what the player was looking at. If the chances moved, or this is the same click twice, nothing is taken.
-  open(user,{pack,rev,next}){
+  // gift: the case is one the player earned (progress.mjs), so nothing is paid.
+  open(user,{pack,rev,next,count=1,gift=false}){
    const no=canOpen(user);if(no)throw fail(403,no);
+   if(!Number.isInteger(count)||count<1||count>MAX_OPEN)throw fail(400,'Open 1 to '+MAX_OPEN+' cases at a time');
+   if(gift&&(!free||count!==1))throw fail(400,'Free cases are opened one at a time');
    const p=fresh().find(x=>x.id===pack);
-   if(!p)throw fail(409,'That pack is not on sale right now');
+   if(!p)throw fail(409,'That case is not on sale right now');
    if(p.rev!==rev)throw fail(409,'Skin prices have just changed. Look at the new chances first.');
-   if(nextHash(user)!==next)throw fail(409,'You just opened a pack in another window. Try again.');
-   if(store.ledger.balance(user)<p.price)throw fail(409,'Not enough SD');
-   const seed=q.seed.get(user).seed,{skin,roll}=draw(p.skins,seed,p.id),id=randomUUID(),now=Date.now();
+   if(nextHash(user)!==next)throw fail(409,'You just opened a case in another window. Try again.');
+   const price=gift?0:p.price;
+   if(store.ledger.balance(user)<price*count)throw fail(409,'Not enough SD');
+   const seed=q.seed.get(user).seed,now=Date.now(),won=Array.from({length:count},(_,i)=>({id:randomUUID(),...draw(p.skins,seed,drawName(p.id,i))}));
    tx(()=>{
-    credit(user,-p.price,'pack',id);journal('#house',p.price,'pack',id);
-    q.add.run(id,user,p.id,skin.name,skin.image,skin.rarity,p.price,skin.value,JSON.stringify({seed,roll,chances:p.skins.map(s=>[s.name,s.chance])}),now,now);
+    if(gift)free.use(user,p.id);
+    for(const {id,skin,roll} of won){
+     if(price){credit(user,-price,'pack',id);journal('#house',price,'pack',id);}
+     q.add.run(id,user,p.id,skin.name,skin.image,skin.rarity,price,skin.value,JSON.stringify({seed,roll,chances:p.skins.map(s=>[s.name,s.chance])}),now,now);
+    }
     q.setSeed.run(user,newSeed());
    });
-   return {skin:card(q.one.get(id)),proof:{seed,hash:next,roll},next:nextHash(user)};
+   drops=null;
+   return {skins:won.map(w=>card(q.one.get(w.id))),proof:{seed,hash:next,rolls:won.map(w=>w.roll)},next:nextHash(user)};
   },
-  sell(user,id){
-   const r=own(user,id);if(r.status!=='owned')throw fail(409,r.status==='sold'?'You already sold that skin':'That skin is on its way to Steam');
-   tx(()=>{move(r,'sold');credit(user,r.value,'skin_sold',r.id);journal('#house',-r.value,'skin_sold',r.id);});
-   return {value:r.value};
+  // ids: one skin or a list; all of them are sold, or none
+  sell(user,ids){
+   const list=[...new Set([ids].flat())];if(!list.length||list.length>200)throw fail(400,'Choose the skins to sell');
+   const rows=list.map(id=>own(user,id));
+   for(const r of rows)if(r.status!=='owned')throw fail(409,r.status==='sold'?'You already sold that skin':'That skin is on its way to Steam');
+   tx(()=>{for(const r of rows){move(r,'sold');credit(user,r.value,'skin_sold',r.id);journal('#house',-r.value,'skin_sold',r.id);}});
+   return {value:rows.reduce((n,r)=>n+r.value,0)};
   },
   send(user,id,url){
    if(!delivery)throw fail(409,'Sending skins to Steam is not open yet');

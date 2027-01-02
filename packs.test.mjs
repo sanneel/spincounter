@@ -5,18 +5,18 @@ import {seedHash} from './wheel.mjs';
 import {readFileSync,existsSync} from 'node:fs';
 import {build} from './server.mjs';
 import {makeCsboard,fixtureSupplier} from './csboard.mjs';
-import {parsePacks,makePacks,chancesFor,draw,parseTradeUrl,CHANCE_TOTAL} from './packs.mjs';
+import {parsePacks,makePacks,chancesFor,draw,drawName,parseTradeUrl,CHANCE_TOTAL} from './packs.mjs';
 
 const quiet={log(){},error(){},warn(){}},ME='76561198000000101',URL_ME='https://steamcommunity.com/tradeoffer/new/?partner=39734373&token=abcd-123';
 const list=[['Knife',24000],['Sniper',3450],['Rifle',1420],['Smg',610],['Pistol',250]];
 const PACK=[{id:'tiger',name:'Tiger',price:10,skins:list.map(([name])=>({name,image:'/x.webp',rarity:'red'}))}];
 
-async function setup(t,{delivery=false,supplier={},canOpen}={}){
+async function setup(t,{delivery=false,supplier={},canOpen,playerKey}={}){
  const store=openStore(':memory:',{log:quiet});t.after(()=>store.close());
  const prices=new Map(list),calls=[];
- const packs=makePacks({store,packs:PACK,delivery,canOpen,log:quiet,supplier:{prices:async()=>prices,buy:async o=>{calls.push(o);return {id:'o1',cents:1400};},order:async()=>({status:'sent',cents:1400}),...supplier}});
+ const packs=makePacks({store,packs:PACK,delivery,canOpen,playerKey,log:quiet,supplier:{prices:async()=>prices,buy:async o=>{calls.push(o);return {id:'o1',cents:1400};},order:async()=>({status:'sent',cents:1400}),...supplier}});
  await packs.refresh();
- const open=(user=ME)=>{const v=packs.view(user);return packs.open(user,{pack:'tiger',rev:v.packs[0].rev,next:v.next});};
+ const open=(user=ME,count)=>{const v=packs.view(user),r=packs.open(user,{pack:'tiger',rev:v.packs[0].rev,next:v.next,count});return {...r,skin:r.skins[0]};};
  const total=user=>store.money.db.prepare('SELECT SUM(amount) AS n FROM ledger WHERE user=?').get(user).n;
  return {store,packs,prices,calls,open,total};
 }
@@ -38,6 +38,33 @@ test('opening takes the price once, keeps the skin and can be checked afterwards
  assert.equal(draw(before.packs[0].skins,r.proof.seed,'tiger').skin.name,r.skin.name);
  assert.throws(()=>packs.open(ME,{pack:'tiger',rev:before.packs[0].rev,next:before.next}),{code:409});
  assert.equal(store.ledger.balance(ME),990);assert.equal(packs.view(ME).skins.length,1);
+});
+
+test('several cases at once: one seed, one payment each, all or nothing',async t=>{
+ const {store,packs,open,total}=await setup(t),before=packs.view(ME),r=open(ME,5);
+ assert.equal(r.skins.length,5);assert.equal(store.ledger.balance(ME),950);assert.equal(total(ME),950);assert.equal(total('#house'),50);
+ assert.equal(seedHash(r.proof.seed),before.next);
+ r.skins.forEach((s,i)=>{const d=draw(before.packs[0].skins,r.proof.seed,drawName('tiger',i));assert.equal(d.skin.name,s.name);assert.equal(d.roll,r.proof.rolls[i]);});
+ assert.equal(new Set(r.proof.rolls).size,5,'each case has its own number');
+ for(const n of [0,6,1.5,'2',-1,null])assert.throws(()=>open(ME,n),{code:400});
+ store.money.tx(()=>store.money.credit(ME,-911,'test'));
+ assert.throws(()=>open(ME,4),/Not enough SD/);assert.equal(store.ledger.balance(ME),39);assert.equal(packs.view(ME).skins.length,5);
+ assert.throws(()=>packs.open(ME,{pack:'tiger',rev:before.packs[0].rev,next:packs.view(ME).next,gift:true}),{code:400});
+});
+
+test('selling a list sells all of it or nothing',async t=>{
+ const {store,packs,open}=await setup(t),{skins}=open(ME,3),ids=skins.map(s=>s.id),value=skins.reduce((n,s)=>n+s.value,0),other=open('76561198000000102').skin.id;
+ assert.throws(()=>packs.sell(ME,[...ids,other]),{code:404});assert.throws(()=>packs.sell(ME,[]),{code:400});
+ assert.equal(store.ledger.balance(ME),970);
+ assert.deepEqual(packs.sell(ME,[...ids,ids[0]]),{value});assert.equal(store.ledger.balance(ME),970+value,'a skin named twice is paid once');
+ assert.throws(()=>packs.sell(ME,ids),/already sold/);assert.equal(store.ledger.balance(ME),970+value);
+});
+
+test('the latest wins show a name and a key, never a SteamID or a skin id',async t=>{
+ const {store,packs,open}=await setup(t,{playerKey:()=>'KEY'});
+ const r=open(ME,2);open('76561198000000102');
+ const d=packs.drops();assert.equal(d.length,3);assert.deepEqual(Object.keys(d[0]).sort(),['at','id','image','key','name','pack','player','rarity','value']);
+ const text=JSON.stringify(packs.view(null));assert.doesNotMatch(text,/7656119\d{10}/);for(const s of r.skins)assert.ok(!text.includes(s.id));
 });
 
 test('chances that moved are shown before anything is paid',async t=>{
@@ -101,7 +128,7 @@ test('packs.json: real names, a picture for each, and chances that work at the s
  for(const p of parsePacks(raw)){
   const cents=await prices.prices(p.skins.map(s=>s.name));
   assert.ok(chancesFor(p.skins.map(s=>Math.floor(cents.get(s.name)/100)),p.price),p.id);
-  for(const f of [...p.skins.map(s=>s.image),'/assets/packs/'+p.id+'.webp'])assert.ok(existsSync(new URL('./public'+f,import.meta.url)),f);
+  for(const f of [...p.skins.map(s=>s.image),'/assets/cases/'+p.id+'.webp'])assert.ok(existsSync(new URL('./public'+f,import.meta.url)),f);
  }
 });
 
@@ -163,8 +190,8 @@ test('over HTTP: sign-in needed, no other origin, and real skins never leave for
  const v=await (await fetch(base+'/api/packs',{headers:{cookie}})).json(),p=v.packs[0];
  assert.equal((await post('/api/packs/open',{pack:p.id,rev:p.rev,next:v.next},{cookie,origin:'https://evil.example'})).status,403);
  const r=await (await post('/api/packs/open',{pack:p.id,rev:p.rev,next:v.next},{cookie})).json();
- assert.equal(r.view.balance,1000-p.price);assert.equal(r.view.skins[0].id,r.skin.id);
- assert.equal((await post('/api/packs/send',{id:r.skin.id,tradeUrl:URL_ME},{cookie})).status,409);
- assert.equal((await post('/api/admin/skin-approve',{id:r.skin.id},{cookie})).status,404);
- assert.equal((await fetch(base+r.skin.image)).headers.get('content-type'),'image/webp');
+ assert.equal(r.view.balance,1000-p.price);assert.equal(r.view.skins[0].id,r.skins[0].id);
+ assert.equal((await post('/api/packs/send',{id:r.skins[0].id,tradeUrl:URL_ME},{cookie})).status,409);
+ assert.equal((await post('/api/admin/skin-approve',{id:r.skins[0].id},{cookie})).status,404);
+ assert.equal((await fetch(base+r.skins[0].image)).headers.get('content-type'),'image/webp');
 });

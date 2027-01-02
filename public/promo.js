@@ -3,18 +3,14 @@
 // A new picture is a wide 2:1 file with a local path; phone says which part of its width stays in view there.
 // The first of `matches` is also written in index.html, with its wheel and picture, so it shows before this script runs: change both.
 (()=>{
- // The top-up wheel and, while this player can still get it, the first top-up bonus join the slider. The numbers on them are the live ones.
+ // What players can earn now, from /api/promo.
  function offers(p){
-  if(!p.realMoney)return [];
-  const f=p.firstDeposit,w=p.depositWheel,list=[];
-  if(w?.on)list.push({name:'Deposit bonus', tag:'Deposit bonus', art:'/assets/promo/topup-mask.avif', small:'/assets/promo/topup-mask-800.avif', phone:'0%', color:'#ff7a1c', lead:'Top up, play it once, spin',
-   emphasis:Math.max(...w.prizes.map(x=>x.percent))+'%', headline:'top prize', action:'Deposit bonus', terms:'Terms apply', title:'Deposit bonus', href:'#/promotions/wheel',
-   details:window.promoTerms(p,n=>'$'+Number(n).toLocaleString('en-US')).wheel.slice(0,-1).join(' ')});
-  if(!f?.on||!f.available)return list;
-  const bonus={emphasis:'+'+f.percent+'%', action:'First top-up bonus', terms:'Terms apply', title:'First top-up bonus', href:'#/promotions/welcome',
-   details:window.promoTerms(p,n=>'$'+Number(n).toLocaleString('en-US')).bonus.join(' ')};
-  return [...list,{...bonus, name:'Top-up bonus', tag:'Top-up bonus', art:'/assets/promo/topup-mask.avif', small:'/assets/promo/topup-mask-800.avif', phone:'0%', color:'#ff7a1c', lead:'On your first top-up', headline:'top-up bonus'},
-   {...bonus, name:'First top-up', tag:'First top-up', art:'/assets/promo/topup-docks.avif', small:'/assets/promo/topup-docks-800.avif', color:'#ff8a26', lead:'Bonus of up to '+Number(f.cap).toLocaleString('en-US')+' SD', headline:'first top-up'}];
+  const money=n=>'$'+Number(n).toLocaleString('en-US'),list=[];
+  if(p.missions?.on)list.push({name:'Weekly missions', tag:'Weekly missions', art:'/assets/promo/missions.webp', small:'/assets/promo/missions-800.webp', color:'#ff7a1c', lead:'Three missions, one free case',
+   emphasis:'Free', headline:'case', action:'Weekly missions', terms:'Rules', title:'Weekly missions', href:'#/promotions/missions', details:window.promoTerms(p,money).missions.join(' ')});
+  if(p.ranks?.on)list.push({name:'Ranks', tag:'Ranks', art:'/assets/promo/ranks.webp', small:'/assets/promo/ranks-800.webp', color:'#e0a020', lead:'Silver to Global Elite',
+   emphasis:'Rank', headline:'up', action:'Ranks', terms:'Rules', title:'Ranks', href:'#/promotions/ranks', details:window.promoTerms(p,money).ranks.join(' ')});
+  return list;
  }
  const matches=[
   {name:'SpinCounter', operator:true, color:'#ff681d', mode:0,

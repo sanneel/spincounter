@@ -133,28 +133,23 @@
   if(o){by("bonusBar").style.width=Math.round(100*(o.wagerTotal-o.wagerLeft)/o.wagerTotal)+"%";
    by("bonusLeft").textContent=money(o.wagerLeft)+" of wheel entries left to play by "+new Date(o.expires).toLocaleDateString()+". Then up to "+money(o.cashCap)+" becomes cash.";}
   else by("bonusLeft").textContent="";
-  const f=p.firstDeposit;
-  by("fdOffer").hidden=!f.available||Boolean(np);
-  by("fdOptin").checked=f.optedIn;
-  by("fdText").textContent=f.percent+"% first top-up bonus, up to "+money(f.cap);
   const r=p.referral;by("invite").hidden=!r;
   if(r){by("inviteLink").textContent=location.origin+"/r/"+r.code;by("invFriends").textContent=r.friends;by("invActive").textContent=r.active;by("invOpen").textContent=money(r.open);by("invPaid").textContent=money(r.paid);}
  }
  function showTerms(kind){
   if(!promo)return;
-  by("termsTitle").textContent=kind==="bonus"?"Bonus terms":"Invite terms";
+  by("termsTitle").textContent=kind==="running"?"Bonus terms":"Invite terms";
   by("termsList").replaceChildren(...window.promoTerms(promo,money)[kind].map(t=>el("li",t)));
   by("terms").showModal();
  }
  document.addEventListener("click",e=>{const t=e.target.closest?.("[data-terms]");if(t)showTerms(t.dataset.terms);});
  by("termsClose").onclick=()=>by("terms").close();
  by("inviteCopy").onclick=()=>navigator.clipboard?.writeText(by("inviteLink").textContent);
- by("fdOptin").onchange=e=>act(async()=>renderPromo(await post("/api/promo/optin",{offer:"first-deposit",on:e.target.checked})));
 
  async function load(){
   try{renderPromo(await get("/api/promo"));}catch(e){if(e.status===401){by("signin").hidden=false;return;}}
   let npError="";
-  try{np=await get("/api/deposits");renderNp();window.spinDeposit.follow(true);by("fdOffer").hidden=true;}catch(e){if(e.status!==404&&e.status!==401)npError=e.message;}
+  try{np=await get("/api/deposits");renderNp();window.spinDeposit.follow(true);}catch(e){if(e.status!==404&&e.status!==401)npError=e.message;}
   try{
    data=await get("/api/wallet");render();
    if(!shown&&location.hash==="#withdraw")by("withdraw").scrollIntoView();

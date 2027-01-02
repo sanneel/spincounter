@@ -26,6 +26,7 @@ import {makePlayerKeys} from './playerkey.mjs';
 import {makeFriends} from './friends.mjs';
 import {makeClips,sendFile} from './clips.mjs';
 import {makePacks,parsePacks} from './packs.mjs';
+import {makeProgress} from './progress.mjs';
 import {makeCsboard,fixtureSupplier,fixtureSeller} from './csboard.mjs';
 import {makeSkinDeposits,parseSkinDeposits} from './skin-deposits.mjs';
 import {makeStatic} from './static.mjs';
@@ -53,7 +54,7 @@ const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8'
 const PUBLIC=[
  ...['app','alerts','clips','coin','deposit','levels','lobby-wallet','daily-bonus','lobby-promos','packs','promo','promo-terms','qr','ticker','wallet','partners','partners-dashboard','admin'].map(f=>f+'.js'),
  ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','dash','partners','partners-dashboard','admin'].map(f=>f+'.css'),
- 'logo.svg','hero-ct.webp','hero-t.webp',...['promo/promo-hero','promo/invite','promo/deposit-bonus','promo/deposit-bonus-800','promo/deposit-card','promo/cup','promo/cup-800','promo/topup-mask','promo/topup-mask-800','promo/topup-docks','promo/topup-docks-800','promo/chip-bonus','banners/operator-ember','banners/operator-ember-480'].map(f=>'assets/'+f+'.avif'),
+ 'logo.svg','hero-ct.webp','hero-t.webp',...['missions','missions-800','ranks','ranks-800'].map(f=>'assets/promo/'+f+'.webp'),...['promo/promo-hero','promo/invite','promo/cup','promo/cup-800','promo/chip-bonus','banners/operator-ember','banners/operator-ember-480'].map(f=>'assets/'+f+'.avif'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
  ...['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>'assets/agents/'+f+'.avif'),
  ...['pack-orange','pack-violet','pack-teal','packs'].map(f=>'assets/daily/'+f+'.avif'),
@@ -65,7 +66,7 @@ const assets=Object.fromEntries([['/','index.html'],['/wallet','wallet.html'],['
 
 const PACKS_RAW=JSON.parse(readFileSync(new URL('./packs.json',import.meta.url),'utf8'));
 for(const p of PACKS_RAW){
- assets['/assets/packs/'+p.id+'.webp']=['assets/packs/'+p.id+'.webp','image/webp'];
+ assets['/assets/cases/'+p.id+'.webp']=['assets/cases/'+p.id+'.webp','image/webp'];
  for(const s of p.skins)assets[s.image]=[s.image.slice(1),'image/webp'];
 }
 // The lobby's style sheets as one file, in the order they build on each other.
@@ -232,10 +233,20 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
   return out;
  }
  const flagOf=user=>{if(!flags.has(user)){const c=store.check(user);flags.set(user,c?{warning:c.warning,tag:c.tag}:null);}return flags.get(user);};
+ // Cases (packs.mjs): on with test points, and only with SKIN_PACKS=yes once money is real.
+ // Real skins leave only with real money, a CSBoard key and SKIN_DELIVERY=yes.
+ const packsOn=realMoney?env.SKIN_PACKS==='yes':env.SKIN_PACKS!=='no',delivery=env.SKIN_DELIVERY==='yes';
+ if(delivery&&(!packsOn||!cryptoConfig||cryptoConfig.testnet||!env.CSBOARD_API_KEY))throw new Error('SKIN_DELIVERY=yes needs SKIN_PACKS=yes, real payments and CSBOARD_API_KEY');
+ // Missions and ranks (progress.mjs) pay in free cases, so they come and go with the cases.
+ const cases=parsePacks(PACKS_RAW),progress=packsOn?makeProgress({store,cases,config:()=>promoConfig,rates:()=>({spin:wheelMath(wheel).edge,duel:commission/100})}):null;
+ const packs=packsOn?makePacks({store,packs:cases,delivery,free:progress,playerKey:keyOf,supplier:skinSupplier||(local&&env.PACK_PRICES!=='live'?fixtureSupplier(PACKS_RAW):makeCsboard({key:env.CSBOARD_API_KEY||null,fetcher})),
+  canOpen:u=>bans.has(u)?'Your account is banned: '+bans.get(u).reason:null}):null;
+ const promoView=id=>({...promotions.view(id),...progress?.view(id)});
  const lobby=makeLobby({provider,mapPool,allowCustomMap,slotCount:provider.slotCount||1,faceit,ledger,profiles,admin:()=>admin,timeoutMin:matchTimeoutMin,
   maxOpen:setting('MAX_OPEN_TABLES',5000,1,1e6),onResult:r=>{const edge=wheelMath(wheel).edge;
    store.surely(()=>saveResult(r));
    for(const u of r.players)try{store.surely(()=>promotions.onResult({...r,players:[u]},edge));}catch(e){console.error('[promo] result:',String(e?.message||e).slice(0,200));}
+   if(progress)for(const u of r.players)try{store.surely(()=>progress.onResult({...r,players:[u]},edge));}catch(e){console.error('[missions] result:',String(e?.message||e).slice(0,200));}
    for(const u of r.players)try{store.surely(()=>partners.onResult({...r,players:[u]},edge));}catch(e){console.error('[partners] result:',String(e?.message||e).slice(0,200));}
    for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,commission:()=>commission,canPlay,playerKey:keyOf,tag:u=>flagOf(u)?.tag||null,
   readySeconds:setting('READY_SECONDS',90,1,3600),openExpireMin:setting('OPEN_MATCH_MINUTES',45,1,1440),bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:setting('SERVER_IDLE_STOP_MINUTES',10,1,1440)});
@@ -355,12 +366,6 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  const demoTimer=demo?setInterval(()=>{try{demo.refill();}catch(e){console.error('[demo]',String(e?.message||e).slice(0,200));}},15000).unref():null;
  const clips=makeClips();
  const files=makeStatic(new URL('./public/',import.meta.url),assets,{fresh:local});
- // Skin packs (packs.mjs): on with test points, and only with SKIN_PACKS=yes once money is real.
- // Real skins leave only with real money, a CSBoard key and SKIN_DELIVERY=yes.
- const packsOn=realMoney?env.SKIN_PACKS==='yes':env.SKIN_PACKS!=='no',delivery=env.SKIN_DELIVERY==='yes';
- if(delivery&&(!packsOn||!cryptoConfig||cryptoConfig.testnet||!env.CSBOARD_API_KEY))throw new Error('SKIN_DELIVERY=yes needs SKIN_PACKS=yes, real payments and CSBOARD_API_KEY');
- const packs=packsOn?makePacks({store,packs:parsePacks(PACKS_RAW),delivery,supplier:skinSupplier||(local&&env.PACK_PRICES!=='live'?fixtureSupplier(PACKS_RAW):makeCsboard({key:env.CSBOARD_API_KEY||null,fetcher})),
-  canOpen:u=>bans.has(u)?'Your account is banned: '+bans.get(u).reason:null}):null;
  const packTick=()=>packs?.tick().catch(e=>console.error('[packs]',String(e?.message||e).slice(0,200)));
  void packTick();
  const packTimer=packs?setInterval(packTick,60e3).unref():null;
@@ -402,8 +407,9 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    // A referral link: remember the code for 30 days, then the lobby.
    const refLink=p.match(/^\/r\/([A-Za-z0-9]{4,12})$/);
    if(method==='GET'&&refLink){res.setHeader('Set-Cookie',setCookie('sc_ref',refLink[1].toUpperCase(),30*86400));return redirect(res,'/');}
-   if(method==='GET'&&p==='/api/packs'){if(!packs)throw fail(404,'Packs are off');return reply(res,200,{...packs.view(id),balance:id?ledger.balance(id):null,wallet:realMoney});}
-   if(method==='GET'&&p==='/api/promo')return reply(res,200,{...(id?{signedIn:true,...promotions.view(id)}:promotions.publicView()),realMoney});
+   if(method==='GET'&&p==='/api/packs'){if(!packs)throw fail(404,'Cases are off');return reply(res,200,{...packs.view(id),balance:id?ledger.balance(id):null,wallet:realMoney});}
+   if(method==='GET'&&p==='/api/drops'){if(!packs)throw fail(404,'Cases are off');return reply(res,200,{drops:packs.drops()});}
+   if(method==='GET'&&p==='/api/promo')return reply(res,200,{...(id?{signedIn:true,...promoView(id)}:{...promotions.publicView(),...progress?.view()}),realMoney});
    if(method==='GET'&&p==='/promotions')return redirect(res,'/#/promotions');
    if(method==='GET'&&p==='/api/state')return sendState(req,res,id);
    const sharedTable=p.match(/^\/api\/table\/([\w-]{8,64})$/);
@@ -578,21 +584,18 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      else throw fail(404,'not found');
      return reply(res,200,partners.adminView());
     }
-    // Offers: deposit wheel spin, daily pack
     if(p.startsWith('/api/packs/')){
-     if(!packs)throw fail(404,'Packs are off');
+     if(!packs)throw fail(404,'Cases are off');
      const b=await body(req);let out={};
-     if(p==='/api/packs/open')out=packs.open(id,{pack:b.pack,rev:b.rev,next:b.next});
-     else if(p==='/api/packs/sell')out=packs.sell(id,b.id);
+     if(p==='/api/packs/open')out=packs.open(id,{pack:b.pack,rev:b.rev,next:b.next,count:b.count,gift:b.gift===true});
+     else if(p==='/api/packs/sell')out=packs.sell(id,b.ids??b.id);
      else if(p==='/api/packs/send')packs.send(id,b.id,b.tradeUrl);
      else if(p==='/api/packs/cancel')packs.cancelSend(id,b.id);
      else throw fail(404,'not found');
      return reply(res,200,{...out,view:{...packs.view(id),balance:ledger.balance(id),wallet:realMoney}});
     }
-    if(p==='/api/promo/spin')return reply(res,200,promotions.spin(id));
-    if(p==='/api/promo/code'){useCode(id,(await body(req)).code);return reply(res,200,promotions.view(id));}
-    if(p==='/api/promo/daily')return reply(res,200,promotions.openPack(id,(await body(req)).choice));
-    if(p==='/api/promo/optin'){const b=await body(req);return reply(res,200,promotions.optIn(id,String(b.offer||''),Boolean(b.on)));}
+    if(p==='/api/promo/code'){useCode(id,(await body(req)).code);return reply(res,200,promoView(id));}
+    if(p==='/api/promo/daily'){const r=promotions.openPack(id,(await body(req)).choice);return reply(res,200,{...r,view:promoView(id)});}
     if(p.startsWith('/api/admin/')&&!['/api/admin/approve','/api/admin/reject','/api/admin/kyc'].includes(p)){
      if(id!==admin)throw fail(403,'Host only');
      const b=await body(req),user=String(b.user||'');
@@ -634,8 +637,8 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
       if(bans.has(owner))throw fail(409,'That player is banned');
       checkCode(b.code,id,'send skin');store.log(id,'skin-approved',owner,String(b.id).slice(0,8));await packs.approve(b.id);
      }
-     else if(p==='/api/admin/skin-reject'){if(!packs)throw fail(404,'Packs are off');const owner=packs.owner(b.id);packs.reject(b.id,b.note);store.log(id,'skin-rejected',owner,String(b.id).slice(0,8));}
-     else if(p==='/api/admin/skin-release'){if(!packs)throw fail(404,'Packs are off');const owner=packs.owner(b.id);checkCode(b.code,id,'release skin');await packs.release(b.id);store.log(id,'skin-released',owner,String(b.id).slice(0,8));}
+     else if(p==='/api/admin/skin-reject'){if(!packs)throw fail(404,'Cases are off');const owner=packs.owner(b.id);packs.reject(b.id,b.note);store.log(id,'skin-rejected',owner,String(b.id).slice(0,8));}
+     else if(p==='/api/admin/skin-release'){if(!packs)throw fail(404,'Cases are off');const owner=packs.owner(b.id);checkCode(b.code,id,'release skin');await packs.release(b.id);store.log(id,'skin-released',owner,String(b.id).slice(0,8));}
      else throw fail(404,'not found');
      return reply(res,200,{ok:true});
     }
