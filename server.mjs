@@ -366,7 +366,8 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  const demo=demoOn?makeDemo({lobby,store,setProfile,profiles,saveResult}):null;
  const demoTimer=demo?setInterval(()=>{try{demo.refill();}catch(e){console.error('[demo]',String(e?.message||e).slice(0,200));}},15000).unref():null;
  const clips=makeClips();
- const files=makeStatic(new URL('./public/',import.meta.url),assets,{fresh:local});
+ // with cases off the page arrives with their links already hidden, so they do not flash on every visit
+ const files=makeStatic(new URL('./public/',import.meta.url),assets,{fresh:local,edit:packsOn?null:html=>html.replaceAll(' data-cases>',' data-cases hidden>')});
  const packTick=()=>packs?.tick().catch(e=>console.error('[packs]',String(e?.message||e).slice(0,200)));
  void packTick();
  const packTimer=packs?setInterval(packTick,60e3).unref():null;

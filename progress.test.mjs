@@ -93,4 +93,8 @@ test('server: progress is in /api/promo for everyone; without cases there are no
  assert.equal(on.signedIn,false);assert.equal(on.missions.list.length,3);assert.deepEqual(on.free,{});assert.equal(on.ranks.perDollar.duel,10);
  const off=await run({SKIN_PACKS:'no'}),b=await (await fetch(off+'/api/promo')).json();
  assert.equal(b.missions,undefined);assert.equal((await fetch(off+'/api/drops')).status,404);
+ // the page itself says so, so the links to cases do not flash before the script asks
+ const links=async url=>(await (await fetch(url)).text()).match(/<[^>]* data-cases[^>]*>/g),hidden=await links(off),shown=await links(await run({}));
+ assert.ok(shown.length>3);assert.equal(hidden.length,shown.length);
+ assert.ok(hidden.every(x=>/ hidden>$/.test(x)));assert.ok(shown.every(x=>!/ hidden/.test(x)));
 });

@@ -37,7 +37,7 @@
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const sum=list=>round(list.reduce((n,s)=>n+s.value,0));
  const fresh=(pack,more)=>({pack,wins:[],sold:new Set(),note:"",proof:null,demo:false,rolling:false,...more});
- let data=null,off=false,at=0,skew=0,busy=false,count=1,fast=false,stage=fresh(null),sending=null,skinsNote="";
+ let data=null,off=Boolean(document.querySelector("[data-cases]")?.hidden),at=0,skew=0,busy=false,count=1,fast=false,stage=fresh(null),sending=null,skinsNote="";
 
  async function load(){
   if(off)return;
@@ -60,7 +60,7 @@
   li.append(pic(s.image),box("sk-name",el("small",n.gun),el("b",n.skin),el("small",n.wear)),el("b",money(s.value),"sk-value"),...more);return li;
  }
  function card(p,eager=false){
-  const a=link(undefined,"cs-card cs-"+p.id,"#/cases/"+p.id),best=p.skins[0],free=data.free?.[p.id];
+  const a=link(undefined,"cs-card cs-"+p.id,"#/cases/"+p.id),best=p.skins[0],free=data?.free?.[p.id];
   a.append(box("cs-art",pic(crate(p.id),"cs-crate",eager),pic(best.image,"cs-best")),el("b",p.name,"cs-name"),el("span",money(p.price),"cs-price"));
   if(p.until)a.classList.add("limited");
   if(free)a.append(el("span",free>1?free+" free":"Free","cs-free"));
@@ -165,10 +165,15 @@
   view.replaceChildren(drops(),head,kinds,status,results);populate();
   if(restore){input.focus({preventScroll:true});input.setSelectionRange(active.selectionStart,active.selectionEnd);}
  }
- function home(){
+ // The cards of the last visit are drawn at once and replaced when the server answers, so the row does not jump in on every refresh.
+ const SEEN="spin-cases";
+ function seen(){try{const list=JSON.parse(localStorage.getItem(SEEN))||[];return list.filter(p=>!p.until||p.until>Date.now());}catch{return [];}}
+ function home(packs=off?[]:data?data.packs:seen()){
   const row=by("caseRow");if(!row)return;
-  row.hidden=!data?.packs.length;if(row.hidden)return;
-  const limited=data.packs.filter(p=>p.until),items=limited.concat(data.packs.filter(p=>!p.until).sort((a,b)=>a.price-b.price)).slice(0,8);
+  row.hidden=!packs.length;
+  const limited=packs.filter(p=>p.until),items=limited.concat(packs.filter(p=>!p.until).sort((a,b)=>a.price-b.price)).slice(0,8);
+  if(data)try{localStorage.setItem(SEEN,JSON.stringify(items.map(({id,name,price,season,until,skins:[{image,value}]})=>({id,name,price,season,until,skins:[{image,value}]}))));}catch{}
+  if(row.hidden)return;
   const cards=items.map(p=>{
    const a=card(p);
    if(p.until)a.append(el("span","Limited","cs-limited"));
@@ -331,9 +336,11 @@
    }
    ul.append(li);
   }
-  if(mine.length&&!data.delivery)out.push(el("p","Sending skins to Steam opens when SpinCounter leaves testing.","muted"));
+  if(mine.length&&!data.delivery)out.push(el("p","Sending skins to Steam is not open yet. You can sell them for SD.","muted"));
   v.replaceChildren(...out,ul);
  }
+
+ if(!off)try{home();}catch{localStorage.removeItem(SEEN);}
 
  let shown="",who;
  window.spinPacks={

@@ -10,13 +10,15 @@ const YEAR='public, max-age=31536000, immutable';
 // The pages name each script, style, font and picture with ?v=<hash of the file>, so the browser (or a CDN
 // in front of the site) can keep that copy for a year; a changed file gets a new hash and is fetched again.
 // A path may stand for several files sent as one, so a page waits for one style sheet instead of eight.
+// edit: changes a page's text before it is sent, for what this server has switched off.
 // fresh: read the files again on every request (local development, so edits show without a restart).
-export function makeStatic(dir,assets,{fresh=false}={}){
+export function makeStatic(dir,assets,{fresh=false,edit=null}={}){
  const files=new Map(),packs=new Map();
  function load(file){
   const list=[file].flat();file=list.join('+');
   if(!fresh&&files.has(file))return files.get(file);
   let data;try{data=Buffer.concat(list.flatMap((f,i)=>[Buffer.from(i?'\n':''),readFileSync(new URL(f,dir))]))}catch{return null}
+  if(edit&&file.endsWith('.html'))data=Buffer.from(edit(data.toString('utf8')));
   if(/\.(html|css|js)$/.test(file))data=Buffer.from(stamp(data.toString('utf8')));
   const hash=createHash('sha1').update(data).digest('base64url').slice(0,10);
   // weak: the same file is sent as Brotli, gzip or plain bytes
