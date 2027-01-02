@@ -222,3 +222,26 @@ test('bracket run: the plugin gets a load command and a bracket config; reports 
   assert.equal(ev('spin_match_end',{match:'final',winner:four[3],loser:four[0],score:[1,3]},otherToken).accepted,false);
   assert.equal(ev('spin_match_end',{match:'final',winner:four[3],loser:four[0],score:[1,3]}).bracketEvent.match,'final');
 });
+
+test('a cup brings its own first to N: config, rounds and accepted results follow it, other matches keep the site setting',async()=>{
+  const f=fixture({SPIN_BRACKET_ONE_SERVER:'yes',SPIN_FIRST_TO:'3',MATCHZY_CVARS:'mp_maxrounds 99'}),p=f.provider,confs=new Map();
+  const four=['76561198000000101','76561198000000102','76561198000000103','76561198000000104'];
+  f.loader((id,key)=>confs.set(id,p.getConfig({providerId:id,authorization:'Bearer '+key})));
+  await assert.rejects(p.start({slot:1,matchId:'c-0',teams:[[four[0]],[four[1]]],format:'1v1',kind:'cup',firstTo:17,webhookToken:eventsToken}));
+  const group=await p.start({slot:1,matchId:'c-1',players:four,bracket:true,format:'1v1',kind:'cup',firstTo:5,webhookToken:eventsToken});
+  const single=await p.start({slot:2,matchId:'c-2',teams:[[players[0]],[players[1]]],format:'1v1',kind:'cup',firstTo:5,webhookToken:otherToken});
+  f.servers.get('a').booting=f.servers.get('b').booting=false;
+  await p.poll({slot:1,providerId:group.providerId});await p.poll({slot:2,providerId:single.providerId});
+  assert.equal(confs.get(single.providerId).cvars.mp_maxrounds,'9','MATCHZY_CVARS cannot change the rule of a cup');
+  assert.equal(confs.get(group.providerId).first_to,5);
+  const ev=(event,x={})=>p.acceptEvent({authorization:'Bearer '+eventsToken,body:{matchid:Number(group.providerId),event,...x}});
+  ev('spin_bracket_loaded',{arenas:2});ev('spin_match_start',{match:'semi_a',players:[four[0],four[1]]});
+  for(const score of [[3,1],[7,2],[5,5]])assert.equal(ev('spin_match_end',{match:'semi_a',winner:four[0],loser:four[1],score}).accepted,false,score.join(':'));
+  assert.equal(ev('spin_match_end',{match:'semi_a',winner:four[0],loser:four[1],score:[5,4]}).accepted,true);
+
+  const g=fixture({SPIN_BRACKET_ONE_SERVER:'yes',SPIN_FIRST_TO:'3'}),q=g.provider;let normal;
+  g.loader((id,key)=>{normal=q.getConfig({providerId:id,authorization:'Bearer '+key});});
+  const a=await q.start({slot:1,matchId:'n-1',players:four,bracket:true,format:'1v1',kind:'spin',webhookToken:eventsToken});
+  g.servers.get('a').booting=false;await q.poll({slot:1,providerId:a.providerId});
+  assert.equal(normal.first_to,3);
+});

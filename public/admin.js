@@ -64,6 +64,7 @@
     overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",live:"M12 10a2 2 0 110 4 2 2 0 010-4 M7 7a7 7 0 000 10m10-10a7 7 0 010 10 M4 4a11 11 0 000 16M20 4a11 11 0 010 16",
     out:"M12 16V3m-5 5 5-5 5 5 M4 15v6h16v-6",in:"M12 3v13m-5-5 5 5 5-5 M4 15v6h16v-6",promo:"M3 10l17-6v16L3 14z M6 15l2 6h4l-2-5",skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",wallet:"M3 6h16v14H3z M19 10h2v6h-6v-6h4",
     team:"M12 5a3 3 0 110 6 3 3 0 010-6M6 20v-2a6 4 0 0112 0v2 M5 5a3 3 0 000 6m14-6a3 3 0 010 6",watch:"M2 12q10-14 20 0-10 14-20 0z M12 9a3 3 0 110 6 3 3 0 010-6",shield:"M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5",
+    cup:"M6 3h12v6a6 6 0 01-12 0z M6 5H2v2q0 5 5 5 M18 5h4v2q0 5-5 5 M12 15v5 M7 21h10",
     spin:"M12 3a9 9 0 110 18 9 9 0 010-18z M12 0v7m0 10v7M0 12h7m10 0h7",speed:"M4 18a9 9 0 1116 0 M12 14l4-5",log:"M5 3h14v18H5z M9 8h6M9 12h6M9 16h4",lock:"M5 11h14v10H5z M8 11V7a4 4 0 018 0v4",back:"M20 12H4m7 7-7-7 7-7",hamb:"M4 7h16M4 12h16M4 17h16"
   };
   const svg=name=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+ICONS[name]+'"/></svg>';
@@ -593,7 +594,7 @@
   document.addEventListener("keydown",e=>{if(e.key==="Escape")drawer(false);});
   async function act(path,payload,msg){try{await post(path,payload);await refresh();return true;}catch(e){failNote(e);return false;}}
   function route(){
-    tab=(location.hash.slice(1)||"overview");if(!by("tab-"+(tab==="watch"?"players":tab)))tab="overview";
+    tab=(location.hash.slice(1).split("/")[0]||"overview");if(!by("tab-"+(tab==="watch"?"players":tab)))tab="overview";
     for(const s of document.querySelectorAll(".bo-tab"))s.hidden=locked||s.id!=="tab-"+(tab==="watch"?"players":tab);
     if(locked)return;
     for(const a of document.querySelectorAll("[data-tab]")){a.classList.toggle("selected",a.dataset.tab===tab);if(a.dataset.tab===tab)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");}
@@ -606,6 +607,7 @@
     if(tab==="speed")loadSpeed();
     if(tab==="promo")loadPromo();
     if(tab==="partners")loadPartners();
+    if(tab==="cups")window.boCups?.load();
     render();
   }
   function render(){
@@ -624,6 +626,8 @@
   async function refresh(){
     try{data=await get("/api/admin/overview");show("denied",false);render();}catch(e){failNote(e);}
   }
+  // for admin-cups.js
+  window.bo={by,show,set,el,pts,when,lvl,get,post,ask,failNote,playerLink,rowAction,seg,locked:()=>locked,tab:()=>tab};
   window.addEventListener("hashchange",route);
   // Overview and Live refresh on their own; editors do not, so typing is never overwritten.
   setInterval(()=>{if(!locked&&!document.hidden&&(tab==="overview"||tab==="live"))refresh();if(!locked&&!document.hidden&&tab==="speed")loadSpeed();},5000);

@@ -218,3 +218,35 @@ form.rules{grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
 .pay code{display:block;min-height:0;margin:14px 0 18px;padding:12px 14px;font:600 14px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 .pay input[type=text]{width:100%}
 .pay .rules{grid-template-columns:1fr}
+
+/* Cups */
+#cpOne[hidden],#cpList[hidden]{display:none}
+.cp-acts{margin:0 0 6px}
+.cp-day{grid-template-columns:minmax(0,1fr) auto;min-height:52px;padding:6px 20px 6px 24px}
+.cp-strip{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:20px 0;margin:0}
+.cp-fill{display:flex;align-items:center;gap:10px;min-width:150px}
+.cp-fill:before{content:none}
+.cp-fill i{order:0;display:block;height:8px;min-width:2px;max-width:100px;border-radius:0 4px 4px 0;background:var(--accent)}
+.cp-fill b{font:700 13px/1 var(--text)}
+.cp-who{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.cp-who .fc-lvl{width:22px;height:22px;flex:none}
+.cp-pair{display:grid;gap:5px;min-width:180px}
+.cp-pair .lost{opacity:.5}
+.cp-pair .won .linkish{color:var(--accent-text)}
+.cp-text{display:block;width:100%;margin:0;padding:0;border:0;background:none;resize:none;outline:0;color:var(--ink-2);font:600 15px/1.6 var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+.cp-dialog{width:min(620px,calc(100vw - 32px))}
+.cp-dialog form.rules{grid-template-columns:minmax(0,1fr)}
+.cp-dialog .rules label{min-height:56px}
+.cp-dialog .rules :is(input,select){flex:none;width:210px;max-width:52%;text-align:left}
+.cp-dialog .rules input[type=number]{width:104px;text-align:right}
+.bo :is(select,input[type=date],input[type=time]){height:44px;padding:0 14px;border:0;border-radius:var(--r);background:var(--sunk);color:var(--ink);color-scheme:dark;font:700 15px var(--text)}
+.bo :is(select,input[type=date],input[type=time]):focus{outline:1.5px solid var(--accent)}
+.cp-two{display:flex;align-items:center;gap:10px}
+.cp-dialog .rules .cp-two select{width:78px;max-width:none}
+.cp-two i{color:var(--muted);font-style:normal}
+.cp-cost{margin:12px 0 0;font:750 16px/1.45 var(--text)}
+#tab-cups .purse .sum{display:grid;gap:8px}
+#tab-cups .purse .why{max-width:250px}
+@container main (min-width:900px){.cp-strip{grid-template-columns:repeat(4,minmax(0,1fr))}.cp-strip div:nth-child(4n+1){border:0}}
+.cp-dialog .rules select{width:250px}
+@container main (max-width:720px){.cp-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.cp-strip div:nth-child(odd){border:0}}

@@ -164,3 +164,30 @@ test('proxy addresses are never taken for a visitor',()=>{
 test('a queue setting that is not a number stops the start',()=>{
  for(const env of [{READY_SECONDS:'abc'},{MAX_OPEN_TABLES:'-1'},{OPEN_MATCH_MINUTES:'0'}])assert.throws(()=>build({LOCAL_TEST_LOGIN:'yes',...env}),/must be/);
 });
+
+test('cups: players cannot change one, and its back office is a 404 for everyone but the host',async t=>{
+ const app=await serve(t),{base}=app,cookies={};
+ const get=(who,path)=>fetch(base+path,{headers:cookies[who]?{cookie:cookies[who]}:{},redirect:'manual'});
+ const post=(who,path,body={})=>fetch(base+path,{method:'POST',headers:{origin:app.origin,'x-spin-action':'1',...(cookies[who]?{cookie:cookies[who]}:{})},body:JSON.stringify(body)});
+ for(const n of [1,2]){const r=await post('','/api/test-login',{id:'7656119800000010'+n});cookies[n]=r.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');}
+ const nothing=await(await get(2,'/no-such-page')).text();
+ for(const who of ['',2]){
+  for(const p of ['/admin-cups.js','/api/admin/cups','/api/admin/cup?id=x','/api/admin/cups/plan']){const r=await get(who,p);assert.equal(r.status,404,p);assert.equal(await r.text(),nothing);}
+  for(const act of ['save','open','pause','cancel','remove','move-up','replay','result','daily','skip'])assert.equal((await post(who,'/api/admin/cups/'+act,{name:'Mine',size:8,day:'2030-01-01',time:'20:00'})).status,404,act);
+ }
+ assert.deepEqual((await(await get(1,'/api/admin/cups')).json()).cups,[]);assert.equal((await get(1,'/admin-cups.js')).status,200);
+ assert.equal((await post('','/api/cup/signup',{code:'DAILY'})).status,401);assert.equal((await post(2,'/api/cup/open',{code:'DAILY'})).status,404);
+ // a request from another site is refused
+ assert.equal((await fetch(base+'/api/cup/signup',{method:'POST',headers:{origin:'https://evil.example','x-spin-action':'1',cookie:cookies[2]},body:'{}'})).status,403);
+});
+
+test('cups: guessing codes is limited, the link says nothing, and sign-in returns only to a cup',async t=>{
+ const {base}=await serve(t),get=path=>fetch(base+path,{redirect:'manual'}),seen=[];
+ for(let i=0;i<31;i++)seen.push((await get('/api/cup/GUESS'+i)).status);
+ assert.deepEqual([...new Set(seen.slice(0,30))],[404]);assert.equal(seen[30],429);
+ const link=await get('/cup/GUESS1');assert.equal(link.status,303);assert.equal(link.headers.get('location'),'/#/cup/GUESS1');
+ const back=async next=>{const r=await get('/auth/steam?next='+encodeURIComponent(next)),to=new URL(new URL(r.headers.get('location')).searchParams.get('openid.return_to'));
+  return (await fetch(base+to.pathname+to.search,{redirect:'manual'})).headers.get('location');};
+ assert.equal(await back('/cup/FRIDAY'),'/cup/FRIDAY?login=failed');
+ for(const bad of ['/cup/../admin','//evil.example','/cup/FRI DAY','https://evil.example/cup/A'])assert.equal(await back(bad),'/?login=failed',bad);
+});

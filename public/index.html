@@ -18,6 +18,7 @@
 <script defer src="/promo-terms.js"></script>
 <script defer src="/daily-bonus.js"></script>
 <script defer src="/lobby-promos.js"></script>
+<script defer src="/cups.js"></script>
 <script defer src="/packs.js"></script>
 <script defer src="/qr.js"></script>
 <script defer src="/deposit.js"></script>
@@ -85,6 +86,8 @@
  <main id="main">
   <p id="error" class="error" role="alert" hidden></p>
   <ul id="challenges" class="challenges" aria-label="Challenges for you" aria-live="polite" hidden></ul>
+  <!-- a cup that needs this player now: check in, or join the server -->
+  <div id="cupCall" class="cup-call" role="status" hidden></div>
   <div id="flagNote" class="flag-note" role="status" hidden><strong id="flagTitle"></strong><p id="flagText"></p></div>
 
   <div id="home">
@@ -127,6 +130,7 @@
     <div class="maps" id="mapPick" role="group" aria-labelledby="mapField" hidden><div class="field" id="mapField">Host map</div></div>
    </section>
 
+   <section id="dailyBand" class="daily-band" aria-label="Daily Champion" hidden></section>
    <section id="matches" aria-labelledby="lobbyTitle">
     <div class="line">
      <h1 id="lobbyTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>Open matches</h1>
@@ -232,6 +236,7 @@
   </dialog>
 
   <section id="packView" class="page" hidden></section>
+  <section id="cupView" class="page cup-page" hidden></section>
   <section id="skinsView" class="page" hidden></section>
   <p id="packSay" class="sr-only" role="status"></p>
   <section id="signinView" class="page" hidden>
@@ -256,6 +261,9 @@
   <section id="promotionsView" class="page promos" hidden>
    <div id="promosList">
     <div class="promos-head"><h1 class="x">Promotions</h1><div class="filters" id="promosFilter" role="group" aria-label="Show"></div></div>
+    <!-- cups that are not listed: the host gives the code away. Not the creator code of the first top-up. -->
+    <form id="cupCodeForm" class="cup-code"><label for="cupCode"><b>Cup code</b><span>Opens a cup that is not listed</span></label>
+     <input id="cupCode" maxlength="20" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn">Open the cup</button><p id="cupCodeError" role="alert"></p></form>
     <div class="promos-grid" id="promosGrid"></div>
    </div>
    <div id="promosDetail" hidden></div>

@@ -32,6 +32,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `csboard.mjs` | CSBoard: skin prices without a key, buying skins and selling players' skins with one |
 | `skin-deposits.mjs` | Top-ups with CS2 skins: prices, the trade offer, the hold, credit, reviews |
 | `promotions.mjs` | The creator code's bonus, wagering, daily pack, referrals, linked accounts, and the settings of missions and ranks |
+| `cups.mjs` | Free 1v1 cups and the Daily Champion: sign-up, bracket, prizes, back office. Rules in `CUPS.md`; `node cups-demo.mjs` shows them with fake players |
 | `partners.mjs` | Creators: applications, their codes, their share of what the house keeps, views, payouts |
 | `matchzy-provider.mjs`, `servers.mjs` | DatHost control, MatchZy and SpinBracket configs and webhooks |
 | `faceit.mjs`, `leetify.mjs`, `risk.mjs` | Player levels and smurf checks |
@@ -49,6 +50,7 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `art/cases/` | Draws the pictures of the cases in Blender: the box in `case.py`, one look per case in `themes.py`; `recolor.py` paints finished pictures in new colours |
 | `public/qr.js` | Draws the QR code of a payment address |
 | `public/terms.html` | Terms and Conditions at `/terms`. The owner's text for the planned skins and Points model; do not reword it. The draft notice stays until the site works that way (no wheel, no packs) and the brackets are filled in |
+| `public/cups.js`, `public/cups.css`, `public/admin-cups.js` | The cup page, the champion in the lobby, the Cups tab of the back office |
 | `public/packs.js`, `public/packs.css` | Cases: the list, a case with its reel, the row on the home page, My skins. Links with `data-cases` hide when cases are off |
 | `public/alerts.js`, `public/ticker.js` | Sound, browser notifications, tab title and the timer that keeps running in a hidden tab |
 
@@ -118,6 +120,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (cases, missi
 - Reading CSBoard prices, listings and balance was checked against the live site. Buying was tested against fakes only, no real skin has been bought yet.
 - Skin deposits were tested against fakes only. No real skin has been sold through CSBoard yet.
 - CSBoard money is bought by hand. If its balance runs out, sending is refused and the player keeps the skin.
+- Cups ran with fake servers only: a first to N per match, groups on the two-arena map and a 32 player evening on a few servers were never tried on a real one.
 - Alerts need the page to stay open. Phones may pause it in the background.
 - NOWPayments was tested against fakes only, not yet against its sandbox. If a webhook never arrives, the server finds the payment by asking about it for 7 days; after that it stays uncredited.
 - Nothing has been checked against live DatHost, MatchZy or the plugin on a real server.

@@ -26,6 +26,7 @@ import {makePlayerKeys} from './playerkey.mjs';
 import {makeFriends} from './friends.mjs';
 import {makeClips,sendFile} from './clips.mjs';
 import {makePacks,parsePacks} from './packs.mjs';
+import {makeCups} from './cups.mjs';
 import {makeProgress} from './progress.mjs';
 import {makeCsboard,fixtureSupplier,fixtureSeller} from './csboard.mjs';
 import {makeSkinDeposits,parseSkinDeposits} from './skin-deposits.mjs';
@@ -52,8 +53,8 @@ const eq=(a,b)=>{const x=Buffer.from(a??''),y=Buffer.from(b??'');return x.length
 // The files in public/ the server sends, and nothing else: path -> [file, content type].
 const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webp:'image/webp',avif:'image/avif',woff2:'font/woff2'};
 const PUBLIC=[
- ...['app','alerts','clips','coin','deposit','levels','lobby-wallet','daily-bonus','lobby-promos','packs','promo','promo-terms','qr','ticker','wallet','partners','partners-dashboard','admin'].map(f=>f+'.js'),
- ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','dash','partners','partners-dashboard','admin'].map(f=>f+'.css'),
+ ...['app','alerts','clips','coin','deposit','levels','lobby-wallet','daily-bonus','lobby-promos','packs','promo','promo-terms','qr','ticker','wallet','partners','partners-dashboard','cups','admin','admin-cups'].map(f=>f+'.js'),
+ ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','dash','partners','partners-dashboard','cups','admin'].map(f=>f+'.css'),
  'logo.svg','hero-ct.webp','hero-t.webp',...['promo/missions','promo/missions-800','promo/ranks','promo/ranks-800'].map(f=>'assets/'+f+'.webp'),...['promo/promo-hero','promo/invite','promo/cup','promo/cup-800','promo/chip-bonus','banners/operator-ember','banners/operator-ember-480'].map(f=>'assets/'+f+'.avif'),
  ...['edge','winter','winter-sm','armory','armory-sm'].map(f=>'assets/cases/'+f+'.webp'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
@@ -71,7 +72,7 @@ for(const p of PACKS_RAW){
  for(const s of p.skins)if(s.image.startsWith('/'))assets[s.image]=[s.image.slice(1),'image/webp'];
 }
 // The lobby's style sheets as one file, in the order they build on each other.
-const LOBBY_CSS=['style','coin','promo','lobby','lobby-promos','daily-bonus','packs','deposit'].map(f=>f+'.css');
+const LOBBY_CSS=['style','coin','promo','lobby','lobby-promos','daily-bonus','packs','deposit','cups'].map(f=>f+'.css');
 assets['/site.css']=[LOBBY_CSS,TYPES.css];
 
 // The banner partners put in their videos (the 1v1 duel): a preview for the page, and the files to download
@@ -101,7 +102,7 @@ function mockProvider(env){
  };
 }
 
-export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenProvider,chainClients,cryptoManual=false,skinSupplier,skinSeller}={}){
+export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenProvider,chainClients,cryptoManual=false,skinSupplier,skinSeller,cupNow,cupOrder}={}){
  // every call to an outside service goes through this timed fetch (telemetry.mjs)
  const telemetry=makeTelemetry(env,{fetcher:rawFetcher}),fetcher=telemetry.fetch(rawFetcher);
  const origin = new URL(env.APP_ORIGIN||env.RENDER_EXTERNAL_URL||'http://127.0.0.1:3000').origin;
@@ -209,13 +210,14 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  const bans=new Map(store.bans().map(b=>[b.user,b]));
  const flags=new Map();
  const canPlay=(uid,ctx)=>bans.has(uid)?'Your account is banned from matches: '+bans.get(uid).reason
-  :promotions.canPlay(uid,ctx);
+  :cups.busy(uid)||promotions.canPlay(uid,ctx);
  let averages=null,averagesAt=0;
  const avg=()=>{if(!averages||Date.now()-averagesAt>10*60e3){averages=levelAverages(store.levelRows(riskConfig.minMatches),riskConfig.sampleSize);averagesAt=Date.now();}return averages;};
  function banUser(user,{reason,actor,auto}){
   store.ban(user,{reason,actor,auto});bans.set(user,{user,reason,actor,auto,at:Date.now()});
   store.log(actor,auto?'auto-ban':'ban',user,reason);
   lobby.eject(user,'A player was removed from this match.');
+  cups.onBan(user);
  }
  // Look at a player's FACEIT and Leetify profiles, apply the smurf rules and remember the outcome.
  // refetch false: use what is cached (after a match, to check the win rate only).
@@ -249,8 +251,17 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    for(const u of r.players)try{store.surely(()=>promotions.onResult({...r,players:[u]},edge));}catch(e){console.error('[promo] result:',String(e?.message||e).slice(0,200));}
    if(progress)for(const u of r.players)try{store.surely(()=>progress.onResult({...r,players:[u]},edge));}catch(e){console.error('[missions] result:',String(e?.message||e).slice(0,200));}
    for(const u of r.players)try{store.surely(()=>partners.onResult({...r,players:[u]},edge));}catch(e){console.error('[partners] result:',String(e?.message||e).slice(0,200));}
-   for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,commission:()=>commission,canPlay,playerKey:keyOf,tag:u=>flagOf(u)?.tag||null,
+   try{cups.onResult(r);}catch(e){console.error('[cups] result:',String(e?.message||e).slice(0,200));}
+   for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},cupsPlay:()=>cups.playing(),wheel:()=>wheel,commission:()=>commission,canPlay,playerKey:keyOf,tag:u=>flagOf(u)?.tag||null,
   readySeconds:setting('READY_SECONDS',90,1,3600),openExpireMin:setting('OPEN_MATCH_MINUTES',45,1,1440),bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:setting('SERVER_IDLE_STOP_MINUTES',10,1,1440)});
+ // Free 1v1 cups and the Daily Champion (cups.mjs)
+ const cups=makeCups({store,lobby,mapPool,person,keyOf,faceit,linkedTo:promotions.linkedTo,banned:u=>bans.has(u),partner:u=>partners.codeOf(u),held:()=>paused,origin,minOut:OUT_MIN,...(cupNow?{now:cupNow}:{}),...(cupOrder?{shuffle:cupOrder}:{})});
+ // A creator's cup works like the creator's link: a visitor brings the code along, a player who has not topped up gets it.
+ function cupPage(req,res,id,raw){
+  const c=cups.open(raw,{user:id,ip:clientIp(req)}),code=cups.creatorCode(c);
+  if(code&&!id)res.setHeader('Set-Cookie',setCookie('sc_ref',code,30*86400));
+  return c;
+ }
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
  function setCookie(name,value,max){return `${name}=${value}; Max-Age=${max}; Path=/; HttpOnly; SameSite=Lax${secure?'; Secure':''}`}
  // Entries of one map share a lifetime, so the oldest are first: stop at the first one to keep.
@@ -289,7 +300,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  const loopback=ip=>/^(127\.|::1$|::ffff:127\.)/.test(ip);
  function login(req,res,id){
   capMap(sessions,MAX_SESSIONS);endSession(req);const token=random(),expires=Date.now()+8*3600e3;sessions.set(hashed(token),{id,expires});store.saveSession(hashed(token),id,expires);
-  const isNew=!ledger.exists(id);ledger.ensure(id);
+  const isNew=!ledger.exists(id);ledger.ensure(id);if(isNew)cups.newcomer(id);
   const ip=clientIp(req);if(ip&&!loopback(ip))promotions.note(id,'ip',ip);
   // arrived through a link (/r/CODE): a creator's code, or a friend's, which only a brand-new account can use
   const ref=cookie(req,'sc_ref');if(ref)try{if(partners.hasCode(ref))useCode(id,ref);else promotions.attach(id,ref,{isNew});}catch(e){if(!e.code)console.error('[promo] code:',e.message);}
@@ -328,7 +339,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
   return {mode,faceit:Boolean(faceit),regionNames:REGION_NAMES,wallet:walletInfo,me:id?{faceit:f?.status==='ok'?{level:f.level,elo:f.elo,nickname:f.nickname||null,url:f.url||null,stats:f.stats||null}:null,faceitStatus:f?.status??null,id,key:keyOf(id),friends:friends.of(id).friends.length,friendAsks:friends.of(id).asks.length,name:profiles.get(id)?.name||null,avatar:profiles.get(id)?.avatar||null,balance:ledger.balance(id),bonus:ledger.bonus(id),host:id===admin,
     warning:flag?.warning||null,tag:flag?.tag||null,banned:bans.get(id)?.reason||null}:null,
    canSimulate:mode==='mock',formats:FORMATS,kinds:KINDS,wheel:wheelPublic(),stake:{min:STAKE_MIN,max:STAKE_MAX},commission,
-   maps,allowCustomMap,clips:clips.list,...lobby.view(id),
+   maps,allowCustomMap,clips:clips.list,...lobby.view(id),daily:cups.summary(id),cup:cups.call(id),
    recent:recent.filter(r=>r.winners.length).map(r=>({kind:r.kind,format:r.format,times:r.times??null,stake:r.stake,prize:r.prize,each:r.each,score:r.score,at:r.finishedAt,winners:r.winners.map(w=>({...person(w),key:keyOf(w)}))}))};
  }
  // Only someone who shared a table with a player can report them. where: that table.
@@ -375,12 +386,12 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  void skinDeposits?.refresh();
  const skinTimer=skinDeposits?setInterval(()=>void skinDeposits.follow().catch(e=>console.error('[skins] follow',String(e?.message||e).slice(0,200))),30e3).unref():null;
  let polling=false;
- const timer=setInterval(async()=>{if(polling)return;polling=true;try{store.flush();await lobby.tick()}catch(e){console.error('[lobby] tick:',String(e?.message||e).slice(0,200))}finally{polling=false}},4000).unref();
+ const timer=setInterval(async()=>{if(polling)return;polling=true;try{store.flush();try{cups.tick();}catch(e){console.error('[cups] tick:',String(e?.message||e).slice(0,200));}await lobby.tick()}catch(e){console.error('[lobby] tick:',String(e?.message||e).slice(0,200))}finally{polling=false}},4000).unref();
  // Route names for the timings: IDs and codes taken out, so the numbers add up per route.
  function routeName(req){
   const p=String(req.url||'').split('?')[0];
   const name=assets[p]?'static':p.startsWith('/assets/clips/')?'/assets/clips/:file':p.startsWith('/assets/partners/')?'/assets/partners/:file':/^\/api\/table\/[^/]+$/.test(p)?'/api/table/:id'
-   :/^\/api\/player\/[^/]+$/.test(p)?'/api/player/:key':/^\/api\/party\/[^/]+$/.test(p)?'/api/party/:code':/^\/r\/[^/]+$/.test(p)?'/r/:code':/^\/api\/matchzy\/config\//.test(p)?'/api/matchzy/config/:id'
+   :/^\/api\/cup\/[^/]+$/.test(p)?'/api/cup/:code':/^\/cup\/[^/]+$/.test(p)?'/cup/:code':/^\/api\/player\/[^/]+$/.test(p)?'/api/player/:key':/^\/api\/party\/[^/]+$/.test(p)?'/api/party/:code':/^\/r\/[^/]+$/.test(p)?'/r/:code':/^\/api\/matchzy\/config\//.test(p)?'/api/matchzy/config/:id'
    :/^\/(api|auth)\/[\w/-]{1,60}$/.test(p)||p==='/healthz'||p==='/promotions'?p:'(other)';
   return req.method+' '+name;
  }
@@ -391,7 +402,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    const u=new URL(req.url,origin),p=u.pathname,method=req.method,params=u.searchParams,id=session(req);
    // The back office: anyone but the signed-in host gets the same answer as a page that does not exist,
    // so a scan cannot tell it is there. The host then needs an authenticator code (unlock) for the data.
-   if(p==='/admin'||p==='/admin.js'||p==='/admin.css'||p.startsWith('/api/admin/')){
+   if(['/admin','/admin.js','/admin-cups.js','/admin.css'].includes(p)||p.startsWith('/api/admin/')){
     if(!id||id!==admin)return reply(res,404,{error:'not found'});
     res.setHeader('X-Robots-Tag','noindex, nofollow');
     if(p.startsWith('/api/admin/')&&p!=='/api/admin/unlock'&&p!=='/api/admin/lock'&&!unlocked(req))throw fail(401,'Enter your authenticator code to unlock the back office');
@@ -412,6 +423,11 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
    if(method==='GET'&&p==='/api/drops'){if(!packs)throw fail(404,'Cases are off');return reply(res,200,{drops:packs.drops()});}
    if(method==='GET'&&p==='/api/promo')return reply(res,200,{...(id?{signedIn:true,...promoView(id)}:{...promotions.publicView(),...progress?.view()}),realMoney});
    if(method==='GET'&&p==='/promotions')return redirect(res,'/#/promotions');
+   // A cup link opens the cup in the lobby. The answer is the same for every code, so it says nothing about which ones exist.
+   const cupLink=p.match(/^\/cup\/([A-Za-z0-9]{1,12})$/);
+   if(method==='GET'&&cupLink){const back=params.get('login');return redirect(res,(['failed','denied'].includes(back)?'/?login='+back:'/')+'#/cup/'+cupLink[1].toUpperCase());}
+   const cupData=p.match(/^\/api\/cup\/([A-Za-z0-9]{1,12})$/);
+   if(method==='GET'&&cupData)return reply(res,200,cups.page(cupPage(req,res,id,cupData[1]),id));
    if(method==='GET'&&p==='/api/state')return sendState(req,res,id);
    const sharedTable=p.match(/^\/api\/table\/([\w-]{8,64})$/);
    if(method==='GET'&&sharedTable){const t=lobby.peek(sharedTable[1],id);if(!t)throw fail(404,'That table has started or no longer exists');return reply(res,200,{table:t});}
@@ -490,6 +506,9 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
       ledger:store.ledgerFor(user,30),bonusLedger:store.bonusFor(user,20),promo:promotions.playerAdmin(user),log:store.logs(30,user),reports:store.reports(user,20)});
     }
     if(p==='/api/admin/partners')return reply(res,200,partners.adminView());
+    if(p==='/api/admin/cups')return reply(res,200,{...cups.adminView(),paused,partners:partners.adminView().partners.filter(x=>partners.codeOf(x.user)).map(x=>({user:x.user,...person(x.user),...partners.codeOf(x.user)}))});
+    if(p==='/api/admin/cup')return reply(res,200,cups.adminOne(String(params.get('id')||'')));
+    if(p==='/api/admin/cups/plan')return reply(res,200,cups.plan({size:params.get('size'),firstTo:params.get('firstTo'),region:params.get('region')||'',extra:params.get('extra')==='1'}));
     if(p==='/api/admin/skins')return reply(res,200,{on:Boolean(packs),delivery,codeRequired:!codeFree,skins:packs?packs.requests():[],funds:packs&&env.CSBOARD_API_KEY?await packs.funds():null});
     if(p==='/api/admin/withdrawals'){if(!payouts)throw fail(404,'Withdrawals are off');return reply(res,200,{codeRequired:!codeFree,auto:payouts.auto,withdrawals:(await payouts.admin()).map(w=>({...w,player:person(w.user).name,banned:bans.has(w.user)}))});}
     if(p==='/api/admin/deposits'){if(!deposits)throw fail(404,'Deposits are off');return reply(res,200,{deposits:[...deposits.admin(),...(skinDeposits?.admin()??[])].sort((a,b)=>Boolean(b.review)-Boolean(a.review)||b.at-a.at).map(d=>({...d,player:person(d.user).name})),skins:skinDeposits?.state()??null});}
@@ -509,13 +528,13 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     throw fail(404,'not found');
    }
    if(method==='GET'&&p==='/auth/steam'){
-    // next: the page to return to, as its number in RETURN_TO after the signed state; only the partner pages ask for one
-    const next=RETURN_TO.indexOf(params.get('next')),state=random()+(next>0?'~'+next:''),token=loginToken(state,Date.now()+LOGIN_MS),callback=`${origin}/auth/steam/callback?state=${state}`;
+    // next: the page to return to, after the signed state: its number in RETURN_TO (the partner pages), or c- and a cup's code
+    const back=String(params.get('next')||''),next=RETURN_TO.indexOf(back),cup=back.match(/^\/cup\/([A-Za-z0-9]{1,12})$/)?.[1],state=random()+(next>0?'~'+next:cup?'~c-'+cup.toUpperCase():''),token=loginToken(state,Date.now()+LOGIN_MS),callback=`${origin}/auth/steam/callback?state=${state}`;
     const steam=new URL(STEAM); for(const [k,v] of Object.entries({ns:NS,mode:'checkid_setup',return_to:callback,realm:origin+'/',claimed_id:NS+'/identifier_select',identity:NS+'/identifier_select'}))steam.searchParams.set('openid.'+k,v);
     res.setHeader('Set-Cookie',setCookie('sc_openid',token,LOGIN_MS/1000));return redirect(res,steam.toString());
    }
    if(method==='GET'&&p==='/auth/steam/callback'){
-    const state=String(params.get('state')||''),next=RETURN_TO[state.split('~')[1]]||'/',given=String(cookie(req,'sc_openid')||''),expires=Number(given.split('.')[1]);
+    const state=String(params.get('state')||''),place=state.split('~')[1]||'',next=RETURN_TO[place]||(/^c-[A-Z0-9]{1,12}$/.test(place)?'/cup/'+place.slice(2):'/'),given=String(cookie(req,'sc_openid')||''),expires=Number(given.split('.')[1]);
     try{
      if(!state||!(expires>=Date.now())||!eq(given,loginToken(state,expires)))throw Error();
      const keys=[...params.keys()].filter(k=>k.startsWith('openid.'));
@@ -573,6 +592,34 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      const out=p==='/api/partners/apply'?partners.apply(id,b):p==='/api/partners/video'?await partners.addVideo(id,b.url):p==='/api/partners/video/remove'?partners.removeVideo(id,b.id):p==='/api/partners/address'?partners.setAddress(id,b.address):null;
      if(!out)throw fail(404,'not found');
      return reply(res,200,{me:person(id),program,playerBonus:playerBonus(),...out});
+    }
+    // Cups: sign up, check in, leave
+    if(p.startsWith('/api/cup/')){
+     const act=p.slice('/api/cup/'.length);if(!['signup','checkin','leave'].includes(act))throw fail(404,'not found');
+     const c=cupPage(req,res,id,(await body(req)).code);
+     if(act==='leave')cups.signOff(c,id);
+     else{
+      if(c.cfg.levels&&faceit)await faceit.get(id);
+      if(act==='checkin')cups.checkIn(c,id);
+      else{cups.signUp(c,id);const code=cups.creatorCode(c);if(code&&promotions.canUseCode(id))try{useCode(id,code);}catch(e){if(!e.code)throw e;}}
+     }
+     return reply(res,200,cups.page(c,id));
+    }
+    if(p.startsWith('/api/admin/cups/')){
+     if(id!==admin)throw fail(403,'Host only');
+     const b=await body(req),act=p.slice('/api/admin/cups/'.length),cup=String(b.id||''),user=String(b.user||'');let open=cup;
+     if(act==='save')open=cups.save(id,b);
+     else if(act==='open')cups.publish(id,cup);
+     else if(act==='pause')cups.pause(id,cup,b.on===true);
+     else if(act==='cancel')cups.cancel(id,cup,b.reason);
+     else if(act==='remove')cups.remove(id,cup,user);
+     else if(act==='move-up')cups.moveUp(id,cup,user);
+     else if(act==='replay')cups.replay(id,cup,b.match);
+     else if(act==='result')cups.setResult(id,cup,b.match,user,b.reason);
+     else if(act==='daily'){cups.saveDaily(id,b);open=null;}
+     else if(act==='skip'){cups.skipDay(id,String(b.day||''),b.on===true);open=null;}
+     else throw fail(404,'not found');
+     return reply(res,200,open?cups.adminOne(open):{ok:true});
     }
     if(p.startsWith('/api/admin/partners/')){
      if(id!==admin)throw fail(403,'Host only');
@@ -697,9 +744,11 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     if(p==='/api/tables'||p==='/api/join'||p==='/api/play'||p==='/api/challenge'){if(faceit)await Promise.all(lobby.partyMembers(id).filter(m=>m!==id).map(m=>faceit.get(m).catch(()=>null)).concat(faceit.get(id)));await checkPlayer(id).catch(()=>{});}
     if(p==='/api/tables')lobby.create(id,{minLevel:b.minLevel,maxLevel:b.maxLevel,region:typeof b.region==='string'&&b.region?b.region:undefined,kind:b.kind,format:b.format,stake:b.stake,map:typeof b.map==='string'?b.map:undefined,customMap:typeof b.customMap==='string'?b.customMap.slice(0,300):undefined,pay:b.pay==='leader'?'leader':'each'});
     else if(p==='/api/challenge'){
-     const invited=b.player?playerFrom(b.player):null;
-     if(invited&&!friends.are(id,invited))throw fail(403,'You can only challenge your friends. Send anyone else a challenge link.');
-     lobby.challenge(id,{stake:b.stake,invited});
+     // besides friends: the player who just knocked you out of a cup, once
+     const invited=b.player?playerFrom(b.player):null,revenge=invited?cups.revenge(id,invited):null;
+     if(invited&&!revenge&&!friends.are(id,invited))throw fail(403,'You can only challenge your friends. Send anyone else a challenge link.');
+     const t=lobby.challenge(id,{stake:b.stake,invited,revenge:Boolean(revenge)});
+     if(revenge)cups.noteRevenge(revenge,t.id,id,invited);
     }
     else if(p==='/api/challenge/decline')lobby.decline(id,String(b.tableId||''));
     else if(p==='/api/play')lobby.play(id,{kind:b.kind,format:b.format,stake:b.stake});
@@ -730,7 +779,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
   const end=()=>{clearTimeout(late);server.closeAllConnections();store.close();void Promise.resolve(sent).finally(done);},late=setTimeout(end,15e3);
   server.close(end);server.closeIdleConnections();
  });
- return {server,origin,local,store,crypto,demo,deposits,skinDeposits,payouts,files,stop};
+ return {server,origin,local,store,lobby,cups,crypto,demo,deposits,skinDeposits,payouts,files,stop};
 }
 if(process.argv[1]&&resolve(fileURLToPath(import.meta.url))===resolve(process.argv[1])){
  const {server,local,files,stop}=build({DATABASE_PATH:fileURLToPath(new URL('./data/spincounter.db',import.meta.url)),...process.env});server.listen(Number(process.env.PORT||3000),process.env.LISTEN_HOST||(local?'127.0.0.1':'0.0.0.0'),()=>{console.log('SpinCounter listening');files.warm();});

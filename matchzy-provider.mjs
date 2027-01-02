@@ -91,7 +91,7 @@ export function parseSpinFirstTo(raw) {
   if (!Number.isInteger(n) || n < 1 || n > 16) throw new Error('SPIN_FIRST_TO must be a whole number from 1 to 16.');
   return n;
 }
-const kindCvars = (kind, firstTo) => kind === 'spin'
+const kindCvars = (kind, firstTo) => kind === 'spin' || kind === 'cup'
   ? { mp_maxrounds: String(firstTo * 2 - 1), mp_match_can_clinch: '1', mp_halftime: '0', mp_overtime_enable: '0' } : {};
 
 export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin } = {}) {
@@ -161,8 +161,10 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       cvars: {
         ...DEFAULT_1V1_CVARS,
         ...(FORMAT_CVARS[c.format] || {}),
-        ...kindCvars(c.kind, firstTo),
+        ...kindCvars(c.kind, c.firstTo),
         ...envCvars,
+        // a cup's own first to N is a rule of that cup, so a site-wide setting cannot change it
+        ...(c.kind === 'cup' ? kindCvars(c.kind, c.firstTo) : {}),
         matchzy_remote_log_url: publicOrigin + MATCHZY_WEBHOOK_PATH,
         matchzy_remote_log_header_key: 'Authorization',
         matchzy_remote_log_header_value: 'Bearer ' + c.eventToken,
@@ -171,7 +173,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
   }
   function bracketConfig(c) {
     return {
-      bracketid: Number(c.providerId), map: c.map, first_to: firstTo, loser_action: 'kick',
+      bracketid: Number(c.providerId), map: c.map, first_to: c.firstTo, loser_action: 'kick',
       players: [...c.bracketPlayers],
       bots: c.bracketPlayers.filter(isBotId),
       events_url: publicOrigin + MATCHZY_WEBHOOK_PATH, events_auth: 'Bearer ' + c.eventToken,
@@ -232,7 +234,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
         return { ...yes, bracketEvent: { type: 'wait', match: body.match, seconds: body.seconds } };
       case 'spin_round_end': {
         const sc = body.score;
-        if (!c.activeStages.has(body.match) || !Array.isArray(sc) || sc.length !== 2 || !sc.every(n => score(n) && n <= firstTo)) return yes; // late or odd: only shown to the players
+        if (!c.activeStages.has(body.match) || !Array.isArray(sc) || sc.length !== 2 || !sc.every(n => score(n) && n <= c.firstTo)) return yes; // late or odd: only shown to the players
         return { ...yes, bracketEvent: { type: 'score', match: body.match, score: [...sc] } };
       }
       case 'spin_match_void':
@@ -248,7 +250,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
         if (!pair || !(played || walkover) || !pair.includes(body.winner) || body.loser !== pair.find(x => x !== body.winner) ||
             !Array.isArray(sc) || sc.length !== 2 || !sc.every(score)) return no;
         const wi = pair.indexOf(body.winner);
-        if (body.forfeit !== true && (sc[wi] !== firstTo || sc[1 - wi] >= firstTo)) return no;
+        if (body.forfeit !== true && (sc[wi] !== c.firstTo || sc[1 - wi] >= c.firstTo)) return no;
         endStage(c, body.match, body.winner);
         return { ...yes, bracketEvent: { type: 'match_end', match: body.match, winner: body.winner, score: sc.join(' : '), forfeit: body.forfeit === true } };
       }
@@ -286,8 +288,10 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       claims.set(slot, { warm:true, owned:true, terminal:true, winner:'warm', providerId:null });
       return { warm:true };
     },
-    async start({ slot, matchId, players, teams, format = '1v1', kind = 'classic', map: tableMap, webhookToken, bracket = false }) {
+    async start({ slot, matchId, players, teams, format = '1v1', kind = 'classic', map: tableMap, webhookToken, bracket = false, firstTo: ownFirstTo }) {
       slot = checkSlot(slot);
+      // a cup brings its own first to N; every other match uses SPIN_FIRST_TO
+      const matchFirstTo = ownFirstTo === undefined ? firstTo : parseSpinFirstTo(ownFirstTo);
       // A bracket run: 4 players [semi A p1, semi A p2, semi B p1, semi B p2]; the plugin plays both semis and the final.
       if (bracket && (!Array.isArray(players) || players.length !== 4)) throw new Error('Invalid MatchZy match parameters.');
       if (bracket) teams = [[players[0], players[2]], [players[1], players[3]]];
@@ -305,7 +309,7 @@ export function makeMatchZyProvider({ fetcher = fetch, env = process.env, origin
       if (prev && (!prev.terminal || !prev.winner || prev.stopping)) throw new Error('MatchZy slot is busy or needs manual reconciliation.');
       let providerId;
       do { providerId = String(randomInt(1_000_000_000,2_147_483_647)); } while (idToClaim(providerId));
-      const c = { providerId, matchId, map: matchMap, kind, rosters, bracket, bracketPlayers: bracket ? [...players] : null, arenas: 1, activeStages: new Set(), done: [], through: {}, finalPair: null, size:rosters[0].length, format, teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
+      const c = { providerId, matchId, map: matchMap, kind, firstTo: matchFirstTo, rosters, bracket, bracketPlayers: bracket ? [...players] : null, arenas: 1, activeStages: new Set(), done: [], through: {}, finalPair: null, size:rosters[0].length, format, teams:['Spin-'+providerId+'-1','Spin-'+providerId+'-2'],
         eventToken:webhookToken, configToken:randomBytes(32).toString('base64url'), startedAt:Date.now(),
         owned:false, posted:false, submitting:false, submitted:false, setup:false, live:false, terminal:false, error:false, address:null };
       claims.set(slot,c);

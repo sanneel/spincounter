@@ -18,6 +18,7 @@
 <script defer src="/coin.js"></script>
 <script defer src="/levels.js"></script>
 <script defer src="/admin.js"></script>
+<script defer src="/admin-cups.js"></script>
 </head>
 <body class="bo">
 <div id="shade" hidden></div>
@@ -32,6 +33,7 @@
   <a href="#withdrawals" data-tab="withdrawals" data-icon="out" id="navOutTab" hidden>Withdrawals <b id="navOut" hidden></b></a>
   <a href="#deposits" data-tab="deposits" data-icon="in" id="navDeposits" hidden>Top-ups</a>
   <a href="#promo" data-tab="promo" data-icon="promo">Promotions <b id="navPromo" hidden></b></a>
+  <a href="#cups" data-tab="cups" data-icon="cup">Cups <b id="navCups" hidden></b></a>
   <a href="#partners" data-tab="partners" data-icon="team">Partners <b id="navPartners" hidden></b></a>
   <a href="#skins" data-tab="skins" data-icon="skin">Skins</a>
   <a href="/wallet" data-icon="wallet" id="navWallet" hidden>Wallet approvals</a>
@@ -190,6 +192,22 @@
    <div class="row-actions"><button type="button" class="btn primary" id="paSave">Save program</button><span class="small" id="paMsg" role="status"></span></div></article>
  </section>
 
+ <!-- Cups (admin-cups.js): the list, one cup, the form -->
+ <section id="tab-cups" class="bo-tab" hidden>
+  <div id="cpList" class="bo-tab">
+   <header class="page-head"><div><h1>Cups</h1><p class="muted">Free 1v1 cups on aim maps. The house pays the prizes.</p></div><button type="button" class="btn primary" id="cpNew">New cup</button></header>
+   <div class="top-row">
+    <div class="purse"><div class="art" aria-hidden="true"><div class="op-panel"></div><img src="/assets/banners/operator-ember.avif" alt=""></div>
+     <div class="purse-copy"><h2>Daily Champion</h2><p class="sum"><span id="dcCost"></span><small>SD in 30 days</small></p><p class="why" id="dcWhy"></p><div class="row-actions" id="dcActs"></div></div></div>
+    <article class="box"><div class="box-head"><h2>Next 7 days</h2></div><ul id="dcDays"></ul></article>
+   </div>
+   <article class="bo-list"><div class="list-head"><h2>Code cups</h2></div><div class="scroll"><table class="bo-table"><thead><tr><th>Cup</th><th>Code</th><th>Start, CET</th><th class="num">Signed up</th><th class="num">Cost</th><th>State</th><th></th></tr></thead><tbody id="cpRows"></tbody></table></div></article>
+   <article class="bo-list"><div class="list-head"><h2>Daily cups, last 30 days</h2></div><div class="scroll"><table class="bo-table"><thead><tr><th>Day</th><th>State</th><th class="num">Players</th><th>Filled</th><th class="num">Paid match within 24 h</th><th>Winner</th><th class="num">Cost</th><th></th></tr></thead><tbody id="dcRows"></tbody></table></div></article>
+   <article class="bo-list"><div class="list-head"><h2>Champions</h2><span class="muted small" id="dcLongest"></span></div><div class="scroll"><table class="bo-table"><thead><tr><th>Player</th><th>From</th><th>To</th><th class="num">Days</th><th>How it ended</th></tr></thead><tbody id="dcPast"></tbody></table></div></article>
+  </div>
+  <div id="cpOne" class="bo-tab" hidden></div>
+ </section>
+
  <!-- Log -->
  <section id="tab-log" class="bo-tab" hidden>
   <header class="page-head"><div><h1>Log</h1><p class="muted">What the operator did, and what the site did on its own</p></div></header>
@@ -206,6 +224,8 @@
  </section>
 </main>
 </div>
+
+<dialog id="cpForm" class="bo-dialog cp-dialog" aria-labelledby="cpFormTitle"><form class="rules" id="cpFields"></form></dialog>
 
 <dialog id="paPay" class="bo-dialog pay" aria-labelledby="paPayTitle"><h2 id="paPayTitle"></h2>
  <p class="muted small">Send the USDT on TRON (TRC-20) from your wallet first, then save it here.</p>
