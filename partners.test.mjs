@@ -11,9 +11,9 @@ const A='76561198000000101',B='76561198000000102',HOST='76561198000000110';
 const ADDR=tronFromHex('41'+'11'.repeat(20)),ADDR2=tronFromHex('41'+'22'.repeat(20)),TX='ab'.repeat(32);
 const tiktok=n=>'https://www.tiktok.com/@cs.clips/video/'+(7300000000000000000n+BigInt(n));
 const code=c=>e=>e.code===c;
-function setup({fetcher=async()=>{throw new Error('no network')},program=parseProgram({})}={}){
+function setup({fetcher=async()=>{throw new Error('no network')},program=parseProgram({}),linked}={}){
  const store=openStore(':memory:',{startBalance:0,log:{log(){}}});
- return {store,partners:makePartners({store,fetcher,program:()=>program})};
+ return {store,partners:makePartners({store,fetcher,program:()=>program,linked})};
 }
 const join=(p,user,rate=50)=>{p.apply(user,{channels:['tiktok.com/@cs.clips'],contact:'@me'});p.decide(HOST,user,{status:'approved',rate});};
 
@@ -49,7 +49,7 @@ test('apply, decline, apply again, approve; the rate shows only after approval',
  assert.equal(p.view(A).note,'No posts yet');
  p.apply(A,{channels:['tiktok.com/@a'],contact:'@me2'});
  assert.equal(p.view(A).note,null);
- for(const rate of [undefined,'',0,1.5,-1,10001])assert.throws(()=>p.decide(HOST,A,{status:'approved',rate}),code(400),String(rate));
+ for(const rate of ['',1.5,-1,10001])assert.throws(()=>p.decide(HOST,A,{status:'approved',rate}),code(400),String(rate));
  p.decide(HOST,A,{status:'approved',rate:50});
  assert.equal(p.view(A).rate,50);assert.equal(p.waiting(),0);
  assert.throws(()=>p.decide(HOST,A,{status:'declined'}),code(409));
@@ -106,6 +106,37 @@ test('a TikTok share link becomes the video’s own link, so it cannot be added 
  assert.equal((await p.addVideo(A,'https://vm.tiktok.com/gone12/')).list.length,2,'kept as it is when TikTok gives no video');
 });
 
+test('codes: made from the channel, or chosen by the host; one owner each; a paused partner’s code stops',()=>{
+ const {partners:p}=setup();join(p,A,0);join(p,B,0);
+ assert.equal(p.view(A).code,'CSCLIPS');assert.equal(p.view(A).share,10);assert.equal(p.view(B).code,'CSCLIPS2');
+ for(const bad of ['abc','!!!'])assert.throws(()=>p.decide(HOST,B,{status:'approved',code:bad}),code(400));
+ assert.throws(()=>p.decide(HOST,B,{status:'approved',code:'cs clips'}),code(409));
+ p.decide(HOST,B,{status:'approved',code:'frag-10',share:20});
+ assert.equal(p.view(B).code,'FRAG10');assert.equal(p.view(B).share,20);
+ p.decide(HOST,B,{status:'approved',rate:0});assert.equal(p.view(B).share,20,'kept when it is not sent');
+ assert.throws(()=>p.decide(HOST,B,{status:'approved',share:51}),code(400));
+ assert.equal(p.useCode('76561198000000103','Frag10'),'FRAG10');assert.ok(p.hasCode('frag10'));
+ p.useCode('76561198000000103','CSCLIPS');assert.equal(p.view(B).players,0);assert.equal(p.view(A).players,1,'changed before the first top-up');
+ p.decide(HOST,B,{status:'paused'});assert.ok(!p.hasCode('FRAG10'));
+ assert.throws(()=>p.useCode('76561198000000103','FRAG10'),code(404));
+});
+
+test('the share: 10% of what the house keeps on average from each entry, never for the partner’s own accounts',()=>{
+ const P='76561198000000103',Q='76561198000000104',R_='76561198000000105';
+ const {partners:p}=setup({linked:(a,b)=>[a,b].includes(R_)&&[a,b].includes(A)});join(p,A,0);
+ assert.throws(()=>p.useCode(A,'CSCLIPS'),/your own/);assert.throws(()=>p.useCode(R_,'CSCLIPS'),/linked/);
+ p.useCode(P,'CSCLIPS');
+ const play=(o,edge=.1415)=>p.onResult({tableId:'t1',players:[P,Q],prize:0,pot:0,...o},edge);
+ for(let i=0;i<10;i++)play({kind:'spin',stake:10,pot:40,prize:500});
+ assert.equal(p.view(A).balance,141,'10 entries of 10 × 14.15% × 10%, whoever won');
+ play({kind:'classic',stake:50,pot:100,prize:90});
+ assert.equal(p.view(A).balance,191,'5 of the 10 commission is this player’s, 50 cents of it the partner’s');
+ play({kind:'classic',stake:3,pot:6,prize:6});play({tableId:'demo-1',kind:'spin',stake:100});
+ assert.equal(p.view(A).balance,191);
+ p.decide(HOST,A,{status:'paused'});play({kind:'spin',stake:100});assert.equal(p.view(A).balance,191,'nothing while paused');
+ p.setAddress(A,ADDR);p.pay(HOST,A,{cents:191,address:ADDR});assert.equal(p.view(A).balance,0);
+});
+
 test('partner pages and API: public page, sign-in, host only, downloads',async()=>{
  const probe=createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
  const origin='http://127.0.0.1:'+port;
@@ -136,7 +167,18 @@ test('partner pages and API: public page, sign-in, host only, downloads',async()
   assert.equal((await call('/api/admin/partners/pay',host,{user:A,cents:200,address:ADDR})).status,200);
   me=(await call('/api/partners/me',a)).body;assert.equal(me.balance,0);assert.equal(me.paid,200);
   assert.equal((await call('/api/admin/partners/program',host,{minViews:5000,minPayout:2500})).status,200);
-  assert.deepEqual((await call('/api/partners')).body.program,{minViews:5000,minPayout:2500});
+  assert.deepEqual((await call('/api/partners')).body.program,{minViews:5000,minPayout:2500,share:10});
+  // the code: from a link at sign-in, or typed in before the first top-up
+  const mine=(await call('/api/partners/me',a)).body;assert.equal(mine.code,'SPIN0101');assert.equal(mine.playerBonus,5);
+  const link=await fetch(origin+'/r/spin0101',{redirect:'manual'});
+  const r=await fetch(origin+'/api/test-login',{method:'POST',headers:{origin,'x-spin-action':'1',cookie:link.headers.getSetCookie()[0].split(';')[0]},body:JSON.stringify({id:B})});
+  const b=r.headers.getSetCookie()[0].split(';')[0];
+  assert.equal((await call('/api/promo',b)).body.creator.code,'SPIN0101');
+  assert.equal((await call('/api/partners/me',a)).body.players,1);
+  assert.equal((await call('/api/promo/code',host,{code:'nope1'})).status,404);
+  assert.equal((await call('/api/promo/code',a,{code:'SPIN0101'})).status,409,'your own code');
+  assert.equal((await call('/api/promo/code',host,{code:' spin-0101 '})).body.creator.code,'SPIN0101');
+  assert.equal((await call('/api/promo/code',null,{code:'SPIN0101'})).status,401);
 
   // Steam sign-in comes back to the partner page it started from, and nowhere else
   const back=async next=>{const r=await fetch(origin+'/auth/steam?next='+encodeURIComponent(next),{redirect:'manual'}),to=new URL(new URL(r.headers.get('location')).searchParams.get('openid.return_to'));

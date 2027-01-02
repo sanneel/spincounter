@@ -23,7 +23,7 @@
  <nav aria-label="Partner dashboard">
   <small>Partners</small>
   <a href="#overview" data-view="overview" data-icon="overview">Overview</a>
-  <a href="#videos" data-view="videos" data-icon="video" data-partner hidden>Videos <b data-count hidden></b></a>
+  <a href="#videos" data-view="videos" data-icon="video" data-views hidden>Videos <b data-count hidden></b></a>
   <a href="#payouts" data-view="payouts" data-icon="payout" data-partner hidden>Payouts</a>
   <a href="#banner" data-view="banner" data-icon="banner">Banner</a>
  </nav>
@@ -36,7 +36,7 @@
 
 <nav id="tabbar" aria-label="Quick menu">
  <a href="#overview" data-view="overview" data-icon="overview">Overview</a>
- <a href="#videos" data-view="videos" data-icon="video" data-partner hidden>Videos</a>
+ <a href="#videos" data-view="videos" data-icon="video" data-views hidden>Videos</a>
  <a href="#payouts" data-view="payouts" data-icon="payout" data-partner hidden>Payouts</a>
  <a href="#banner" data-view="banner" data-icon="banner">Banner</a>
  <button type="button" id="tabMenu" data-icon="hamb" aria-controls="menu" aria-expanded="false">Menu</button>
@@ -48,7 +48,7 @@
   <!-- the one thing a partner comes here to do, on every page of the dashboard -->
   <form id="videoForm" class="paste" hidden><i data-icon="link" aria-hidden="true"></i><input id="videoUrl" type="text" inputmode="url" maxlength="300" placeholder="Paste your video link" aria-label="TikTok, Shorts or Reels link" autocomplete="off" spellcheck="false" required><button type="submit">Add video</button></form>
   <div id="topWallet">
-   <div class="balance" id="rateBox" hidden><span>Per 1,000 views</span><b id="rate"></b></div>
+   <div class="balance" id="rateBox" hidden><span>Your share</span><b id="rate"></b></div>
    <div class="me" id="who" hidden>
     <button type="button" class="profile" id="meBtn" aria-haspopup="true" aria-expanded="false" aria-controls="meMenu" aria-label="Account menu"><span class="avatar" id="avatar"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <div class="me-menu" id="meMenu" hidden>
@@ -107,14 +107,19 @@
     </div>
     <a class="clip-card" href="#banner"><span class="clip-pic"><video src="/assets/partners/preview-1v1.mp4" poster="/assets/partners/poster-1v1.avif" muted loop playsinline preload="metadata" data-play></video></span><span class="clip-foot"><b>1v1 banner</b><span class="pill">Get files</span></span></a>
    </div>
+   <div class="box code-box" id="codeBox">
+    <div><h2>Your code</h2><p class="code" id="code"></p></div>
+    <p class="dim" id="codeText"></p>
+    <div class="acts"><button type="button" class="cta" id="codeCopy">Copy code</button><button type="button" class="pill" id="linkCopy">Copy link</button></div>
+   </div>
    <dl class="strip">
-    <div><dt>Views counted</dt><dd id="views"></dd></div>
+    <div><dt>Players with your code</dt><dd id="players"></dd></div>
+    <div><dt>Topped up</dt><dd id="paying"></dd></div>
     <div><dt>Earned</dt><dd><span id="earned"></span><small>USDT</small></dd></div>
     <div><dt>Paid out</dt><dd><span id="paid"></span><small>USDT</small></dd></div>
-    <div><dt>In review</dt><dd id="waiting"></dd></div>
    </dl>
-   <div class="head"><h2>Latest videos</h2><a class="pill" id="allVideos" href="#videos">All videos</a></div>
-   <ul class="vids" id="latest"></ul>
+   <div class="head" data-views><h2>Latest videos</h2><a class="pill" id="allVideos" href="#videos">All videos</a></div>
+   <ul class="vids" id="latest" data-views></ul>
   </section>
 
   <section id="videos" hidden>
@@ -155,6 +160,7 @@
     <div class="use-text">
      <h2>In your video</h2>
      <ul>
+      <li>Say your code, or write it on the screen</li>
       <li>Show the whole banner, with its sound</li>
       <li>Nothing on top of it: no facecam, no captions</li>
       <li>CS2 gameplay or streamer clips</li>

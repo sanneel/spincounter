@@ -378,7 +378,7 @@
     set("wheelMsg",!ok?"Chances must add up to exactly 100%.":m.edge<=0?"This wheel pays out more than it takes in.":"");
   }
   by("wheelAdd").onclick=()=>{wheelDraft.push({times:Math.max(...wheelDraft.map(s=>s.times))+1,weight:0});renderWheelEditor();};
-  by("wheelReset").onclick=()=>{wheelDraft=[{times:3,weight:8000},{times:4,weight:1400},{times:6,weight:400},{times:10,weight:150},{times:50,weight:50}];renderWheelEditor();};
+  by("wheelReset").onclick=()=>{wheelDraft=[{times:3,weight:8500},{times:4,weight:760},{times:5,weight:560},{times:10,weight:150},{times:50,weight:30}];renderWheelEditor();};
   /* ---------- 1v1 and 5v5 commission ---------- */
   function renderCommission(){
     const input=by("commissionInput");input.max=data.commissionMax;
@@ -428,6 +428,7 @@
   const td=(...nodes)=>{const c=el("td");c.append(...nodes);return c;};
   const button=(text,cls,run)=>{const b=el("button",text,"btn sm "+cls);b.type="button";b.onclick=async()=>{b.disabled=true;await run();b.disabled=false;};return b;};
   const field=(value,label,step)=>{const i=Object.assign(document.createElement("input"),{type:"number",min:"0",step,value});i.setAttribute("aria-label",label);return i;};
+  const codeField=value=>{const i=Object.assign(document.createElement("input"),{type:"text",maxLength:12,spellcheck:false,autocomplete:"off",value});i.setAttribute("aria-label","Code");return i;};
   const emptyRow=(cols,text)=>{const tr=el("tr"),c=el("td",text,"muted empty");c.colSpan=cols;tr.append(c);return tr;};
   let pa=null,paying=null;
   const cents=v=>Math.round(Number(v)*100);
@@ -447,46 +448,52 @@
     if(!pa)return;
     const apps=pa.partners.filter(p=>p.status==="pending"),list=pa.partners.filter(p=>p.status==="approved"||p.status==="paused");
     by("paApps").replaceChildren(...(apps.length?apps.map(p=>{
-      const tr=el("tr"),rate=field("","Rate, USDT per 1,000 views","0.01"),tools=el("div",undefined,"pa-tools");
-      tools.append(rate,button("Approve","",()=>rate.value.trim()?paAct("decide",{user:p.user,status:"approved",rate:cents(rate.value)}):rate.focus()),
+      const tr=el("tr"),code=codeField(""),share=field(pa.program.share,"Share, %","1"),tools=el("div",undefined,"pa-tools");
+      tools.append(code,share,button("Approve","",()=>paAct("decide",{user:p.user,status:"approved",code:code.value,share:share.value})),
         button("Decline","danger",async()=>{const note=await ask("Decline "+(p.name||p.user),{note:"Why? (the applicant sees it)",ok:"Decline",bad:true});if(note!==null)return paAct("decide",{user:p.user,status:"declined",note});}));
       tr.append(td(playerLink(p.user,p.name)),paChannels(p),el("td",p.contact),el("td",when(p.applied)),td(tools));return tr;}):[emptyRow(5,"No applications waiting")]));
     const review=pa.videos.filter(v=>v.status==="review"),done=pa.videos.filter(v=>v.status!=="review");
     by("paReview").replaceChildren(...(review.length?review.map(paVideo):[emptyRow(4,"No videos waiting")]));
     by("paDone").replaceChildren(...(done.length?done.map(paVideo):[emptyRow(5,"None yet")]));
     by("paList").replaceChildren(...(list.length?list.map(p=>{
-      const tr=el("tr"),rate=field((p.rate/100).toFixed(2),"Rate, USDT per 1,000 views","0.01"),tools=el("div",undefined,"pa-tools"),more=el("div",undefined,"pa-tools");
+      const tr=el("tr"),code=codeField(p.code||""),share=field(p.code?p.share:pa.program.share,"Share, %","1"),rate=field((p.rate/100).toFixed(2),"Rate, USDT per 1,000 views","0.01"),tools=el("div",undefined,"pa-tools"),more=el("div",undefined,"pa-tools");
       const paused=p.status==="paused";
-      tools.append(rate,button("Save","",()=>paAct("decide",{user:p.user,status:"approved",rate:cents(rate.value)})));
-      if(paused)rate.disabled=tools.lastChild.disabled=true;
+      tools.append(code,share,rate,button("Save","",()=>paAct("decide",{user:p.user,status:"approved",code:code.value,share:share.value,rate:cents(rate.value)})));
+      if(paused)for(const x of tools.children)x.disabled=true;
       if(p.balance>0){const b=button("Pay","",()=>openPay(p));b.disabled=!p.address;b.title=p.address||"No payout address yet";more.append(b);}
       more.append(paused?button("Resume","",()=>paAct("decide",{user:p.user,status:"approved",rate:p.rate})):button("Pause","danger",async()=>{const note=await ask("Pause "+(p.name||p.user),{note:"Why? (the partner sees it)",ok:"Pause",bad:true});if(note!==null)return paAct("decide",{user:p.user,status:"paused",note});}));
       const who=td(playerLink(p.user,p.name));if(paused)who.append(el("div","Paused","small neg"));
-      tr.append(who,paChannels(p),el("td",p.contact),el("td",p.views.toLocaleString("en-US"),"num"),el("td",usdt(p.paid),"num"),el("td",usdt(p.balance),"num strong"),td(tools),td(more));return tr;}):[emptyRow(8,"No partners yet")]));
-    if(!by("paProgram").contains(document.activeElement)){by("paMinViews").value=pa.program.minViews;by("paMinPayout").value=(pa.program.minPayout/100).toFixed(2);}
+      tr.append(who,paChannels(p),el("td",p.contact),el("td",String(p.players),"num"),el("td",String(p.paying),"num"),el("td",usdt(p.paid),"num"),el("td",usdt(p.balance),"num strong"),td(tools),td(more));return tr;}):[emptyRow(9,"No partners yet")]));
+    if(!by("paProgram").contains(document.activeElement)){by("paShare").value=pa.program.share;by("paMinViews").value=pa.program.minViews;by("paMinPayout").value=(pa.program.minPayout/100).toFixed(2);}
   }
   function openPay(p){paying=p;set("paPayTitle","Pay "+(p.name||p.user));set("paPayAddr",p.address);by("paPayAmount").value=(p.balance/100).toFixed(2);by("paPayTx").value="";show("paPayErr",false);by("paPay").showModal();}
   by("paPayClose").onclick=()=>by("paPay").close();
   by("paPayForm").onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;
     try{pa=await post("/api/admin/partners/pay",{user:paying.user,cents:cents(by("paPayAmount").value),address:paying.address,tx:by("paPayTx").value.trim()});by("paPay").close();renderPartners();}
     catch(err){set("paPayErr",err.message);show("paPayErr",true);}finally{e.submitter.disabled=false;}};
-  by("paSave").onclick=async()=>set("paMsg",await paAct("program",{minViews:by("paMinViews").value,minPayout:cents(by("paMinPayout").value)})?"Saved.":"");
+  by("paSave").onclick=async()=>set("paMsg",await paAct("program",{share:by("paShare").value,minViews:by("paMinViews").value,minPayout:cents(by("paMinPayout").value)})?"Saved.":"");
   async function loadPartners(){try{pa=await get("/api/admin/partners");renderPartners();}catch(e){failNote(e);}}
 
   /* ---------- promotions ---------- */
   let promo=null,promoDraft=null;
-  const PROMO_CARDS=[["firstDeposit","First top-up bonus"],["depositWheel","Top Up wheel"],["daily","Daily bonus"],["referral","Invite friends"]];
+  const PROMO_CARDS=[["depositWheel","Deposit bonus (wheel)"],["creator","Creator code"],["daily","Daily bonus"],["referral","Invite friends"],["firstDeposit","First top-up bonus"]];
   const PROMO_FIELDS=[
     ["firstDeposit","percent","Bonus, %","Share of the first top-up given as bonus"],
     ["firstDeposit","cap","Largest bonus, $",""],
     ["firstDeposit","wager","Wagering, × bonus","Wheel entries to play before it becomes cash"],
     ["firstDeposit","days","Days to wager",""],
     ["firstDeposit","cashCap","Cash-out cap, × bonus","Most a bonus can turn into"],
+    ["creator","percent","Bonus, %","Of the first top-up, for a player with a creator's code"],
+    ["creator","cap","Largest bonus, $",""],
+    ["creator","wager","Wagering, × bonus","20 × 5% is the top-up played once"],
+    ["creator","days","Days to wager",""],
+    ["creator","cashCap","Cash-out cap, × bonus",""],
     ["referral","share","Share of house edge, %","Of what the house expects to keep on the friend's wheel entries"],
     ["referral","days","Days it pays",""],
     ["referral","friendBonus","Friend's first bonus, $","Wagered once on the wheel"],
     ["referral","monthlyCap","Friends per 30 days","For each player who invites"],
-    ["depositWheel","minDeposit","Smallest top-up, $","Each one this big or bigger earns a spin"],
+    ["depositWheel","minDeposit","Smallest top-up, $","Each one this big or bigger earns a spin once it is played on SpinCounter"],
+    ["depositWheel","cap","Largest top-up that counts, $","A 100% prize pays at most this"],
     ["depositWheel","maxPerDay","Spins per 24 hours",""],
     ["depositWheel","wager","Wagering, × prize","Wheel entries to play before a prize becomes cash"],
     ["depositWheel","days","Days to spin and wager",""],
@@ -498,24 +505,25 @@
   const nameOf=(n,id)=>n||id;
   function playerLink(id,name){const b=el("button",nameOf(name,id),"linkish");b.type="button";b.onclick=()=>openPlayer(id);return b;}
   function promoCost(){
-    const f=promoDraft.firstDeposit,r=promoDraft.referral,edge=promo.edge;
-    const bonus=Math.min(f.cap,Math.round(100*f.percent/100)),wagered=bonus*f.wager,earns=wagered*edge;
-    return "Example: a $100 first deposit gets $"+bonus+" bonus. Wagering it means $"+wagered+" of wheel entries, which the house expects to keep $"+pts(earns)+" from ("+pct(edge*100,0)+" edge)."
-      +wheelCost(edge)+dailyCost(edge)
+    const f=promoDraft.firstDeposit,c=promoDraft.creator,r=promoDraft.referral,edge=promo.edge;
+    const bonus=Math.min(f.cap,Math.round(100*f.percent/100)),wagered=bonus*f.wager,earns=wagered*edge,plus=Math.min(c.cap,c.percent);
+    return "A $100 top-up, played once on the wheel: the house expects to keep $"+pts(100*edge)+" ("+pct(edge*100,1)+" edge)."+wheelCost()
+      +" Creator code: +$"+pts(plus)+" on a first top-up of $100, and the creator's share on top (Partners)."+dailyCost(edge)
+      +" First top-up bonus: $"+bonus+" on $100; wagering it means $"+wagered+" of wheel entries, which keep $"+pts(earns)+"."
       +" Referral: a friend who plays $300 of wheel entries earns the referrer $"+pts(300*edge*r.share/100)+", plus the friend's $"+r.friendBonus+" bonus.";
   }
-  function wheelCost(edge){
+  function wheelCost(){
     const w=promoDraft.depositWheel,prizes=String(w.prizes||"").split(",").map(x=>x.split(":").map(Number)).filter(([a,b])=>a>0&&b>0);
-    const total=prizes.reduce((s,[,b])=>s+b,0);if(!total)return " Deposit wheel: write the prizes as $:weight.";
-    const avg=prizes.reduce((s,[a,b])=>s+a*b,0)/total,back=avg*w.wager*edge;
-    return " Deposit wheel: a spin pays $"+pts(avg)+" in bonus on average; wagering it "+w.wager+"× brings back about $"+pts(back)+", so each spin costs about $"+pts(Math.max(0,avg-back))+" ("+pct(100*Math.max(0,avg-back)/w.minDeposit,0)+" of a $"+w.minDeposit+" deposit).";
+    const total=prizes.reduce((s,[,b])=>s+b,0);if(!total)return " Deposit bonus: write the prizes as percent:weight.";
+    const avg=prizes.reduce((s,[a,b])=>s+a*b,0)/total;
+    return " Deposit bonus: a spin gives back "+pct(avg,1)+" of the top-up on average, $"+pts(Math.min(100,w.cap)*avg/100)+" of $100.";
   }
   function dailyCost(edge){
     const d=promoDraft.daily,prizes=String(d.prizes||"").split(",").map(x=>x.split(":").map(Number)).filter(([a,b])=>a>0&&b>0);
     const total=prizes.reduce((s,[,b])=>s+b,0);if(!total)return " Daily bonus: write the coins as cents:weight.";
     // prizes are cents
     const avg=prizes.reduce((s,[a,b])=>s+a*b,0)/total/100,back=avg*d.wager*edge,cost=Math.max(0,avg-back);
-    return " Daily bonus: a pack drops $"+avg.toFixed(2)+" on average and costs about $"+cost.toFixed(2)+" after wagering, so 100 players opening one every day cost about $"+pts(cost*100*30)+" a month.";
+    return " Daily bonus: a pack drops $"+avg.toFixed(3)+" on average and costs about $"+cost.toFixed(3)+" after wagering, so 100 players opening one every day cost about $"+pts(cost*100*30)+" a month.";
   }
   function renderPromo(){
     if(!promo)return;
@@ -529,7 +537,7 @@
       const card=el("article",undefined,"bo-card rules"),d=promoDraft[group],head=toggle(title,d.on,v=>{d.on=v;});head.classList.add("title");card.append(head);
       if(group==="daily")card.append(toggle("Only players who topped up",d.depositedOnly,v=>{d.depositedOnly=v;}));
       card.append(...PROMO_FIELDS.filter(f=>f[0]===group).map(([,k,label,help])=>field(label,help,"number",d[k],v=>{d[k]=Number(v);})));
-      if(group==="depositWheel")card.append(field("Prizes ($:weight, in wheel order)","1:50,2:25,5:8 means the 5 comes up 8 times in 83","text",d.prizes,v=>{d.prizes=v;}));
+      if(group==="depositWheel")card.append(field("Prizes (% of the top-up:weight, in wheel order)","2:500,10:60,100:5 means 100% comes up 5 times in 565","text",d.prizes,v=>{d.prizes=v;}));
       if(group==="daily")card.append(field("Coins in the pack (cents:weight)","5:45,10:30,25:15 means 5¢ in 45 packs of 90","text",d.prizes,v=>{d.prizes=v;}));
       return card;
     }));
@@ -538,7 +546,7 @@
     show("promoPay",promo.toPay.length>0);
     by("promoOffers").replaceChildren(...(promo.offers.length?promo.offers.map(o=>{const tr=el("tr"),who=el("td");who.append(playerLink(o.user,o.name));
       const act=el("td",undefined,"acts");if(o.status==="active"){const b=el("button","Void","btn sm danger");b.type="button";b.onclick=async()=>{const reason=await ask("Void this bonus",{note:"Why? (kept in the log)",ok:"Void it",bad:true});if(reason!==null)promoAct("/api/admin/promo/void",{user:o.user,reason});};act.append(b);}
-      tr.append(who,el("td",o.kinds.replace("first-deposit","first deposit")),el("td","$"+o.granted+(o.balance!==null?" ($"+o.balance+" now)":""),"num"),el("td","$"+o.wagerLeft+" of "+o.wagerTotal,"num"),el("td","$"+o.cashCap,"num"),el("td",when(o.expires),"muted"),el("td",o.status+(o.note?" · "+o.note:"")),act);return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted empty" colspan="8">No bonuses yet</td>'})]));
+      tr.append(who,el("td",o.kinds.replace("first-deposit","first top-up").replace("creator-code","creator code").replace("wheel","top up wheel")),el("td","$"+o.granted+(o.balance!==null?" ($"+o.balance+" now)":""),"num"),el("td","$"+o.wagerLeft+" of "+o.wagerTotal,"num"),el("td","$"+o.cashCap,"num"),el("td",when(o.expires),"muted"),el("td",o.status+(o.note?" · "+o.note:"")),act);return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted empty" colspan="8">No bonuses yet</td>'})]));
     by("promoRefs").replaceChildren(...(promo.referrals.length?promo.referrals.map(r=>{const tr=el("tr"),f=el("td"),rr=el("td");f.append(playerLink(r.friend,r.friendName));rr.append(playerLink(r.referrer,r.referrerName));
       const act=el("td",undefined,"acts");if(r.status==="active"||r.status==="blocked"){const next=r.status==="active"?"blocked":"active";const b=el("button",next==="blocked"?"Block":"Allow","btn sm"+(next==="blocked"?" danger":""));b.type="button";b.onclick=async()=>{const note=await ask(next==="blocked"?"Block this referral":"Allow this referral",{note:"Note (kept in the log)",ok:next==="blocked"?"Block":"Allow",bad:next==="blocked"});if(note!==null)promoAct("/api/admin/promo/referral",{friend:r.friend,status:next,note});};act.append(b);}
       tr.append(f,rr,el("td",when(r.at),"muted"),el("td",r.status+(r.linked?" · linked":"")+(r.note&&r.note!==r.status?" · "+r.note:""),r.linked||r.status!=="active"?"neg":""),el("td","$"+pts(r.open),"num"),act);return tr;}):[Object.assign(el("tr"),{innerHTML:'<td class="muted empty" colspan="6">No referrals yet</td>'})]));

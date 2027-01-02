@@ -25,7 +25,8 @@
  fetch("/api/partners",{headers:{accept:"application/json"}}).then(r=>r.ok?r.json():null).then(d=>{
   if(!d)return;
   for(const b of d.banners)for(const kind of ["mov","mp4"]){const a=document.querySelector('[data-banner="'+b.id+'"] [data-file="'+kind+'"]');if(!a)continue;if(!b[kind]){a.hidden=true;continue;}const s=document.createElement("small");s.textContent=size(b[kind].size);a.append(s);}
-  all("[data-min-views]").forEach(n=>{n.textContent=d.program.minViews.toLocaleString("en-US");});
+  all("[data-share]").forEach(n=>{n.textContent=d.program.share;});
+  all("[data-player-bonus]").forEach(n=>{n.textContent=d.playerBonus;});
   all("[data-min-payout]").forEach(n=>{n.textContent=(d.program.minPayout/100).toLocaleString("en-US",{maximumFractionDigits:2});});
   if(!d.me)return;
   all("[data-enter],[data-apply]").forEach(a=>{a.href="/partners/dashboard";});

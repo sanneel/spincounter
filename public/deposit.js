@@ -9,7 +9,7 @@
  const money=n=>"$"+Number(n).toLocaleString("en-US");
  const dollars=n=>{const f=document.createDocumentFragment();f.append(el("i","$"),Number(n).toLocaleString("en-US"));return f;};
  const usd=n=>Number(n).toLocaleString("en-US",{minimumFractionDigits:Number.isInteger(Number(n))?0:2,maximumFractionDigits:2})+" USD";
- const QUICK=[25,50,100,250];
+ const QUICK=[20,50,100,250];
  const STATUS={waiting:"Waiting for your payment",confirming:"Payment seen, waiting for confirmations",confirmed:"Confirmed, finishing up",sending:"Almost done",finished:"Added to your balance",
   partially_paid:"Less than the full amount arrived. We are checking it by hand",failed:"Failed",expired:"Expired. Do not send to this address",refunded:"Refunded",
   creating:"Preparing your trade offer",pending:"Preparing your trade offer",offer_sent:"Accept the trade offer in Steam",received:"Skins received, on hold",completed:"Added to your balance",cancelled:"No trade was made"};
@@ -47,6 +47,9 @@
   if(GLYPH[coin])i.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true">'+GLYPH[coin]+(net?'<circle cx="37" cy="37" r="11" fill="#1f1f1f"/><g transform="translate(28 28) scale(.375)">'+GLYPH[net]+"</g>":"")+"</svg>";
   return i;
  }
+ // the network, short, after the coin's name on a tile; its full name is on the line below
+ const NET={usdttrc20:"TRC",usdtbsc:"BSC",usdtton:"TON",usdterc20:"ERC",usdtmatic:"POLY",usdtsol:"SOL",usdtarb:"ARB",usdtop:"OP",
+  usdc:"ERC",usdcsol:"SOL",usdcbase:"BASE",usdcbsc:"BSC",usdcmatic:"POLY",usdcarb:"ARB",usdcop:"OP",ethbase:"BASE",etharb:"ARB"};
  // d.left is the server's count: this computer's clock may be wrong
  const timed=list=>{for(const d of list)d.ends=Date.now()+d.left;return list;};
  const payable=d=>d.status==="waiting"&&d.ends>Date.now();
@@ -76,19 +79,57 @@
  const test=el("p","","dp-test");
  test.hidden=true;main.before(test);
  dlg.addEventListener("close",()=>drawCards());
+ // the light under the pointer on tiles and buttons (--mx, --my in deposit.css)
+ dlg.addEventListener("pointermove",e=>{
+  const t=e.target.closest?.("label.dp-coin,.dp-quick button,.dp-code");if(!t)return;
+  const r=t.getBoundingClientRect();t.style.setProperty("--mx",e.clientX-r.left+"px");t.style.setProperty("--my",e.clientY-r.top+"px");
+ },{passive:true});
 
  const valid=()=>/^\d+$/.test(amount)&&Number(amount)>=np.min&&Number(amount)<=np.max;
  // about what the payment service adds for n dollars; without a payment in that coin yet only the least is known
  const feeUsd=(c,n)=>n*np.serviceFee/100+(c.net||0);
  const feeText=(c,n)=>(c.net===null?"from ":"")+(feeUsd(c,n)/n*100).toFixed(1)+"%";
- const bonusOf=n=>{const f=promo?.firstDeposit;return f?.available&&f.optedIn?Math.min(f.cap,Math.floor(n*f.percent/100)):0;};
+ const bonusOf=n=>{
+  const f=promo?.firstDeposit,c=promo?.creator;
+  return (f?.available&&f.optedIn?Math.min(f.cap,Math.floor(n*f.percent/100)):0)+(c?.available&&c.code?Math.min(c.cap,n*c.percent/100):0);
+ };
+ const extra=n=>el("small","+"+(n%1?"$"+n.toFixed(2):money(n))+" bonus");
+ // a creator's code, before the first top-up
+ let codeOpen=false;
+ function codeBox(change){
+  const c=promo?.creator;if(!c?.on||!c.available)return null;
+  const box=el("div","","dp-code"),input=el("input"),note=el("small"),more=el("details"),list=el("ul");
+  list.append(...window.promoTerms(promo,money).code.map(t=>el("li",t)));more.append(el("summary","Code terms"),list);
+  const draw=()=>{
+   const left=el("div"),on=c.code&&!codeOpen;box.classList.toggle("on",Boolean(on));left.append(el("span","Promo code"));
+   if(on){const line=el("p");line.append(el("b",c.code),el("em","+"+c.percent+"% bonus"));left.append(line,more);}else left.append(input,note);
+   box.replaceChildren(left,on?button("Change","dp-apply",()=>{codeOpen=true;draw();input.focus();}):button("Apply","dp-apply",apply));
+  };
+  async function apply(){
+   if(!input.value.trim())return input.focus();
+   const go=box.querySelector("button");go.disabled=true;
+   try{promo=await post("/api/promo/code",{code:input.value});Object.assign(c,promo.creator);codeOpen=false;draw();change();}
+   catch(x){note.textContent=x.message;go.disabled=false;}
+  }
+  input.maxLength=12;input.placeholder="Enter promo code";input.autocomplete="off";input.spellcheck=false;input.setAttribute("aria-label","Promo code");input.value=c.code||"";
+  input.oninput=()=>{note.textContent="";};note.setAttribute("role","alert");
+  // Enter applies the code, not the top-up around it
+  input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();void apply();}};
+  draw();return box;
+ }
+ // what a top-up of n dollars earns on the top-up wheel
+ function wheelNote(n){
+  const w=promo?.depositWheel;if(!w?.on)return null;
+  const best=Math.max(...w.prizes.map(p=>p.percent)),least=Math.min(...w.prizes.map(p=>p.percent));
+  return el("p",n>=w.minDeposit?"Play it once on SpinCounter, then spin the wheel for "+least+"% to "+best+"% back.":"From "+w.minDeposit+" USD you also get a wheel spin.","dp-spin");
+ }
 
  function coinPick(change){
   const box=el("div","","dp-bag dp-coins");box.setAttribute("role","radiogroup");box.setAttribute("aria-label","Coin and network");
   for(const c of np.coins){
    const label=el("label","","dp-coin"),input=el("input"),name=el("span");
    input.type="radio";input.name="dpCoin";input.value=c.key;input.checked=c.key===coin;input.onchange=()=>{coin=c.key;change();};
-   name.append(mark(c.key),el("b",c.symbol));const fee=el("em","");fee.dataset.key=c.key;label.append(input,name,el("small",c.network),fee);box.append(label);
+   name.append(mark(c.key),el("b",c.symbol+(NET[c.key]?" "+NET[c.key]:"")));const fee=el("em","");fee.dataset.key=c.key;label.append(input,name,el("small",c.network),fee);box.append(label);
   }
   return box;
  }
@@ -103,47 +144,50 @@
   box.append(art,label,more);return box;
  }
 
+ const ICON={crypto:'<path fill-rule="evenodd" d="M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zM8 6h2V4.5h1.5V6H13V4.5h1.5v1.7c1.6.3 2.6 1.3 2.6 2.8 0 1.1-.5 1.9-1.4 2.4 1.2.4 2 1.4 2 2.8 0 1.9-1.3 3.1-3.2 3.3v2H13V18h-1.5v1.5H10V18H8v-2h1V8H8zm3.5 2v2.7h1.7c1 0 1.5-.5 1.5-1.4 0-.8-.5-1.3-1.5-1.3zm0 4.6V16h1.9c1.1 0 1.7-.6 1.7-1.7s-.6-1.7-1.7-1.7z"/>',
+  skins:'<path fill-rule="evenodd" d="M2 5.5h18l.8 1H23v4h-8.5l-.8 3.2c-.2.8-.8 1.3-1.6 1.3H9.3L8 20H2.8l2.3-8.5L2 9.5zm8.2 5-.5 2.7h2l.7-2.7z"/>'};
+ function icon(key){const i=el("i","","dp-ico");i.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">'+ICON[key]+"</svg>";return i;}
  // crypto or skins; without skins there is nothing to choose
  function payWays(bar){
-  bar.append(el("span","Payment methods"));
-  if(!np.skins){bar.append(el("b","Crypto"));return;}
-  const box=el("div","","dp-ways");bar.classList.add("two");
-  for(const [key,label] of [["crypto","Crypto"],["skins","CS2 skins"]]){const b=button(label,"",()=>{if(way===key||busy)return;way=key;draw();});b.setAttribute("aria-pressed",String(way===key));box.append(b);}
-  bar.append(box);
+  if(!np.skins){const b=el("b","Crypto");b.prepend(icon("crypto"));bar.append(el("span","Payment method"),b);return;}
+  bar.classList.add("two");
+  for(const [key,label] of [["crypto","Crypto"],["skins","Skins"]]){const b=button(label,"",()=>{if(way===key||busy)return;way=key;draw();});b.prepend(icon(key));b.setAttribute("aria-pressed",String(way===key));bar.append(b);}
  }
  function drawForm(){
   title.textContent="Top up balance";back.hidden=true;
   const form=el("form","","dp-grid dp-long"),left=el("div","","dp-side"),right=el("div","","dp-pay"),bar=el("div","","dp-bar"),card=el("div","","dp-card");
-  const field=el("label","","dp-amount"),input=el("input"),quick=el("div","","dp-quick"),total=el("div","","dp-total"),get=el("div","","dp-get"),go=el("button","","dp-go");
+  const field=el("label","","dp-amount"),input=el("input"),quick=el("div","","dp-quick"),total=el("div","","dp-total"),get=el("div","","dp-get"),go=el("button","","dp-go"),spin=el("div");
   payWays(bar);
   input.inputMode="numeric";input.autocomplete="off";input.value=amount;input.setAttribute("aria-label","Top up amount in USD");
   field.append(el("i","$"),input,el("small","Min. "+np.min+" USD"));go.type="submit";
   const chips=QUICK.filter(n=>n>=np.min&&n<=np.max).map(n=>{const b=button("","",()=>{amount=input.value=String(n);update();});b.append(dollars(n));b.dataset.n=n;return b;});
   quick.append(...chips);
+  let was=null;
   function update(){
    const ok=valid(),n=ok?Number(amount):0,bonus=bonusOf(n),c=np.coins.find(x=>x.key===coin),per=n||50;
    for(const e of form.querySelectorAll(".dp-coin em"))e.textContent="Fee "+feeText(np.coins.find(x=>x.key===e.dataset.key),per);
    for(const b of chips)b.setAttribute("aria-pressed",String(b.dataset.n===amount));
    field.classList.toggle("bad",amount!==""&&!ok);
    const text=el("span"),sum=el("span");
-   text.append(el("b","You will receive"),el("small",ok?"Fee "+(c.net===null?"from ":"about ")+feeUsd(c,n).toFixed(2)+" USD ("+feeText(c,n)+")":c.symbol+" on "+c.network));sum.append(el("strong",money(n)));
-   if(bonus)sum.append(el("small","+"+money(bonus)+" bonus"));
+   text.append(el("b","You will receive"),el("small",ok?"Fee "+(c.net===null?"from ":"about ")+feeUsd(c,n).toFixed(2)+" USD ("+feeText(c,n)+")":c.symbol+" on "+c.network));sum.append(el("strong",money(n),was!==null&&was!==n+bonus?"pop":""));was=n+bonus;
+   if(bonus)sum.append(extra(bonus));
    get.replaceChildren(text,sum);
+   spin.replaceChildren(wheelNote(n)||"");
    go.disabled=!ok||busy;
    if(ok&&!busy)go.replaceChildren("Pay ",dollars(n)," + fee");
    else go.textContent=busy?"One moment":/[.,]/.test(amount)?"Whole dollars only":"From "+np.min+" to "+usd(np.max);
   }
   // a decimal stays as typed and is refused: dropping the point would turn 12.5 into 125
   input.oninput=()=>{amount=input.value=input.value.replace(/[^\d.,]/g,"").replace(/^0+(?=\d)/,"");update();};
-  const waiting=np.deposits.filter(payable),bonus=bonusBox(update);
+  const waiting=np.deposits.filter(payable),bonus=bonusBox(update),code=codeBox(update);
   left.append(bar,coinPick(update));
   if(waiting.length){
    const list=el("div","","dp-open");list.append(el("h3","Waiting for payment"));
    for(const d of waiting.slice(0,3)){const b=button("","",()=>{openId=d.id;draw();});b.append(mark(d.currency),el("span",usd(d.usd)+" in "+d.symbol),el("b","Show"));list.append(b);}
    left.append(list);
   }
-  card.append(el("h3","Top up amount"),field,quick);right.append(card);if(bonus)right.append(bonus);
-  total.append(get,go);right.append(total);form.append(left,right);
+  card.append(el("h3","Top up amount"),field,quick);right.append(card);if(bonus)right.append(bonus);if(code)right.append(code);
+  spin.className="dp-note-row";right.append(spin);total.append(get,go);right.append(total);form.append(left,right);
   form.onsubmit=async e=>{
    e.preventDefault();if(!valid()||busy)return;
    busy=true;say("");update();
@@ -211,7 +255,7 @@
    left.append(box);
   }
   right.append(plan(info.holdDays));
-  const bonus=bonusBox(()=>update());if(bonus)right.append(bonus);
+  const bonus=bonusBox(()=>update()),code=codeBox(()=>update());if(bonus)right.append(bonus);if(code)right.append(code);
   function update(){
    const items=linkForm||!bag?[]:bag.items.filter(s=>picked.has(s.id)),cents=items.reduce((n,s)=>n+s.cents,0),n=Math.floor(cents/100),{min,max,maxItems}=info;
    const old=!linkForm&&bag&&bag.ends<=Date.now(),plus=bonusOf(n),text=el("span"),sum=el("span");
@@ -219,7 +263,7 @@
    if(items.length>5)stack.append(el("span","+"+(items.length-5)));
    stack.append(button("Clear","dp-text",()=>{picked.clear();for(const i of form.querySelectorAll(".dp-skin input"))i.checked=false;update();}));
    text.append(el("b","You will receive"),el("small",items.length?items.length+(items.length===1?" skin, ":" skins, ")+price(cents)+" USD":"Choose your skins"));sum.append(el("strong",money(n)));
-   if(plus)sum.append(el("small","+"+money(plus)+" bonus"));
+   if(plus)sum.append(extra(plus));
    get.replaceChildren(text,sum);
    const load=linkForm||old||!bag||!bag.items.length;form.dataset.do=load?"load":"send";
    go.disabled=busy||fetching||(linkForm?!link.trim():!load&&(cents<min*100||cents>max*100||items.length>maxItems));
@@ -408,12 +452,14 @@
   else{clearInterval(clock);clock=null;np=null;last.clear();drawCards();}
  }
 
- async function open(id=null){
+ // usd: the amount to start with
+ async function open(id=null,usd=null){
   font();
   let data;
   try{[data,promo]=await Promise.all([get("/api/deposits"),get("/api/promo").catch(()=>null)]);}
   catch(e){location.href=e.status===401?"/auth/steam":"/wallet";return;}
   if(!on){on=true;clock??=setInterval(tick,1000);}
+  if(usd){amount=String(usd);way="crypto";}
   openId=id;drawSkins.tried=false;take(data);
   // paid while the card was on screen: there is no address to show any more
   if(id&&!["wait","late"].includes(last.get(id))&&!np.deposits.some(d=>d.id===id&&isSkins(d)))return;

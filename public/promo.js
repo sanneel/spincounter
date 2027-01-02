@@ -3,12 +3,17 @@
 // A new picture is a wide 2:1 file with a local path; phone says which part of its width stays in view there.
 // The first of `matches` is also written in index.html, with its wheel and picture, so it shows before this script runs: change both.
 (()=>{
- // The first top-up bonus joins the slider while /api/promo says this player can still get it. The number on it is the live one.
+ // The top-up wheel and, while this player can still get it, the first top-up bonus join the slider. The numbers on them are the live ones.
  function offers(p){
-  const f=p.firstDeposit;if(!f?.on||!f.available||!p.realMoney)return [];
+  if(!p.realMoney)return [];
+  const f=p.firstDeposit,w=p.depositWheel,list=[];
+  if(w?.on)list.push({name:'Deposit bonus', tag:'Deposit bonus', art:'/assets/promo/topup-mask.avif', small:'/assets/promo/topup-mask-800.avif', phone:'0%', color:'#ff7a1c', lead:'Top up, play it once, spin',
+   emphasis:Math.max(...w.prizes.map(x=>x.percent))+'%', headline:'top prize', action:'Deposit bonus', terms:'Terms apply', title:'Deposit bonus', href:'#/promotions/wheel',
+   details:window.promoTerms(p,n=>'$'+Number(n).toLocaleString('en-US')).wheel.slice(0,-1).join(' ')});
+  if(!f?.on||!f.available)return list;
   const bonus={emphasis:'+'+f.percent+'%', action:'First top-up bonus', terms:'Terms apply', title:'First top-up bonus', href:'#/promotions/welcome',
    details:window.promoTerms(p,n=>'$'+Number(n).toLocaleString('en-US')).bonus.join(' ')};
-  return [{...bonus, name:'Top-up bonus', tag:'Top-up bonus', art:'/assets/promo/topup-mask.avif', small:'/assets/promo/topup-mask-800.avif', phone:'0%', color:'#ff7a1c', lead:'On your first top-up', headline:'top-up bonus'},
+  return [...list,{...bonus, name:'Top-up bonus', tag:'Top-up bonus', art:'/assets/promo/topup-mask.avif', small:'/assets/promo/topup-mask-800.avif', phone:'0%', color:'#ff7a1c', lead:'On your first top-up', headline:'top-up bonus'},
    {...bonus, name:'First top-up', tag:'First top-up', art:'/assets/promo/topup-docks.avif', small:'/assets/promo/topup-docks-800.avif', color:'#ff8a26', lead:'Bonus of up to '+Number(f.cap).toLocaleString('en-US')+' SD', headline:'first top-up'}];
  }
  const matches=[

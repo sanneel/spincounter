@@ -19,7 +19,7 @@ import {makeMatchZyProvider} from './matchzy-provider.mjs';
 import {makeFaceit,fixtureFaceit} from './faceit.mjs';
 import {parseServers,REGION_NAMES} from './servers.mjs';
 import {openStore} from './store.mjs';
-import {makePromotions,parsePromo} from './promotions.mjs';
+import {makePromotions,parsePromo,savedPromo} from './promotions.mjs';
 import {makePartners,parseProgram} from './partners.mjs';
 import {makeDemo} from './demo.mjs';
 import {makePlayerKeys} from './playerkey.mjs';
@@ -53,7 +53,7 @@ const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8'
 const PUBLIC=[
  ...['app','alerts','clips','coin','deposit','levels','lobby-wallet','daily-bonus','lobby-promos','packs','promo','promo-terms','qr','ticker','wallet','partners','partners-dashboard','admin'].map(f=>f+'.js'),
  ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','dash','partners','partners-dashboard','admin'].map(f=>f+'.css'),
- 'logo.svg','hero-ct.webp','hero-t.webp',...['promo/promo-hero','promo/invite','promo/cup','promo/cup-800','promo/topup-mask','promo/topup-mask-800','promo/topup-docks','promo/topup-docks-800','promo/chip-bonus','banners/operator-ember','banners/operator-ember-480'].map(f=>'assets/'+f+'.avif'),
+ 'logo.svg','hero-ct.webp','hero-t.webp',...['promo/promo-hero','promo/invite','promo/deposit-bonus','promo/deposit-bonus-800','promo/deposit-card','promo/cup','promo/cup-800','promo/topup-mask','promo/topup-mask-800','promo/topup-docks','promo/topup-docks-800','promo/chip-bonus','banners/operator-ember','banners/operator-ember-480'].map(f=>'assets/'+f+'.avif'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
  ...['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>'assets/agents/'+f+'.avif'),
  ...['pack-orange','pack-violet','pack-teal','packs'].map(f=>'assets/daily/'+f+'.avif'),
@@ -142,8 +142,8 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  // Promotions (promotions.mjs). The salt for linked-account
  // hashes is made once and kept in the database.
  if(!store.meta('promo_salt'))store.setMeta('promo_salt',randomBytes(24).toString('hex'));
- let promoConfig=(()=>{try{const raw=store.meta('promo');return parsePromo(raw?JSON.parse(raw):{});}catch(e){console.error('[config] ignoring saved promo:',e.message);return parsePromo({});}})();
- const promotions=makePromotions({store,salt:store.meta('promo_salt'),config:()=>promoConfig});
+ let promoConfig=(()=>{try{const raw=store.meta('promo');return savedPromo(raw?JSON.parse(raw):{});}catch(e){console.error('[config] ignoring saved promo:',e.message);return parsePromo({});}})();
+ const promotions=makePromotions({store,salt:store.meta('promo_salt'),config:()=>promoConfig,creator:u=>partners.creatorOf(u)});
  const walletHooks={onDeposit:(u,n)=>promotions.onDeposit(u,n),onWithdrawal:(u,a)=>promotions.note(u,'payout',a),onKyc:(u,h)=>promotions.note(u,'kyc',h)};
  const crypto=cryptoConfig?makeCryptoService({config:cryptoConfig,store,clients:chainClients,notify:makeAlerts(env,{fetcher}).send,hooks:walletHooks}):null;
  if(crypto&&!cryptoManual)crypto.start();
@@ -194,7 +194,14 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  let paused=store.meta('tables_paused')==='yes';
  // The partner program (partners.mjs): the smallest view count and payout are set in the back office.
  let program=readMeta('partners',parseProgram,parseProgram({}));
- const partners=makePartners({store,fetcher,program:()=>program});
+ const partners=makePartners({store,fetcher,program:()=>program,linked:(a,b)=>promotions.linked(a,b)});
+ // A creator's code, typed in or from a link: for a player who has not topped up yet.
+ function useCode(id,code){
+  if(!promotions.canUseCode(id))throw fail(409,'A code works before your first top-up only');
+  return partners.useCode(id,code);
+ }
+ // what a creator's code adds to a player's first top-up, in percent
+ const playerBonus=()=>promoConfig.creator.on?promoConfig.creator.percent:0;
  const wheelPublic=()=>({segments:wheel.segments.map(x=>({times:x.times,chance:x.weight/100})),top:wheelMath(wheel).top});
  // Bans and flags, kept in memory for every request and in the database for restarts.
  const bans=new Map(store.bans().map(b=>[b.user,b]));
@@ -229,6 +236,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
   maxOpen:setting('MAX_OPEN_TABLES',5000,1,1e6),onResult:r=>{const edge=wheelMath(wheel).edge;
    store.surely(()=>saveResult(r));
    for(const u of r.players)try{store.surely(()=>promotions.onResult({...r,players:[u]},edge));}catch(e){console.error('[promo] result:',String(e?.message||e).slice(0,200));}
+   for(const u of r.players)try{store.surely(()=>partners.onResult({...r,players:[u]},edge));}catch(e){console.error('[partners] result:',String(e?.message||e).slice(0,200));}
    for(const u of r.players)void checkPlayer(u,{refetch:false}).catch(()=>{});},wheel:()=>wheel,commission:()=>commission,canPlay,playerKey:keyOf,tag:u=>flagOf(u)?.tag||null,
   readySeconds:setting('READY_SECONDS',90,1,3600),openExpireMin:setting('OPEN_MATCH_MINUTES',45,1,1440),bots:mode==='mock'?'any':provider.bracketOnOneServer?'bracket':null,prewarm:env.MATCHZY_PREWARM!=='no',idleStopMin:setting('SERVER_IDLE_STOP_MINUTES',10,1,1440)});
  function cookie(req,key){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)}
@@ -271,8 +279,8 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
   capMap(sessions,MAX_SESSIONS);endSession(req);const token=random(),expires=Date.now()+8*3600e3;sessions.set(hashed(token),{id,expires});store.saveSession(hashed(token),id,expires);
   const isNew=!ledger.exists(id);ledger.ensure(id);
   const ip=clientIp(req);if(ip&&!loopback(ip))promotions.note(id,'ip',ip);
-  // arrived through a referral link (/r/CODE): only a brand-new account is attached
-  const ref=cookie(req,'sc_ref');if(ref)try{promotions.attach(id,ref,{isNew});}catch(e){console.error('[promo] referral:',e.message);}
+  // arrived through a link (/r/CODE): a creator's code, or a friend's, which only a brand-new account can use
+  const ref=cookie(req,'sc_ref');if(ref)try{if(partners.hasCode(ref))useCode(id,ref);else promotions.attach(id,ref,{isNew});}catch(e){if(!e.code)console.error('[promo] code:',e.message);}
   res.setHeader('Set-Cookie',[setCookie('sc_session',token,8*3600),setCookie('sc_openid','',0),...(ref?[setCookie('sc_ref','',0)]:[])]);
  }
  function reply(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body))}
@@ -388,8 +396,8 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
     const f=PARTNER_FILES.get(p);if(f.download)res.setHeader('Content-Disposition','attachment; filename="'+p.split('/').pop()+'"');
     return sendFile(req,res,f);
    }
-   if(method==='GET'&&p==='/api/partners')return reply(res,200,{program,banners:PARTNER_BANNERS,me:id?{...person(id),status:partners.status(id)}:null});
-   if(method==='GET'&&p==='/api/partners/me'){if(!id)throw fail(401,'Sign in with Steam first');return reply(res,200,{me:person(id),program,...partners.view(id)});}
+   if(method==='GET'&&p==='/api/partners')return reply(res,200,{program,playerBonus:playerBonus(),banners:PARTNER_BANNERS,me:id?{...person(id),status:partners.status(id)}:null});
+   if(method==='GET'&&p==='/api/partners/me'){if(!id)throw fail(401,'Sign in with Steam first');return reply(res,200,{me:person(id),program,playerBonus:playerBonus(),...partners.view(id)});}
    if(method==='GET'&&p==='/healthz'){try{store.ping();}catch{return reply(res,503,{ok:false});}return reply(res,200,{ok:true});}
    // A referral link: remember the code for 30 days, then the lobby.
    const refLink=p.match(/^\/r\/([A-Za-z0-9]{4,12})$/);
@@ -557,7 +565,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      const b=await body(req);
      const out=p==='/api/partners/apply'?partners.apply(id,b):p==='/api/partners/video'?await partners.addVideo(id,b.url):p==='/api/partners/video/remove'?partners.removeVideo(id,b.id):p==='/api/partners/address'?partners.setAddress(id,b.address):null;
      if(!out)throw fail(404,'not found');
-     return reply(res,200,{me:person(id),program,...out});
+     return reply(res,200,{me:person(id),program,playerBonus:playerBonus(),...out});
     }
     if(p.startsWith('/api/admin/partners/')){
      if(id!==admin)throw fail(403,'Host only');
@@ -582,6 +590,7 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
      return reply(res,200,{...out,view:{...packs.view(id),balance:ledger.balance(id),wallet:realMoney}});
     }
     if(p==='/api/promo/spin')return reply(res,200,promotions.spin(id));
+    if(p==='/api/promo/code'){useCode(id,(await body(req)).code);return reply(res,200,promotions.view(id));}
     if(p==='/api/promo/daily')return reply(res,200,promotions.openPack(id,(await body(req)).choice));
     if(p==='/api/promo/optin'){const b=await body(req);return reply(res,200,promotions.optIn(id,String(b.offer||''),Boolean(b.on)));}
     if(p.startsWith('/api/admin/')&&!['/api/admin/approve','/api/admin/reject','/api/admin/kyc'].includes(p)){

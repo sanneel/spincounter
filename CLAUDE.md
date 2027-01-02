@@ -30,7 +30,8 @@ Tests use fake Steam, DatHost, FACEIT and chain clients. They need no network an
 | `packs.mjs`, `packs.json` | Skin packs: chances from live prices, opening, selling back, sending to Steam |
 | `csboard.mjs` | CSBoard: skin prices without a key, buying skins and selling players' skins with one |
 | `skin-deposits.mjs` | Top-ups with CS2 skins: prices, the trade offer, the hold, credit, reviews |
-| `promotions.mjs` | Bonus offers, wagering, daily pack, referrals, linked accounts |
+| `promotions.mjs` | Bonus offers, wagering, the top-up wheel (a spin once the top-up was played), daily pack, referrals, linked accounts |
+| `partners.mjs` | Creators: applications, their codes, their share of what the house keeps, views, payouts |
 | `matchzy-provider.mjs`, `servers.mjs` | DatHost control, MatchZy and SpinBracket configs and webhooks |
 | `faceit.mjs`, `leetify.mjs`, `risk.mjs` | Player levels and smurf checks |
 | `totp.mjs`, `admin-totp.mjs` | Authenticator codes for the back office |
@@ -107,7 +108,7 @@ More detail: `MATCHZY.md` (game servers, all settings), `PACKS.md` (skin packs a
 - The two-arena map (`aim_spin_switch`, workshop 3866356163, SpinCounter's map in `maps.json`) needs SpinBracket 0.6.0 on every server that runs a bracket; an older plugin would play both semifinals wrongly on it. The site accepts two semifinals at once only when the plugin reports `arenas: 2`. It was run in a simulator with a fake CounterStrikeSharp, never on a real server.
 - A SpinCounter match that runs past `MATCH_TIMEOUT_MINUTES` is refunded, which a losing player could try to reach by stalling.
 - Tables, queues and parties live in memory. A restart refunds held stakes but ends running matches, and can leave a rented server on.
-- No limit on what the house can lose: a stake of 1000 with a 100x slice pays 100,000.
+- No limit on what the house can lose: a stake of 1000 with the 50x slice pays 50,000.
 - `deploy/aws/` was checked with linters and the database connection with a local PostgreSQL. It has not run on AWS yet.
 - Render's free plan has no disk, so balances and sign-ins are lost on every restart there.
 - The live score comes from `spin_round_end` (SpinBracket) and `round_end` (MatchZy) and is only for show. The MatchZy field names are assumed to match `map_result`; if they differ, no score appears.

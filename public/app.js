@@ -79,7 +79,7 @@
 
   /* ---------- the SpinCounter wheel ---------- */
   const times = n => n+"×";
-  // The wheel's faces: one equal slice per multiple, small and big taking turns (3× 10× 4× 50× 5× 100×).
+  // The wheel's faces: one equal slice per multiple, small and big taking turns (3× 10× 4× 50× 5×).
   // The slices are equal to the eye; the real chances are always listed next to it.
   function wheelFaces(segs){
     const list=(segs||[]).map(x=>x.times).sort((a,b)=>a-b),half=Math.ceil(list.length/2),faces=[];
