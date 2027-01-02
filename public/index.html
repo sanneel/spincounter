@@ -31,6 +31,7 @@
  <div class="brandline"><a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a></div>
  <nav aria-label="Lobby">
   <a href="#/" data-route="play" data-icon="tables">Home <b id="tablesCount" hidden></b></a>
+  <a href="#/cases" class="nav-cases" data-route="cases" data-icon="crate" data-cases>Cases<img src="/assets/cases/blaze.webp" width="828" height="601" alt=""></a>
   <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
   <a href="#/leaderboard" data-route="leaderboard" data-icon="cup">Leaderboard</a>
   <button type="button" data-icon="gift" data-action="daily">Daily Bonus</button>
@@ -50,7 +51,7 @@
 <!-- phones and tablets: the bottom tab bar, always on screen -->
 <nav id="tabbar" aria-label="Quick menu">
  <a href="#/" data-route="play" data-icon="tables">Home</a>
- <button type="button" data-icon="gift" data-action="daily">Daily</button>
+ <a href="#/cases" data-route="cases" data-icon="crate" data-cases>Cases</a>
  <a href="#/promotions" data-route="promotions" data-icon="promo">Promotions</a>
  <button type="button" id="tabMenu" data-icon="hamb" aria-controls="menu" aria-expanded="false">Menu</button>
 </nav>
@@ -58,6 +59,7 @@
 <div class="canvas" id="canvas">
  <header class="accountbar">
   <a class="brand" href="#/" aria-label="SpinCounter"><i class="mark" aria-hidden="true"></i><span>SpinCounter</span></a>
+  <button type="button" id="backTop" data-icon="up">Back to top</button>
   <div id="topWallet">
    <a class="lvl-top" id="lvTop" href="#/profile" hidden><small>FACEIT</small><b id="lvTopN"></b></a>
    <div class="balance" id="balanceBox" hidden><span>Balance</span><b id="balance">—</b><em id="balanceBonus" title="Bonus: pays for SpinCounter entries" hidden></em></div>
@@ -68,6 +70,7 @@
      <div class="me-head"><strong id="meName">—</strong><span class="mode" id="mode">Test SD</span><span class="me-faceit" id="faceitBox" hidden>FACEIT <b id="faceitValue">—</b></span></div>
      <a href="#/profile" data-route="profile">Profile</a>
      <a href="#/matches" data-route="matches">My matches</a>
+     <a href="#/skins" data-route="skins" data-cases>My skins</a>
      <button type="button" id="friendsMenu">Friends</button>
      <a href="#/wallet" id="walletLink" data-route="wallet" hidden>Wallet</a>
      <button type="button" id="withdrawLink" hidden>Withdraw</button>
@@ -87,7 +90,7 @@
   <div id="home">
    <!-- the first slide is here so it shows with the page; promo.js takes it over and writes the same texts -->
    <div id="banner" class="sc-slider"><div class="sc-stage"><div class="sc-slide sc-operator active">
-    <div class="op-scene" aria-hidden="true"><div class="op-panel"></div>
+    <div class="op-scene" aria-hidden="true">
      <!-- the wheel of the match room (drawWheel in app.js): its ring, hub and pin are written here so they show with the page; app.js adds the slices -->
      <div class="op-wheel">
       <svg viewBox="-130 -130 260 260"><defs><linearGradient id="opRim" x2=".35" y2="1"><stop stop-color="#e0ddd7"/><stop offset=".18" stop-color="#80786e"/><stop offset=".43" stop-color="#373633"/><stop offset=".71" stop-color="#141313"/><stop offset="1" stop-color="#71685f"/></linearGradient></defs><circle r="124" fill="#090909" stroke="#030303" stroke-width="4"/><circle r="121" fill="#181817" stroke="url(#opRim)" stroke-width="3"/><circle r="115.5" fill="none" stroke="#b4aca2" stroke-width="2.4" pathLength="360" stroke-dasharray=".5 3.5"/><circle r="110" fill="#101010" stroke="#ff7627"/></svg>
@@ -96,8 +99,8 @@
      </div>
      <img class="op-portrait" alt="" width="900" height="900" fetchpriority="high" sizes="(max-width:640px) 45vw, 26vw" srcset="/assets/banners/operator-ember-480.avif 480w, /assets/banners/operator-ember.avif 900w" src="/assets/banners/operator-ember.avif">
     </div>
-    <button type="button" class="sc-hit" aria-label="Play SpinCounter"></button>
-    <div class="sc-copy"><div class="sc-tag">SpinCounter</div><div class="sc-lead">Four players, one winner</div><div class="sc-title"><strong>Spin</strong><span>counter</span></div></div></div></div></div>
+    <button type="button" class="sc-hit" aria-label="View matches"></button>
+    <div class="sc-copy"><div class="sc-tag">Featured mode</div><div class="sc-title"><strong>Spin</strong><span>counter</span></div><div class="sc-lead">Four players. One winner.</div><div class="sc-actions"><span class="sc-cta" aria-hidden="true">View matches</span></div></div></div></div></div>
 
    <!-- someone who opened a shared match link sees that match first -->
    <section id="invite" class="invite" aria-labelledby="inviteTitle" hidden>
@@ -107,12 +110,13 @@
 
    <section id="config" aria-label="Set up a match">
     <div class="modes" role="group" aria-labelledby="modeField">
-     <div class="field" id="modeField">Game mode</div>
-     <button type="button" data-mode="0"><span class="squad" aria-hidden="true"><img src="/assets/agents/darryl_royale.avif" alt=""></span><strong>SpinCounter</strong><span>4 players · Bracket</span></button>
-     <button type="button" data-mode="1"><span class="squad" aria-hidden="true"><img src="/assets/agents/ava.avif" alt=""></span><strong>1v1</strong><span>2 players · Duel</span></button>
-     <button type="button" data-mode="2"><span class="squad" aria-hidden="true"></span><strong>5v5</strong><span>10 players · Teams</span></button>
+     <div class="field" id="modeField" data-icon="spin">Game mode</div>
+     <button type="button" data-mode="0" data-icon="check"><span class="squad" aria-hidden="true"><img src="/assets/agents/darryl_royale.avif" alt=""></span><strong>SpinCounter</strong><span>4 players · Bracket</span></button>
+     <button type="button" data-mode="1" data-icon="check"><span class="squad" aria-hidden="true"><img src="/assets/agents/ava.avif" alt=""></span><strong>1v1</strong><span>2 players · Duel</span></button>
+     <button type="button" data-mode="2" data-icon="check"><span class="squad" aria-hidden="true"></span><strong>5v5</strong><span>10 players · Teams</span></button>
     </div>
     <div class="deck">
+     <a href="#/cases" class="cases-cta" data-cases><strong>Cases</strong><span>Open a case</span><img src="/assets/cases/eagle.webp" width="828" height="601" alt=""><img src="/assets/cases/tiger.webp" width="828" height="601" alt=""></a>
      <button type="button" class="daily-card" data-action="daily"><strong>Daily Bonus</strong><span>Open</span><img src="/assets/daily/packs.avif" width="490" height="300" alt="" loading="lazy"></button>
      <button type="button" class="go" id="createBtn" data-icon="plus" aria-haspopup="dialog">Create table</button>
      <div class="pair">
@@ -133,8 +137,13 @@
 
    <!-- today's biggest wheel wins: next to the open matches on computers, below them on phones -->
    <section id="xboard" class="block" aria-labelledby="xbTitle">
-    <div class="line"><div><h1 id="xbTitle">X Leaderboard</h1><p class="sub">Biggest X today, resets at 00:00 UTC</p></div></div>
+    <div class="line"><div><h1 id="xbTitle" data-icon="cup">X Leaderboard</h1><p class="sub">Biggest X today, resets at 00:00 UTC</p></div></div>
     <ol id="xbRows"></ol>
+   </section>
+
+   <section id="caseRow" class="block" aria-labelledby="caseTitle" hidden>
+    <div class="line"><h1 id="caseTitle" data-icon="crate">Cases</h1><a class="cs-chip" href="#/cases">All cases</a></div>
+    <div class="cs-grid" id="caseCards"></div>
    </section>
 
    <section id="recentSec" class="block" aria-labelledby="recentTitle" hidden>
@@ -439,6 +448,7 @@
    </nav>
    <nav aria-label="Lobby"><h2>Lobby</h2>
     <a href="#/">Tables</a>
+    <a href="#/cases" data-cases>Cases</a>
     <a href="#/promotions">Promotions</a>
     <a href="#/leaderboard">Leaderboard</a>
     <button type="button" data-action="daily">Daily Bonus</button>

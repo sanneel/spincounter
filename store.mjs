@@ -22,6 +22,7 @@ function openSqlite(path,durable){
  db.exec(`PRAGMA journal_mode=WAL;PRAGMA synchronous=${durable?'FULL':'NORMAL'};`);
  // what Postgres calls the larger of two values
  db.function('GREATEST',(a,b)=>a>b?a:b);
+ db.widen=()=>{}; // SQLite keeps cents in any number column; Postgres needs its column changed
  db.columns=table=>new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(c=>c.name));
  // Keeps the table statistics current so SQLite picks the right index (cheap: a sample, and only when stale).
  // Postgres does this by itself.
@@ -43,7 +44,7 @@ function openDb(path,{durable,ca,log}){
 export function openStore(path=':memory:',{log=console,startBalance=START_BALANCE,refundHolds=true,durable=false,ca=null}={}){
  const db=openDb(path,{durable,ca,log});
  db.exec(`
-  CREATE TABLE IF NOT EXISTS balances(user TEXT PRIMARY KEY,balance INTEGER NOT NULL CHECK(balance>=0));
+  CREATE TABLE IF NOT EXISTS balances(user TEXT PRIMARY KEY,balance NUMERIC NOT NULL CHECK(balance>=0));
   CREATE TABLE IF NOT EXISTS holds(table_id TEXT NOT NULL,user TEXT NOT NULL,amount INTEGER NOT NULL,PRIMARY KEY(table_id,user));
   CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user TEXT NOT NULL,expires INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS profiles(user TEXT PRIMARY KEY,name TEXT NOT NULL,avatar TEXT);
@@ -54,9 +55,11 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
   CREATE INDEX IF NOT EXISTS player_results_user ON player_results(user,finished DESC);
   -- Every balance change, never edited or deleted: kind says why, ref points at the table, deposit or withdrawal.
   -- user '#house' records what the house gained (+) or paid in (-) when a table settles.
-  -- amount: whole for players; promotions write the house's cents.
+  -- amount: dollars with cents.
   CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY,user TEXT NOT NULL,amount NUMERIC NOT NULL,kind TEXT NOT NULL,ref TEXT,at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS ledger_user ON ledger(user,id);`);
+ // balances were whole dollars until cases under $1
+ db.widen('balances',['balance']);
  // columns added after the first release; color is from the old prize colours and is no longer written
  const cols=db.columns('results');
  for(const [c,type] of [['color','TEXT'],['multiplier','INTEGER'],['pot','INTEGER'],['private','INTEGER']])if(!cols.has(c))db.exec('ALTER TABLE results ADD COLUMN '+c+' '+type);
@@ -88,7 +91,7 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
  const q={
   balance:db.prepare('SELECT balance FROM balances WHERE user=?'),
   ensure:db.prepare('INSERT INTO balances(user,balance) VALUES(?,?) ON CONFLICT DO NOTHING'),
-  add:db.prepare('UPDATE balances SET balance=balance+? WHERE user=?'),
+  add:db.prepare('UPDATE balances SET balance=ROUND(balance+?,2) WHERE user=?'),
   hold:db.prepare('INSERT INTO holds(table_id,user,amount,bonus) VALUES(?,?,?,?)'),
   held:db.prepare('SELECT amount,bonus FROM holds WHERE table_id=? AND user=?'),
   heldAll:db.prepare('SELECT user,amount,bonus FROM holds WHERE table_id=?'),
@@ -184,10 +187,10 @@ export function openStore(path=':memory:',{log=console,startBalance=START_BALANC
  // A new account starts with startBalance; that grant is in the ledger too.
  const ensure=user=>{if(q.ensure.run(user,startBalance).changes&&startBalance)q.journal.run(user,startBalance,'start',null,Date.now());};
  // Callers run this inside tx(). The CHECK on balances refuses to go below zero.
- const credit=(user,amount,kind,ref=null)=>{ensure(user);q.add.run(amount,user);q.journal.run(user,amount,kind,ref,Date.now());};
+ const credit=(user,amount,kind,ref=null)=>{amount=Math.round(amount*100)/100;ensure(user);q.add.run(amount,user);q.journal.run(user,amount,kind,ref,Date.now());};
  // Bonus S$ moves, inside tx() like credit. The CHECK refuses to go below zero.
  // Bonus S$ can hold cents (a daily pack gives $0.15); it pays for entries in whole dollars
- // only, so cash balances stay whole.
+ // only.
  const bonusCredit=(user,amount,kind,ref=null)=>{amount=Math.round(amount*100)/100;if(!amount)return;q.bonusEnsure.run(user);q.bonusAdd.run(amount,user);q.bonusJournal.run(user,amount,kind,ref,Date.now());};
  const bonusOf=user=>q.bonus.get(user)?.balance??0;
  // A held entry goes back: the cash part to the balance, the bonus part to bonus S$.

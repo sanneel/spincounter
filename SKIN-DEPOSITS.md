@@ -10,7 +10,7 @@ Off unless `SKIN_DEPOSITS=yes`. Even then players see it only while CSBoard says
 2. The window lists the skins CSBoard buys, with the exact price for each. Prices last about 2 minutes.
 3. The player chooses skins worth 1 to 5000 USD, up to 50 at a time. CSBoard's bot sends one Steam trade offer. The window shows its number and the bot's name, so a fake offer can be told apart. Until the player accepts, they can cancel it.
 4. The skins are on hold for about 7 days, because Steam can reverse a CS2 trade until then. Nothing is credited yet.
-5. CSBoard pays us, and the player gets the SD: 1 USD = 1 SD. Cents that do not make a whole SD are kept for the player's next skin top-up. The first top-up bonus and the top up wheel count from this moment.
+5. CSBoard pays us, and the player gets the SD: 1 USD = 1 SD. Cents that do not make a whole SD are kept for the player's next skin top-up. A creator's code counts from this moment.
 
 One open trade offer per player and 10 skin top-ups in 24 hours. CSBoard allows 10 price lists a minute for the whole site; the server stops at 9 and asks players to try again in a minute. One player gets at most 6 in 10 minutes, so nobody can use them up for the others.
 

@@ -6,7 +6,7 @@
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=(text,cls,click)=>{const b=el("button",text,cls);b.type="button";b.onclick=click;return b;};
  // "$10" is SD and gets the coin icon (coin.js); real dollars are "USD", or a $ on its own next to the number
- const money=n=>"$"+Number(n).toLocaleString("en-US");
+ const money=n=>"$"+Number(n).toLocaleString("en-US",{minimumFractionDigits:Number.isInteger(Number(n))?0:2,maximumFractionDigits:2});
  const dollars=n=>{const f=document.createDocumentFragment();f.append(el("i","$"),Number(n).toLocaleString("en-US"));return f;};
  const usd=n=>Number(n).toLocaleString("en-US",{minimumFractionDigits:Number.isInteger(Number(n))?0:2,maximumFractionDigits:2})+" USD";
  const QUICK=[20,50,100,250];
@@ -90,8 +90,8 @@
  const feeUsd=(c,n)=>n*np.serviceFee/100+(c.net||0);
  const feeText=(c,n)=>(c.net===null?"from ":"")+(feeUsd(c,n)/n*100).toFixed(1)+"%";
  const bonusOf=n=>{
-  const f=promo?.firstDeposit,c=promo?.creator;
-  return (f?.available&&f.optedIn?Math.min(f.cap,Math.floor(n*f.percent/100)):0)+(c?.available&&c.code?Math.min(c.cap,n*c.percent/100):0);
+  const c=promo?.creator;
+  return c?.available&&c.code?Math.min(c.cap,n*c.percent/100):0;
  };
  const extra=n=>el("small","+"+(n%1?"$"+n.toFixed(2):money(n))+" bonus");
  // a creator's code, before the first top-up
@@ -117,13 +117,6 @@
   input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();void apply();}};
   draw();return box;
  }
- // what a top-up of n dollars earns on the top-up wheel
- function wheelNote(n){
-  const w=promo?.depositWheel;if(!w?.on)return null;
-  const best=Math.max(...w.prizes.map(p=>p.percent)),least=Math.min(...w.prizes.map(p=>p.percent));
-  return el("p",n>=w.minDeposit?"Play it once on SpinCounter, then spin the wheel for "+least+"% to "+best+"% back.":"From "+w.minDeposit+" USD you also get a wheel spin.","dp-spin");
- }
-
  function coinPick(change){
   const box=el("div","","dp-bag dp-coins");box.setAttribute("role","radiogroup");box.setAttribute("aria-label","Coin and network");
   for(const c of np.coins){
@@ -132,16 +125,6 @@
    name.append(mark(c.key),el("b",c.symbol+(NET[c.key]?" "+NET[c.key]:"")));const fee=el("em","");fee.dataset.key=c.key;label.append(input,name,el("small",c.network),fee);box.append(label);
   }
   return box;
- }
- function bonusBox(change){
-  const f=promo?.firstDeposit;if(!f?.available)return null;
-  const box=el("div","","dp-bonus"),label=el("label"),input=el("input"),text=el("span"),more=el("details"),list=el("ul"),art=el("i","","dp-ticket");
-  art.innerHTML='<svg viewBox="0 0 120 76" aria-hidden="true"><g transform="rotate(-14 60 38)"><path d="M10 14h100v16a8 8 0 0 0 0 16v16H10V46a8 8 0 0 0 0-16z" fill="#ff7029"/><path d="M78 16v44" stroke="#15100e" stroke-width="3" stroke-dasharray="5 5"/><path d="M28 48 54 26M31 30h.1M51 45h.1" stroke="#15100e" stroke-width="7" stroke-linecap="round"/></g></svg>';
-  input.type="checkbox";input.checked=f.optedIn;input.setAttribute("role","switch");
-  input.onchange=async()=>{input.disabled=true;try{promo=await post("/api/promo/optin",{offer:"first-deposit",on:input.checked});say("");}catch(e){input.checked=!input.checked;say(e.message);}input.disabled=false;change();};
-  text.append(el("b","+"+f.percent+"% on your first top-up"),el("small","Up to "+money(f.cap)+" bonus"));label.append(input,text);
-  list.append(...window.promoTerms(promo,money).bonus.map(t=>el("li",t)));more.append(el("summary","Bonus terms"),list);
-  box.append(art,label,more);return box;
  }
 
  const ICON={crypto:'<path fill-rule="evenodd" d="M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zM8 6h2V4.5h1.5V6H13V4.5h1.5v1.7c1.6.3 2.6 1.3 2.6 2.8 0 1.1-.5 1.9-1.4 2.4 1.2.4 2 1.4 2 2.8 0 1.9-1.3 3.1-3.2 3.3v2H13V18h-1.5v1.5H10V18H8v-2h1V8H8zm3.5 2v2.7h1.7c1 0 1.5-.5 1.5-1.4 0-.8-.5-1.3-1.5-1.3zm0 4.6V16h1.9c1.1 0 1.7-.6 1.7-1.7s-.6-1.7-1.7-1.7z"/>',
@@ -156,7 +139,7 @@
  function drawForm(){
   title.textContent="Top up balance";back.hidden=true;
   const form=el("form","","dp-grid dp-long"),left=el("div","","dp-side"),right=el("div","","dp-pay"),bar=el("div","","dp-bar"),card=el("div","","dp-card");
-  const field=el("label","","dp-amount"),input=el("input"),quick=el("div","","dp-quick"),total=el("div","","dp-total"),get=el("div","","dp-get"),go=el("button","","dp-go"),spin=el("div");
+  const field=el("label","","dp-amount"),input=el("input"),quick=el("div","","dp-quick"),total=el("div","","dp-total"),get=el("div","","dp-get"),go=el("button","","dp-go");
   payWays(bar);
   input.inputMode="numeric";input.autocomplete="off";input.value=amount;input.setAttribute("aria-label","Top up amount in USD");
   field.append(el("i","$"),input,el("small","Min. "+np.min+" USD"));go.type="submit";
@@ -172,22 +155,21 @@
    text.append(el("b","You will receive"),el("small",ok?"Fee "+(c.net===null?"from ":"about ")+feeUsd(c,n).toFixed(2)+" USD ("+feeText(c,n)+")":c.symbol+" on "+c.network));sum.append(el("strong",money(n),was!==null&&was!==n+bonus?"pop":""));was=n+bonus;
    if(bonus)sum.append(extra(bonus));
    get.replaceChildren(text,sum);
-   spin.replaceChildren(wheelNote(n)||"");
    go.disabled=!ok||busy;
    if(ok&&!busy)go.replaceChildren("Pay ",dollars(n)," + fee");
    else go.textContent=busy?"One moment":/[.,]/.test(amount)?"Whole dollars only":"From "+np.min+" to "+usd(np.max);
   }
   // a decimal stays as typed and is refused: dropping the point would turn 12.5 into 125
   input.oninput=()=>{amount=input.value=input.value.replace(/[^\d.,]/g,"").replace(/^0+(?=\d)/,"");update();};
-  const waiting=np.deposits.filter(payable),bonus=bonusBox(update),code=codeBox(update);
+  const waiting=np.deposits.filter(payable),code=codeBox(update);
   left.append(bar,coinPick(update));
   if(waiting.length){
    const list=el("div","","dp-open");list.append(el("h3","Waiting for payment"));
    for(const d of waiting.slice(0,3)){const b=button("","",()=>{openId=d.id;draw();});b.append(mark(d.currency),el("span",usd(d.usd)+" in "+d.symbol),el("b","Show"));list.append(b);}
    left.append(list);
   }
-  card.append(el("h3","Top up amount"),field,quick);right.append(card);if(bonus)right.append(bonus);if(code)right.append(code);
-  spin.className="dp-note-row";right.append(spin);total.append(get,go);right.append(total);form.append(left,right);
+  card.append(el("h3","Top up amount"),field,quick);right.append(card);if(code)right.append(code);
+  total.append(get,go);right.append(total);form.append(left,right);
   form.onsubmit=async e=>{
    e.preventDefault();if(!valid()||busy)return;
    busy=true;say("");update();
@@ -255,7 +237,7 @@
    left.append(box);
   }
   right.append(plan(info.holdDays));
-  const bonus=bonusBox(()=>update()),code=codeBox(()=>update());if(bonus)right.append(bonus);if(code)right.append(code);
+  const code=codeBox(()=>update());if(code)right.append(code);
   function update(){
    const items=linkForm||!bag?[]:bag.items.filter(s=>picked.has(s.id)),cents=items.reduce((n,s)=>n+s.cents,0),n=Math.floor(cents/100),{min,max,maxItems}=info;
    const old=!linkForm&&bag&&bag.ends<=Date.now(),plus=bonusOf(n),text=el("span"),sum=el("span");

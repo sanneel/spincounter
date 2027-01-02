@@ -64,12 +64,22 @@ test('another server used the database while the connection was down: stop, memo
  assert.equal(died.length,1);assert.match(died[0],/another server used this database/);
 });
 
-test('bonus cents are exact and a balance never takes a fraction',{skip},t=>{
+test('cents are exact in the bonus and the balance, and nothing smaller is kept',{skip},t=>{
  const store=openStore(':memory:',{startBalance:0,log:quiet}),{tx,credit,bonusCredit,bonusOf}=store.money;t.after(()=>store.close());
  tx(()=>{for(let i=0;i<30;i++)bonusCredit('p',0.1,'bonus_grant');});assert.equal(bonusOf('p'),3);
- assert.throws(()=>tx(()=>credit('p',0.5,'deposit')));assert.equal(store.ledger.balance('p'),0);
- tx(()=>credit('p',5,'deposit'));
+ tx(()=>{for(let i=0;i<30;i++)credit('p',0.1,'skin_sold');});assert.equal(store.ledger.balance('p'),3);
+ tx(()=>credit('p',-0.3-1e-9,'pack'));assert.equal(store.ledger.balance('p'),2.7);tx(()=>credit('p',2.3,'deposit'));
  assert.throws(()=>tx(()=>credit('p',-6,'stake')),/balances_balance_check/);assert.equal(store.ledger.balance('p'),5);
+});
+
+test('a database from before cents keeps its balances and learns to hold cents',{skip},t=>{
+ const path='widen-'+randomUUID(),type=db=>db.prepare("SELECT data_type AS t FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='balances' AND column_name='balance'").get().t;
+ let store=openStore(path,{startBalance:0,log:quiet});store.money.tx(()=>store.money.credit('p',125,'deposit'));
+ store.money.db.exec('ALTER TABLE balances ALTER COLUMN balance TYPE BIGINT');assert.equal(type(store.money.db),'bigint');store.close();
+ store=openStore(path,{startBalance:0,log:quiet});t.after(()=>store.close());
+ assert.equal(type(store.money.db),'numeric');assert.equal(store.ledger.balance('p'),125);
+ store.money.tx(()=>store.money.credit('p',-0.1,'pack'));assert.equal(store.ledger.balance('p'),124.9);
+ assert.throws(()=>store.money.tx(()=>store.money.credit('p',-125,'stake')),/balances_balance_check/);
 });
 
 test('a match ends while the database is away: the winner is paid once, as soon as it answers',{skip},async t=>{

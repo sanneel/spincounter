@@ -110,11 +110,12 @@ test('webhook finished: credited once, also when it is repeated or arrives twice
 
 test('the first top-up shows the bonus it brought; the next one brings none',async t=>{
  const {call,event,deposit,app}=await setup(t),shown=async d=>(await call(PLAYER,'/api/deposits')).body.deposits.find(x=>x.id===d.id).bonus;
- assert.equal((await call(HOST,'/api/admin/promo',{config:{firstDeposit:{on:true}}})).status,200);
- assert.equal((await call(PLAYER,'/api/promo/optin',{offer:'first-deposit',on:true})).status,200);
- const d=await deposit(11);assert.equal(await shown(d),0);
- await event(d,'finished',{paid:11});await event(d,'finished',{paid:11});
- assert.equal(await shown(d),2,'20% of 11, whole SD');assert.equal(app.store.ledger.bonus(PLAYER),2);
+ assert.equal((await call(OTHER,'/api/partners/apply',{channels:['tiktok.com/@a'],contact:'@me'})).status,200);
+ assert.equal((await call(HOST,'/api/admin/partners/decide',{user:OTHER,status:'approved',rate:50})).status,200);
+ const {code}=(await call(OTHER,'/api/partners/me')).body;assert.equal((await call(PLAYER,'/api/promo/code',{code})).status,200);
+ const d=await deposit(40);assert.equal(await shown(d),0);
+ await event(d,'finished',{paid:40});await event(d,'finished',{paid:40});
+ assert.equal(await shown(d),2,'a code adds 5% of 40');assert.equal(app.store.ledger.bonus(PLAYER),2);
  const next=await deposit(50);await event(next,'finished',{paid:50});assert.equal(await shown(next),0);
 });
 

@@ -476,13 +476,11 @@
 
   /* ---------- promotions ---------- */
   let promo=null,promoDraft=null;
-  const PROMO_CARDS=[["depositWheel","Deposit bonus (wheel)"],["creator","Creator code"],["daily","Daily bonus"],["referral","Invite friends"],["firstDeposit","First top-up bonus"]];
+  const PROMO_CARDS=[["missions","Weekly missions"],["ranks","Ranks"],["creator","Creator code"],["daily","Daily bonus"],["referral","Invite friends"]];
   const PROMO_FIELDS=[
-    ["firstDeposit","percent","Bonus, %","Share of the first top-up given as bonus"],
-    ["firstDeposit","cap","Largest bonus, $",""],
-    ["firstDeposit","wager","Wagering, × bonus","Wheel entries to play before it becomes cash"],
-    ["firstDeposit","days","Days to wager",""],
-    ["firstDeposit","cashCap","Cash-out cap, × bonus","Most a bonus can turn into"],
+    ["missions","spend","Entries to play in a week, $","One of the three missions; all three give one $2 case"],
+    ["missions","minEntry","Smallest entry that counts, $",""],
+    ["ranks","share","Given back in cases, %","Of what the house keeps from the player's matches"],
     ["creator","percent","Bonus, %","Of the first top-up, for a player with a creator's code"],
     ["creator","cap","Largest bonus, $",""],
     ["creator","wager","Wagering, × bonus","20 × 5% is the top-up played once"],
@@ -492,12 +490,6 @@
     ["referral","days","Days it pays",""],
     ["referral","friendBonus","Friend's first bonus, $","Wagered once on the wheel"],
     ["referral","monthlyCap","Friends per 30 days","For each player who invites"],
-    ["depositWheel","minDeposit","Smallest top-up, $","Each one this big or bigger earns a spin once it is played on SpinCounter"],
-    ["depositWheel","cap","Largest top-up that counts, $","A 100% prize pays at most this"],
-    ["depositWheel","maxPerDay","Spins per 24 hours",""],
-    ["depositWheel","wager","Wagering, × prize","Wheel entries to play before a prize becomes cash"],
-    ["depositWheel","days","Days to spin and wager",""],
-    ["depositWheel","cashCap","Cash-out cap, × prize",""],
     ["daily","wager","Wagering, × coins","Wheel entries to play before the coins become cash"],
     ["daily","days","Days to wager",""],
     ["daily","cashCap","Cash-out cap, × coins",""],
@@ -505,18 +497,12 @@
   const nameOf=(n,id)=>n||id;
   function playerLink(id,name){const b=el("button",nameOf(name,id),"linkish");b.type="button";b.onclick=()=>openPlayer(id);return b;}
   function promoCost(){
-    const f=promoDraft.firstDeposit,c=promoDraft.creator,r=promoDraft.referral,edge=promo.edge;
-    const bonus=Math.min(f.cap,Math.round(100*f.percent/100)),wagered=bonus*f.wager,earns=wagered*edge,plus=Math.min(c.cap,c.percent);
-    return "A $100 top-up, played once on the wheel: the house expects to keep $"+pts(100*edge)+" ("+pct(edge*100,1)+" edge)."+wheelCost()
+    const m=promoDraft.missions,k=promoDraft.ranks,c=promoDraft.creator,r=promoDraft.referral,edge=promo.edge,plus=Math.min(c.cap,c.percent);
+    return "$100 of entries on the wheel: the house expects to keep $"+pts(100*edge)+" ("+pct(edge*100,1)+" edge)."
+      +" Weekly missions: $"+m.spend+" of entries keep about $"+pts(m.spend*edge)+" and the free case costs $2."
+      +" Ranks: $"+pts(100*edge*k.share/100)+" of cases for each $100 on the wheel."
       +" Creator code: +$"+pts(plus)+" on a first top-up of $100, and the creator's share on top (Partners)."+dailyCost(edge)
-      +" First top-up bonus: $"+bonus+" on $100; wagering it means $"+wagered+" of wheel entries, which keep $"+pts(earns)+"."
       +" Referral: a friend who plays $300 of wheel entries earns the referrer $"+pts(300*edge*r.share/100)+", plus the friend's $"+r.friendBonus+" bonus.";
-  }
-  function wheelCost(){
-    const w=promoDraft.depositWheel,prizes=String(w.prizes||"").split(",").map(x=>x.split(":").map(Number)).filter(([a,b])=>a>0&&b>0);
-    const total=prizes.reduce((s,[,b])=>s+b,0);if(!total)return " Deposit bonus: write the prizes as percent:weight.";
-    const avg=prizes.reduce((s,[a,b])=>s+a*b,0)/total;
-    return " Deposit bonus: a spin gives back "+pct(avg,1)+" of the top-up on average, $"+pts(Math.min(100,w.cap)*avg/100)+" of $100.";
   }
   function dailyCost(edge){
     const d=promoDraft.daily,prizes=String(d.prizes||"").split(",").map(x=>x.split(":").map(Number)).filter(([a,b])=>a>0&&b>0);
@@ -537,7 +523,6 @@
       const card=el("article",undefined,"bo-card rules"),d=promoDraft[group],head=toggle(title,d.on,v=>{d.on=v;});head.classList.add("title");card.append(head);
       if(group==="daily")card.append(toggle("Only players who topped up",d.depositedOnly,v=>{d.depositedOnly=v;}));
       card.append(...PROMO_FIELDS.filter(f=>f[0]===group).map(([,k,label,help])=>field(label,help,"number",d[k],v=>{d[k]=Number(v);})));
-      if(group==="depositWheel")card.append(field("Prizes (% of the top-up:weight, in wheel order)","2:500,10:60,100:5 means 100% comes up 5 times in 565","text",d.prizes,v=>{d.prizes=v;}));
       if(group==="daily")card.append(field("Coins in the pack (cents:weight)","5:45,10:30,25:15 means 5¢ in 45 packs of 90","text",d.prizes,v=>{d.prizes=v;}));
       return card;
     }));

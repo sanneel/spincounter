@@ -28,7 +28,7 @@
   }
   // Money is SD (SpinDollar), written "$10"; coin.js shows the "$" as the orange SD coin.
   // With a wallet switched on, 1 SD = 1 USD in USDC/USDT; in test mode SD have no cash value.
-  const money = n => "$"+(Math.round(n*100)/100).toLocaleString("en-US");
+  const money = n => {const v=Math.round(n*100)/100;return "$"+v.toLocaleString("en-US",{minimumFractionDigits:Number.isInteger(v)?0:2});};
   // "4–7", or "5" for a single level
   const rangeText = l => l.min===l.max?String(l.min):l.min+"–"+l.max;
   const levelText = l => "FACEIT "+rangeText(l);
@@ -624,12 +624,12 @@
     });
     if(!rows.length)list.push(el("li","No wheel wins yet today.","xb-none"));
     // the first places still open, shown only next to the open matches
-    for(let i=rows.length+1;i<=5;i++){const li=el("li",undefined,"xb-row xb-open");li.setAttribute("aria-hidden","true");li.append(el("span",i,"xb-rank"),el("i"),el("em"));list.push(li);}
+    if(rows.length)for(let i=rows.length+1;i<=5;i++){const li=el("li",undefined,"xb-row xb-open");li.setAttribute("aria-hidden","true");li.append(el("span",i,"xb-rank"),el("i"),el("em"));list.push(li);}
     by("xbRows").replaceChildren(...list);
   }
 
   /* ---------- profile and matches ---------- */
-  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":location.hash.startsWith("#/packs/")?"packs":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/wallet":"wallet","#/skins":"skins"})[location.hash]||"play";
+  const routeName=()=>location.hash.startsWith("#/promotions")?"promotions":/^#\/cases(\/|$)/.test(location.hash)?"cases":({"#/leaderboard":"leaderboard","#/matches":"matches","#/profile":"profile","#/wallet":"wallet","#/skins":"skins"})[location.hash]||"play";
   // A table has its own link, #/table/<id>, so it can be shared and the back button means "back to tables".
   const hashTable=()=>location.hash.match(/^#\/table\/([\w-]{8,64})$/)?.[1]||null;
   let seatedIn=null;
@@ -1171,7 +1171,7 @@
     }
     const play=route==="play";
     show("home",play&&!t);show("tableView",play&&Boolean(t));
-    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","packs"].includes(route));show("packView",route==="packs");show("skinsView",Boolean(me)&&route==="skins");show("walletView",Boolean(me)&&route==="wallet");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
+    show("matchesView",Boolean(me)&&route==="matches");show("profileView",Boolean(me)&&route==="profile");show("signinView",!me&&!play&&!["leaderboard","promotions","cases"].includes(route));show("packView",route==="cases");show("skinsView",Boolean(me)&&route==="skins");show("walletView",Boolean(me)&&route==="wallet");show("leaderboardView",route==="leaderboard");show("promotionsView",route==="promotions");
     if(play){
       if(t)renderTable(t);else{renderInvite(t);renderPlay();renderLists();renderFeed();loadXBoard();renderBannerWheel();}
     }else if(route==="leaderboard"){renderLeaderboard();loadLeaderboard();
@@ -1221,7 +1221,7 @@
         if(r.status===401)throw new Error("Please sign in with Steam again.");
         throw new Error(typeof data?.error==="string"&&data.error.length<200?data.error:"That did not work. Try again.");
       }
-      if(["tables","join","play"].includes(route))window.scrollTo({top:0,behavior:"smooth"});
+      if(["tables","join","play"].includes(route))window.scrollTo({top:0,behavior:"auto"});
     }catch(e){actionError=e.message;}
     finally{busy=false;await read();}
   }
@@ -1271,13 +1271,22 @@
       else backToTables();
       return;
     }
-    actionError="";window.scrollTo(0,0);render();
+    // A new route starts in place. Don't scroll through the new page from the old offset.
+    actionError="";render();
+    window.scrollTo({top:0,behavior:"instant"});
+    if(!reduceMotion.matches)by("main").animate([
+      {opacity:.65,translate:"0 6px"},{opacity:1,translate:"none"}
+    ],{duration:185,easing:"cubic-bezier(.2,.75,.3,1)"});
   });
   /* ---------- the shell: menu, account bar and short notes ---------- */
   const body=document.body,phone=matchMedia("(max-width:900px)"),laptop=matchMedia("(max-width:1200px)");
+  const reduceMotion=matchMedia("(prefers-reduced-motion:reduce)");
   const ICONS={
+    check:"M6 12l4 4 8-8",
+    up:"M12 20V4m-7 7 7-7 7 7",
     tables:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     skin:"M3 8h15l3 3-3 2h-7l-2 6H5l1-6H3z",
+    crate:"M3 8h18v12H3z M5 8l2-4h10l2 4 M10 8v5h4V8 M3 15h7m4 0h7",
     promo:"M3 10l17-6v16L3 14z M6 15l2 6h4l-2-5 M15 6v12",
     cup:"M6 3h12v6a6 6 0 01-12 0z M6 5H2v2q0 5 5 5 M18 5h4v2q0 5-5 5 M12 15v5 M7 21h10",
     gift:"M4 12v9h16v-9 M2 8h20v4H2z M12 8v13 M12 8Q11 2 7 2C3 2 4 8 9 8 M12 8q1-6 5-6c4 0 3 6-2 6",
@@ -1325,15 +1334,22 @@
   });
   by("tabMenu").addEventListener("click",()=>drawer(!body.classList.contains("drawer")));
   by("shade").addEventListener("click",()=>drawer(false));
-  // Phones: the bottom bar slides away while you scroll down and comes back
-  // as soon as you scroll up or stop scrolling.
+  // Leave wheel and touch scrolling to the browser. Only change the bars at thresholds.
+  const header=document.querySelector(".accountbar"),tabbar=by("tabbar");
+  by("backTop").addEventListener("click",()=>window.scrollTo({top:0,behavior:"auto"}));
+  function updateHeader(y){
+    header.classList.toggle("scrolled",y>8);
+    header.classList.toggle("deep",y>220);
+  }
+  updateHeader(scrollY);
   let lastY=scrollY,barTimer=0;
   addEventListener("scroll",()=>{
+    const y=Math.max(0,scrollY);
+    updateHeader(y);
     if(!phone.matches)return;
-    const y=Math.max(0,scrollY),bar=by("tabbar");
-    if(y>lastY+6){if(y>60)bar.classList.add("away");lastY=y;}
-    else if(y<lastY-6){bar.classList.remove("away");lastY=y;}
-    clearTimeout(barTimer);barTimer=setTimeout(()=>bar.classList.remove("away"),350);
+    if(y>lastY+6){if(y>60)tabbar.classList.add("away");lastY=y;}
+    else if(y<lastY-6||y===0){tabbar.classList.remove("away");lastY=y;}
+    clearTimeout(barTimer);barTimer=setTimeout(()=>tabbar.classList.remove("away"),350);
   },{passive:true});
   phone.addEventListener("change",()=>{drawer(false);updateFold();});
   laptop.addEventListener("change",startFold);
@@ -1377,11 +1393,16 @@
     if(d.action&&ACTIONS[d.action]){ACTIONS[d.action]();return;}
     if(!state)return;
     if(d.mode!==undefined&&n.closest("#config")){const i=Number(d.mode);if(modeOn(i)){[pick.kind,pick.format]=MODES[i];render();}return;}
-    if(d.sideMode!==undefined){
-      // a mode in the menu: choose it and show only its matches
-      const i=Number(d.sideMode);if(!modeOn(i))return;
+    if(d.sideMode!==undefined||d.matchMode!==undefined){
+      // Menu links target setup, while the banner points directly to the filtered matches.
+      const i=Number(d.sideMode??d.matchMode);if(!modeOn(i))return;
       [pick.kind,pick.format]=MODES[i];kindFilter=MODE_TAB[i];
-      toLobby(()=>{render();by("config").scrollIntoView({block:"nearest",behavior:"smooth"});});
+      toLobby(()=>{
+        render();
+        if(d.matchMode===undefined){by("config").scrollIntoView({block:"nearest"});return;}
+        by("kindFilter").querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+        by("lobbyTitle").scrollIntoView({block:"center"});
+      });
       return;
     }
     if(d.map!==undefined&&n.closest("#mapPick")){pick.map=d.map;render();return;}

@@ -1,69 +1,75 @@
-/* Promotions banner (Casino Chips handoff): slider.css, then the campaign part of club.css, then black.css.
-   Sizes in cqw follow the banner's own width. */
-.sc-slider{container-type:inline-size;isolation:isolate;color:#fff;position:relative;background:#080808;touch-action:pan-y pinch-zoom;user-select:none;font:14px Club,Arial,sans-serif;border-radius:24px}
+/* Shared lobby artwork. The banner measures its own width, independent of the sidebar. */
+.sc-slider{container:banner / inline-size;isolation:isolate;color:#fff;position:relative;background:#100f0f;touch-action:pan-y pinch-zoom;user-select:none;font:14px var(--text);border-radius:22px}
 .sc-slider *{box-sizing:border-box}
 .sc-slider button{cursor:pointer;appearance:none;border:0;background:none;color:inherit;font:inherit;margin:0;padding:0;transform:none;height:auto}
 .sc-slider button:focus-visible,.sc-slider:focus-visible{outline:2px solid #fff;outline-offset:-2px}
-.sc-stage{position:relative;overflow:clip;height:clamp(228px,22.4cqw,385px);border-radius:inherit}
-.sc-slide{--tone:#ffbf48;position:absolute;inset:0;visibility:hidden;isolation:isolate;
- background:radial-gradient(ellipse 54% 135% at 6% 98%,color-mix(in srgb,var(--tone) 23%,#080808),transparent 98%),#010101}
+.sc-stage{position:relative;overflow:clip;height:clamp(232px,24cqw,408px);border-radius:inherit}
+.sc-stage:after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff17}
+.sc-slide{--tone:#ff792f;position:absolute;inset:0;visibility:hidden;isolation:isolate;border-radius:inherit;
+ background:radial-gradient(ellipse 60% 130% at 4% 130%,color-mix(in srgb,var(--tone) 20%,transparent),transparent),#080807}
 .sc-slide.active{visibility:visible;z-index:1}
-.sc-slide.leaving{visibility:visible} /* on its way out (promo.js: slide) */
-.sc-image{position:absolute;right:0;top:0;height:100%;aspect-ratio:2;max-width:57%;background:var(--art) center/cover no-repeat;mask-image:linear-gradient(90deg,transparent,#000 18%);filter:saturate(1.1);z-index:-1}
-.sc-art{position:absolute;inset:0;width:100%;height:100%}
+.sc-slide.leaving{visibility:visible}
+.sc-image{position:absolute;right:0;top:0;height:100%;width:min(56%,1020px);background:var(--art) 70% 42%/cover no-repeat;mask-image:linear-gradient(90deg,transparent,#000 38%);z-index:-1}
+.sc-image video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .sc-slider .sc-hit{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
-.sc-copy{position:relative;z-index:1;pointer-events:none;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 0 0 4.1%}
-.sc-tag{display:none}
-.sc-lead{font:700 1.73cqw Club,sans-serif;margin:0;letter-spacing:-.01em;color:#fff6ed}
-.sc-title{display:flex;align-items:center;gap:2cqw;white-space:nowrap;text-transform:uppercase;font:italic 900 expanded 3.3cqw/.84 var(--title);margin:1.05cqw 0 0 -.35cqw;transform:rotate(-1.5deg);transform-origin:center left}
-.sc-title strong{font:900 9.4cqw/.97 Club,sans-serif;letter-spacing:-.047em;transform:skew(-9deg);
- background:linear-gradient(177deg,#fff5c1 6%,color-mix(in srgb,var(--tone) 54%,#fff3bb) 30%,var(--tone) 63%,color-mix(in srgb,var(--tone) 68%,white) 96%);color:transparent;background-clip:text;-webkit-background-clip:text;-webkit-text-stroke:.075cqw #ffe1afad;
- filter:drop-shadow(0 .16cqw 0 color-mix(in srgb,var(--tone) 65%,#431400)) drop-shadow(0 .24cqw 0 color-mix(in srgb,var(--tone) 46%,#431400)) drop-shadow(0 .39cqw .45cqw #08030077)}
-.sc-title span{display:block;font:900 3.94cqw/.91 Club,sans-serif;letter-spacing:-.028em;transform:skew(-9deg);color:#fff8ee;text-shadow:0 .15cqw #c1ad99,0 .34cqw #4d2818,0 .52cqw 1cqw #160903}
-.sc-slider .sc-terms{pointer-events:auto;margin-top:1.25cqw;font:650 clamp(12px,1.1cqw,17px) Club,sans-serif;color:#ebd5caa8}
-.sc-slider .sc-terms:hover{color:#fff;text-decoration:underline;text-underline-offset:4px}
-.sc-ui{display:flex;position:absolute;bottom:11px;right:50%;transform:translateX(50%);z-index:3;align-items:center;gap:2px;padding:0 5px;border-radius:100px;background:#080808ab}
-.sc-ui button{display:grid;place-items:center;width:24px;height:30px}
-.sc-ui button:not(.sc-dot){width:28px}
-.sc-ui button:hover{color:#ff7622}
+.sc-copy{position:relative;z-index:1;pointer-events:none;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:4.2%}
+.sc-tag{display:flex;align-items:center;gap:10px;font:800 clamp(11px,1cqw,16px)/1 var(--text);text-transform:uppercase;letter-spacing:.15em;word-spacing:0;color:#fff2e3}
+.sc-tag:before{content:"";height:1em;width:.38em;transform:skewX(-21deg);background:var(--tone);box-shadow:.62em 0 var(--tone),1.24em 0 var(--tone);margin-right:1.3em}
+.sc-title{display:flex;gap:.2em;margin:clamp(12px,1.2cqw,21px) 0 0 -.035em;color:#fff;white-space:nowrap;text-transform:uppercase;font:italic 900 min(5.64cqw,96px)/.94 var(--title);letter-spacing:-.045em;word-spacing:0;text-shadow:0 4px 18px #08040050}
+.sc-operator .sc-title{gap:0}
+.sc-title strong{font:inherit;color:var(--tone);padding-right:.1em;margin-right:-.1em}
+.sc-lead{margin-top:clamp(7px,.78cqw,14px);font:560 clamp(15px,1.6cqw,25px)/1.2 var(--text);word-spacing:0;color:#eee7e2;text-shadow:0 2px 4px #000}
+.sc-actions{display:flex;align-items:center;gap:18px;margin-top:clamp(18px,1.9cqw,32px)}
+.sc-cta{display:inline-flex;align-items:center;justify-content:center;gap:14px;min-height:clamp(40px,3.8cqw,56px);padding:0 1.35em;border-radius:32px;background:#fff;color:#151311;box-shadow:inset 0 -2px 0 #0002,0 4px 14px #0002;font:760 clamp(14px,1.28cqw,19px)/1 var(--text);word-spacing:0}
+.sc-cta:after{content:"";width:1em;height:1em;background:currentColor;clip-path:polygon(0 43%,73% 43%,44% 14%,54% 4%,100% 50%,54% 96%,44% 86%,73% 57%,0 57%)}
+.sc-slider .sc-terms{pointer-events:auto;padding:10px 2px;font:650 clamp(13px,1.12cqw,17px) var(--text);color:#f4e9e2;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#ffffff65}
+.sc-slider .sc-terms:hover{color:var(--tone);text-decoration-color:currentColor}
+.sc-ui{display:flex;position:absolute;bottom:14px;right:16px;z-index:3;align-items:center;gap:1px;padding:2px 6px;border-radius:24px;background:#0c0b0ade;box-shadow:inset 0 0 0 1px #ffffff21}
+.sc-ui button{display:grid;place-items:center;width:24px;height:30px;border-radius:20px}
+.sc-ui button:not(.sc-dot){width:30px}
+.sc-ui button:hover{color:var(--hot)}
 .sc-ui svg{width:15px;height:15px}
-.sc-dot:after{content:'';width:6px;height:6px;border-radius:6px;background:#ffffff50}
-.sc-dot[aria-current=true]:after{width:18px;background:#ff681d}
+.sc-dot:after{content:"";width:6px;height:6px;border-radius:6px;background:#ffffff66}
+.sc-dot[aria-current=true]:after{width:18px;background:var(--orange)}
+@media(prefers-reduced-motion:no-preference){
+ .sc-cta{transition:translate .18s var(--out),scale .18s var(--out),box-shadow .2s}
+ .sc-cta:after{transition:translate .2s var(--out)}
+ .sc-image,.op-portrait{transition:scale .48s var(--out);transform-origin:65% 40%}
+ @media(hover:hover) and (pointer:fine){
+  .sc-hit:hover+.sc-copy .sc-cta{translate:0 -1px;box-shadow:inset 0 -2px 0 #0002,0 4px 20px #ff8c4733}
+  .sc-hit:hover+.sc-copy .sc-cta:after{translate:3px 0}
+  .sc-slide:has(.sc-hit:hover) :is(.sc-image,.op-portrait){scale:1.035}
+ }
+ .sc-hit:active+.sc-copy .sc-cta{translate:0 1px;scale:.97;transition-duration:65ms}
+}
 .sc-slider dialog{max-width:min(420px,90vw);padding:26px;border:0;border-radius:22px;background:#161616;color:#fff;font:15px/1.55 Club,sans-serif}
 .sc-slider dialog strong{font:800 22px/1.2 Club,sans-serif}
 .sc-slider dialog::backdrop{background:#000c}
 .sc-slider dialog p{color:#ccc;margin:14px 0}
 .sc-slider dialog button{padding:10px 20px;border-radius:22px;background:#ff7029;color:#111;font:800 15px Club,sans-serif}
 
-/* the banner stops growing taller at 1720px, so its text stops there too */
-@container (min-width:1721px){
- .sc-lead{font-size:30px}
- .sc-title{gap:34px;margin:18px 0 0 -6px;font-size:86px}
- .sc-title strong{font-size:162px}
- .sc-title span{font-size:68px}
- .sc-terms{margin-top:21px}
-}
-@container main (max-width:1160px){.sc-image{max-width:54%}}
-@container main (max-width:950px){
- .sc-stage{height:27cqw}
- .sc-copy{padding:0 0 2cqw 3.5cqw}
- .sc-ui{bottom:3px}
- .sc-lead{font-size:2.04cqw}
- .sc-title strong{font-size:10cqw}
- .sc-title span{font-size:4.1cqw}
-}
-/* a hover clip covers the slide's picture and keeps its soft left edge */
-.sc-image video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-
-/* Operator + Wheel. The illustration scales separately from the live offer. */
-.sc-operator{--tone:#ff681d;background:radial-gradient(ellipse 48% 125% at 87% 75%,#85300670,transparent),linear-gradient(111deg,#23150f,#100e0d 42%,#0d0c0b 62%,#201009)}
-.op-scene{position:absolute;right:0;bottom:0;height:100%;width:min(53%,900px);container-type:inline-size;pointer-events:none;font-family:Club,sans-serif}
+/* Shared with partner and admin layouts. */
 .op-panel{position:absolute;inset:12% -3% 0 5%;background:linear-gradient(114deg,#f14503,#ff9c2b 39%,#ff5510 84%,#cc3902);clip-path:polygon(15% 0,100% 0,100% 100%,0 100%)}
 .op-panel:before,.op-panel:after{content:"";position:absolute;inset:0}
 .op-panel:before{background:radial-gradient(#3d10004f 1px,transparent 1.3px) 0 0/5px 5px;mask-image:linear-gradient(125deg,#000,transparent 43%,#000)}
 .op-panel:after{background:linear-gradient(112deg,transparent 14%,#ffce6745 14% 16%,transparent 16% 78%,#ffca6b47 78% 85%,transparent 85% 87%,#ffce6745 87% 89%,transparent 89%)}
+
+/* The warehouse is also used on the case pages. The operator and real wheel sit above it. */
+.sc-operator{background:
+ linear-gradient(90deg,#0a0909f2,#100d0be0 23%,#130d08a6 44%,#150b0414 70%,#14090366),
+ radial-gradient(ellipse 70% 100% at 85% 70%,#ff66003d,transparent),
+ url(/assets/cases/armory.webp) center 47%/cover #100d0c}
+.sc-operator:before{content:"";position:absolute;inset:0;z-index:-2;
+ background:linear-gradient(111deg,transparent 5%,#ff924508 5% 8%,transparent 8% 10%,#ff924508 10% 19%,transparent 19% 73%,#ff7620cf 73% 82%,transparent 82% 83%,#ff752250 83% 85%,transparent 85%),
+ radial-gradient(ellipse 60% 74% at 3% 116%,#c8521638,transparent)}
+.op-scene{position:absolute;right:0;bottom:0;height:100%;width:54%;container-type:inline-size;pointer-events:none;font-family:var(--text)}
+.op-scene:before{content:"";position:absolute;inset:0;background:
+ radial-gradient(ellipse 40% 68% at 65% 47%,#ff842185,transparent),
+ radial-gradient(circle,#fff8dcaa 0 .7px,transparent 1.5px) 5px 8px/97px 71px,
+ radial-gradient(circle,#ffad5d 0 .7px,transparent 1.8px) 18px 23px/69px 117px;mask-image:linear-gradient(105deg,transparent,#000 35%,#000 92%,transparent)}
 .op-wheel,.op-portrait{position:absolute;display:block}
-.op-wheel{width:43%;left:10%;top:3%;aspect-ratio:1;container-type:inline-size;filter:drop-shadow(0 .8cqw 1.1cqw #48170182)}
+.op-wheel{height:85%;aspect-ratio:1;left:9%;top:7.5%;container-type:inline-size;filter:drop-shadow(0 0 1px #ffad6d) drop-shadow(0 .65cqw 1cqw #110501c9)}
+.op-portrait{height:119%;width:auto;left:42%;top:1.5%;mask-image:linear-gradient(90deg,transparent,#000 9%,#000 90%,transparent);filter:drop-shadow(-.65cqw .45cqw 1.2cqw #1207048c)}
 .op-scene svg{display:block;overflow:visible;height:auto}
 .op-wheel :is(svg,.op-turn){position:absolute;inset:0;width:100%;height:100%}
 /* what turns, and every number turning back on it, are layers of their own: only the pictures move, nothing is drawn again */
@@ -71,8 +77,6 @@
 .op-num{position:absolute;translate:-50% -50%;color:#fff;font:900 10cqi/1 Club,sans-serif;letter-spacing:-.03em;-webkit-text-stroke:.8cqi #00000059;paint-order:stroke}
 .op-num.dark{color:#1a1206;-webkit-text-stroke-color:#ffffff40}
 .op-num.small{font-size:5.6cqi}
-#banner:has(.sc-operator.active) .sc-ui{right:60%}
-.op-portrait{width:49%;height:auto;left:38%;top:2%;mask-image:linear-gradient(90deg,transparent,#000 13%,#000 94%,transparent);filter:drop-shadow(-1cqw .2cqw 1cqw #140a0580)}
 @media(prefers-reduced-motion:no-preference){
  .active .op-turn{animation:op-spin 11s infinite}
  .active .op-num{animation:op-back 11s infinite}
@@ -92,30 +96,40 @@
  80%,100%{transform:rotate(-1800deg)}
 }
 @keyframes op-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.45%)}}
-@container main (max-width:950px){
- .op-scene{width:51%}
- .op-wheel{width:46%;left:5.5%;top:5%}
- .op-portrait{width:57%;left:36%}
- #banner:has(.sc-operator.active) .sc-ui{right:65%}
+@container banner (max-width:950px){
+ .sc-stage{height:clamp(204px,26cqw,232px)}
+ .sc-tag{font-size:10px}
+ .sc-actions{margin-top:14px}
+ .sc-cta{min-height:36px;font-size:13px}
+ .sc-ui{bottom:10px;right:10px}
+ .op-portrait{left:45%;height:112%}
+ .op-wheel{height:auto;width:39%;top:50%;translate:0 -50%}
 }
-/* phones: the words on the left, the picture behind their right edge */
-@media(max-width:640px){
- #banner{border-radius:18px}
- #banner .sc-stage{height:44cqw}
- #banner .sc-image{width:62%;max-width:none;aspect-ratio:auto;background-position:var(--phone,50%) 30%;mask-image:linear-gradient(90deg,transparent,#000 45%)}
- #banner .sc-copy{padding:0 0 4cqw 4.5cqw}
- #banner .sc-lead{font-size:3.2cqw;text-shadow:0 1px 6px #000c}
- #banner .sc-title{display:block;margin:1.4cqw 0 0}
- #banner .sc-title strong{display:block;width:max-content;font-size:13cqw}
- #banner .sc-title span{margin-top:1cqw;font-size:4.6cqw}
- #banner .sc-title br{display:none}
- #banner .sc-terms{margin-top:1.8cqw;font-size:2.9cqw}
- /* a swipe changes the slide, so the dots are enough */
- #banner .sc-ui,#banner:has(.sc-operator.active) .sc-ui{background:transparent;bottom:0;right:auto;left:1.5cqw;transform:none}
- #banner .sc-ui button{height:24px}
- #banner .sc-ui button:not(.sc-dot){display:none}
- #banner .op-scene{width:60%}
- #banner .op-panel{inset:12% -4% 0 22%}
- #banner .op-wheel{width:50%;left:7%;top:12%;z-index:1}
- #banner .op-portrait{width:74%;left:38%;top:3%}
+@container banner (max-width:720px){
+ .sc-operator{background-image:linear-gradient(90deg,#0a0909ee,#130d08bb 38%,#11080424 78%),url(/assets/cases/armory-sm.webp)}
+ .sc-stage{height:clamp(182px,53cqw,270px)}
+ .sc-image{width:64%;background-position:var(--phone,80%) 50%;mask-image:linear-gradient(90deg,transparent,#0006 32%,#000 58%)}
+ .sc-copy{padding:0 0 18px 5%}
+ .sc-tag{font-size:clamp(9px,2.3cqw,12px);gap:7px;letter-spacing:.12em}
+ .sc-title{display:block;margin-top:2cqw;font-size:clamp(23px,8.2cqw,48px);line-height:.93}
+ .sc-title strong{display:block}
+ .sc-lead{font-size:clamp(11px,3.2cqw,16px);margin-top:1.7cqw;max-width:46%;text-wrap:balance}
+ .sc-actions{margin-top:3cqw;gap:10px}
+ .sc-cta{font-size:clamp(11px,3cqw,15px);min-height:clamp(30px,8cqw,40px);padding:0 1.05em;gap:8px}
+ .sc-slider .sc-terms{padding:8px 4px;font-size:12px;text-shadow:0 1px 5px #000}
+ .sc-ui{background:transparent;box-shadow:none;bottom:0;left:calc(5% - 5px);right:auto;padding:0}
+ .sc-ui button{height:26px}
+ .sc-ui button:not(.sc-dot){display:none}
+ .op-scene{width:56%}
+ .op-wheel{width:min(49%,170px);height:auto;left:11%;top:auto;bottom:7%;translate:none;z-index:1}
+ .op-portrait{width:93%;left:22%;height:auto;top:4%}
 }
+@container banner (max-width:360px){
+ .sc-lead{max-width:53%}
+ .sc-tag{font-size:9px}
+ .op-wheel{width:47%;left:14%}
+ .sc-actions{gap:6px}
+ .sc-cta{padding:0 .92em}
+ .op-portrait{width:105%;left:20%;top:6%}
+}
+@media(max-width:640px){#banner{border-radius:17px}}

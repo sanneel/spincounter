@@ -20,13 +20,18 @@ body{background:#050505;color:#fafafa}
 #menu .brandline{display:flex;align-items:center;justify-content:center;min-height:84px;padding:0 18px}
 #menu nav{padding:7px 12px}
 #menu nav small{display:block;margin:15px 0 10px 14px;color:#8c92a6;font:800 10px Club,sans-serif;letter-spacing:1.4px;text-transform:uppercase}
-#menu nav>a,#menu nav>button{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:46px;margin:2px 0;padding:0 14px;border-radius:13px;color:#bcbcbc;font:var(--bold);font-size:14px;font-weight:680}
+#menu nav>a,#menu nav>button{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:46px;margin:2px 0;padding:0 14px;border-radius:13px;color:#bcbcbc;font:660 14px/1.2 var(--text);word-spacing:0}
 #menu nav svg{width:19px;color:#999}
 #menu nav>a:hover,#menu nav>button:hover{color:#fff;background:#ffffff08}
 #menu nav>a:hover svg,#menu nav>button:hover svg{color:inherit}
 #menu nav>.selected{background:#ff78221a;color:var(--hot)}
 #menu nav>.selected svg{color:inherit}
 #menu nav b{margin-left:auto;padding:4px 7px;border-radius:7px;background:#ff7e2822;font:800 12px Club,sans-serif}
+#menu nav>.nav-cases{height:54px;margin:5px 0;overflow:hidden;background:linear-gradient(90deg,var(--orange),#e4570f 62%,#8f2c08);color:#160b04;font-size:16px;font-weight:800}
+#menu nav>.nav-cases svg{color:inherit}
+#menu nav>.nav-cases:is(:hover,.selected){background:linear-gradient(90deg,var(--hot),var(--orange) 62%,#a8380c);color:#160b04}
+#menu nav>.nav-cases.selected{box-shadow:inset 0 0 0 2px #fff}
+.nav-cases img{position:absolute;right:6px;top:50%;width:74px;height:auto;transform:translateY(-50%);filter:drop-shadow(0 5px 5px #0008);transition:transform .2s}
 #menu nav.support{margin-top:auto;padding:15px 12px 8px}
 #menu .support button{height:40px;color:#bcbcbc;font-size:13px}
 #menu .fold{position:sticky;bottom:12px;z-index:1;flex:none;box-shadow:0 0 0 12px #161616;display:flex;align-items:center;justify-content:center;gap:9px;min-height:42px;margin:2px 12px 12px;border-radius:25px;background:#050505;color:#bcbcbc;font:var(--bold);font-size:13px}
@@ -46,6 +51,19 @@ body{background:#050505;color:#fafafa}
 /* account bar */
 .accountbar{display:flex;align-items:center;gap:15px;height:84px;padding:0 var(--pad);font:var(--bold)}
 .accountbar .brand{display:none}
+#backTop{display:none}
+/* Keep navigation in reach without resizing the page as the header docks. */
+@media(min-height:480px){
+ .canvas:not(.solo)>.accountbar{position:sticky;top:0;z-index:5;background:#050505}
+ .canvas:not(.solo)>.accountbar.scrolled{background:#101011fa;box-shadow:0 1px #ffffff10,0 6px 18px #0003}
+ @media(min-width:901px){
+  .canvas:not(.solo)>.accountbar{top:-10px}
+  #backTop{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:24px;color:#ccc;font:700 14px var(--text);visibility:hidden;opacity:0}
+  .accountbar.deep #backTop{visibility:visible;opacity:1}
+  #backTop:hover{background:#ffffff0d;color:white}
+  #backTop svg{width:17px;color:var(--hot)}
+ }
+}
 #tabbar{display:none}
 #topWallet{display:flex;align-items:center;gap:12px;margin-left:auto}
 /* the frame is the border's own background layer */
@@ -76,22 +94,41 @@ body{background:#050505;color:#fafafa}
 #config{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(220px,1fr);align-items:end;gap:2.2%;margin:25px 0 0;font:var(--bold)}
 #config .field{grid-column:1/-1;margin-bottom:4px;font:var(--bold);font-size:clamp(16px,1.42cqw,24px);letter-spacing:-.015em}
 #config .field span{display:inline;margin-left:3px;color:var(--mute);font:650 13px Club,sans-serif}
-/* the three mode cards share the 16:9 shape of their hover clips, so the picture and the clip fit the same at any width */
-#config .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto;align-items:center;gap:8px}
-#config .modes button{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:flex-end;align-items:start;aspect-ratio:16/9;height:auto;padding:0 0 12px 13px;overflow:hidden;border-radius:15px;background:linear-gradient(145deg,#434343,#252525);color:#fff;text-align:left;font:var(--display);text-transform:uppercase}
-#config .modes button[aria-pressed=true]{background:radial-gradient(ellipse at 70% 27%,#ffaa51,#f66a1b 38%,#b43d09)}
-#config .modes button:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#000d,transparent 77%)}
-#config .modes button[aria-pressed=true]:after{background:linear-gradient(0deg,#441606ed,transparent 76%),linear-gradient(90deg,#7c20065c,transparent 70%)}
-#config .modes button[aria-pressed=true]:before{content:"✓";position:absolute;top:9px;left:10px;display:grid;place-items:center;width:19px;height:19px;border-radius:100%;background:#fff;color:#9f3a05;font:900 13px Club,sans-serif}
-#config .modes [data-mode="2"][aria-pressed=true]:before{top:5px;left:5px;width:14px;height:14px;font-size:10px}
-#config .modes button:hover{filter:brightness(1.12)}
-#config .modes strong{font:var(--display);font-size:clamp(13px,1.34cqw,25px);letter-spacing:-.01em;text-shadow:0 1px 4px #0909097a}
-#config .modes button>span:not(.squad){display:block;margin-top:4px;color:#f0edf0;font:600 clamp(10px,.97cqw,16px) Club,sans-serif;text-transform:none;white-space:nowrap}
+/* Cards and their hover clips use the same 16:9 crop. Keep the lighting and
+   selection above both layers so switching to video never hides the selection. */
+#config .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto;align-items:center;gap:10px}
+#modeField svg{width:19px;height:19px;color:var(--hot)}
+#config .modes button{
+ --light:#ff761e;--shade:#421607;
+ position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:flex-end;align-items:start;
+ aspect-ratio:16/9;height:auto;padding:0 0 clamp(12px,1.22cqw,24px) clamp(13px,1.32cqw,26px);overflow:hidden;border-radius:16px;
+ background:linear-gradient(111deg,#0007,transparent 70%),radial-gradient(ellipse at 75% 21%,var(--light),var(--shade) 85%),url(/assets/cases/armory-sm.webp) 75% 47%/cover;
+ background-blend-mode:normal,hard-light,normal;color:#fff;text-align:left;text-transform:uppercase
+}
+#config .modes [data-mode="1"]{--light:#55baff;--shade:#10294e}
+#config .modes [data-mode="2"]{--light:#b090ff;--shade:#271543}
+#config .modes button:after{
+ content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;
+ background:linear-gradient(0deg,#090a0dfc,transparent 67%),linear-gradient(62deg,#060606a8,transparent 69%),
+ linear-gradient(111deg,transparent 16%,#fff1 16% 18%,transparent 18% 20%,#fff1 20% 29%,transparent 29%),
+ linear-gradient(103deg,color-mix(in srgb,var(--light) 38%,transparent),transparent 67%);
+ box-shadow:inset 0 0 0 1px #ffffff1f
+}
+#config .modes button[aria-pressed=true]:after{box-shadow:inset 0 0 0 2px var(--orange),inset 0 -16px 35px #ff63052b}
+#config .modes button>svg{
+ position:absolute;top:12px;left:13px;width:20px;height:20px;stroke-width:2.8;color:transparent;border-radius:50%;
+ background:#0e0f146b;box-shadow:inset 0 0 0 1.5px #fff7,0 1px 5px #0002
+}
+#config .modes button[aria-pressed=true]>svg{
+ background:var(--orange);color:#1d0e06;
+ box-shadow:inset 0 1px #ffbc8e,0 1px 6px #0006
+}
+#config .modes strong{font:italic 900 clamp(17px,1.85cqw,35px)/1 var(--title);letter-spacing:-.035em;text-shadow:0 2px 6px #020203b0}
+#config .modes button>span:not(.squad){display:block;margin-top:6px;color:#eeedf0;font:560 clamp(12px,1.05cqw,17px)/1.1 var(--text);word-spacing:0;text-transform:none;white-space:nowrap}
 .squad{position:absolute;inset:0;z-index:-2;pointer-events:none}
-.squad img{position:absolute;left:75%;top:-5%;height:217%;transform:translateX(-50%);filter:drop-shadow(1px 0 4px #12121244)}
-/* where she stands in the hover clip (mode-1v1.mp4), so the picture and the clip line up */
+.squad img{position:absolute;left:75%;top:-5%;height:217%;transform:translateX(-50%);filter:drop-shadow(-3px 0 7px #0c08084d)}
 [data-mode="1"] .squad img{left:61%;top:-12%;height:210%}
-#config .modes [data-mode="2"] .squad{background:url(/assets/agents/squad.avif) center/cover no-repeat;z-index:-3}
+#config .modes [data-mode="2"] .squad{background:linear-gradient(122deg,#8253b9,#342455 50%,#9261d8),url(/assets/agents/squad.avif) center/cover no-repeat;background-blend-mode:soft-light;z-index:-3}
 
 /* Create table: the main button of the lobby */
 #config>.deck{align-self:end;min-width:0}
@@ -113,18 +150,24 @@ body{background:#050505;color:#fafafa}
 
 /* the Daily Bonus card above Create table: only where the buttons stand beside the mode cards */
 #config .daily-card{display:none}
+#config .cases-cta:not([hidden]){position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:center;align-items:start;gap:8px;min-height:104px;margin-bottom:12px;padding:0 0 0 18px;box-sizing:border-box;overflow:hidden;border-radius:15px;background:radial-gradient(ellipse at 74% 55%,#ff9a3d,#e4570f 36%,#3a1606 84%);color:#fff;text-decoration:none}
+#config .cases-cta strong{font:italic 900 expanded 28px/1 var(--title);text-transform:uppercase;text-shadow:0 1px 5px #3a1606b0}
+#config .cases-cta span{padding:8px 15px;border-radius:30px;background:#fff;color:#111;font:800 14px/1 Club,sans-serif}
+#config .cases-cta img{position:absolute;z-index:-1;right:10px;top:50%;width:min(44%,190px);height:auto;transform:translateY(-50%);filter:drop-shadow(0 8px 8px #0008);transition:transform .2s}
+#config .cases-cta img:nth-of-type(1){right:min(20%,110px);z-index:-2;transform:translateY(-58%) scale(.72)}
+#config .cases-cta:focus-visible{outline:2px solid #ff9d5d;outline-offset:3px}
 #config .pair{display:contents}
 
 /* 5v5: the host picks the map */
 #config .maps{grid-column:1/-1;display:grid;grid-template-columns:repeat(var(--maps,5),minmax(0,1fr));gap:9px;margin-top:13px}
 #config .maps button{height:76px;border-radius:14px;background:linear-gradient(0deg,#08080adc,transparent),var(--photo,none) center 50%/cover #262626;color:#fff;font:800 16px Club,sans-serif;text-shadow:0 1px 4px #000}
 #config .maps button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--orange)}
-#config .maps button:hover{filter:brightness(1.12)}
 
 /* open matches */
 #matches>.line,.block>.line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:32px 0 18px}
-.canvas .line h1{display:flex;align-items:center;gap:10px;margin:0;font:820 clamp(22px,2.04cqw,34px) Club,sans-serif;letter-spacing:-.015em;text-transform:none;font-style:normal;line-height:1.16}
-.canvas .line h1 svg{width:19px;color:#999;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.canvas .line h1,#config #modeField{display:flex;align-items:center;gap:10px;font:800 clamp(21px,1.95cqw,32px)/1.15 var(--text);letter-spacing:-.028em;word-spacing:0;text-transform:none}
+.canvas .line h1{margin:0}
+.canvas .line h1 svg{width:19px;color:var(--hot);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .line .sub{margin-top:6px;color:var(--mute);font:600 14px Club,sans-serif}
 .filters{display:flex;gap:4px}
 .lb-filters .choice{gap:4px}
@@ -358,6 +401,9 @@ body{background:#050505;color:#fafafa}
 video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s;pointer-events:none}
 .clip-on>video.clip{opacity:1}
 #config .modes video.clip{z-index:-2}
+/* Blend the neutral edges of the videos into the same lit backdrop as the stills. */
+#config .modes [data-mode="0"] video.clip{mask-image:radial-gradient(ellipse 43% 100% at 75% 45%,#000 46%,transparent)}
+#config .modes [data-mode="1"] video.clip{mask-image:radial-gradient(ellipse 42% 100% at 61% 44%,#000 47%,transparent)}
 #config .maps button{position:relative;overflow:hidden;isolation:isolate}
 #config .maps button video.clip{z-index:-1;filter:brightness(.67)}
 #config .maps button[aria-pressed=true] video.clip{inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);border-radius:inherit}
@@ -574,7 +620,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 .xb-open em{width:55%;height:8px;border-radius:4px;background:#1b1b1b}
 
 /* computers: the X Leaderboard sits under the Open matches filters, as wide as Create table above it */
-@container main (min-width:1161px){
+@container main (min-width:1010px){
  #home{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(220px,1fr);grid-template-rows:repeat(4,auto) 1fr auto auto;column-gap:2.2%}
  .canvas #home>*{grid-column:1/-1;min-width:0}
  #banner{grid-row:1}
@@ -584,17 +630,17 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #matches>.line{grid-area:4/1/auto/-1}
  #rows{grid-area:5/1;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start}
  #rows:has(>.noresults){align-content:stretch}
- #rows>.noresults{display:flex;align-items:center;justify-content:center;gap:4px}
+ #rows>.noresults{display:flex;align-items:center;justify-content:center;gap:4px;min-height:120px}
  .canvas #home>#recentSec{grid-area:6/1;margin:0}
  .canvas #home>#xboard{grid-area:5/2/span 2;align-self:start;margin:0;padding:18px 16px 16px;border-radius:18px;background:#161616}
- .canvas #home>#faq{grid-row:7;margin:0}
+ .canvas #home>#caseRow{grid-row:7;margin:0}
  #xboard .line{margin:0 0 14px}
  #xbRows{grid-template-columns:minmax(0,1fr);gap:5px}
  .xb-row{min-height:46px;background:#202020}
  .xb-row .avatar,.xb-open i{width:32px;height:32px}
  .xb-row.xb-open{display:grid;background:#1b1b1b}
  .xb-open :is(i,em){background:#262626}
- .xb-none{background:none;padding:0 0 8px}
+ .xb-none{background:none;padding:0}
  /* the card takes the height the buttons leave, so the column is as tall as the mode cards */
  #config{row-gap:8px}
  #config .modes{grid-row:1/span 2;grid-template-rows:subgrid;align-self:stretch}
@@ -603,9 +649,15 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #config .daily-card strong{font:italic 900 expanded clamp(14px,1.2cqw,23px)/1 var(--title);text-transform:uppercase;text-shadow:0 1px 5px #3a1606b0}
  #config .daily-card span{padding:7px 14px;border-radius:30px;background:#fff;color:#111;font:800 13px/1 Club,sans-serif;font-variant-numeric:tabular-nums}
  #config .daily-card img{position:absolute;z-index:-1;right:14px;top:50%;width:auto;height:92%;transform:translateY(-50%);transition:transform .2s}
- #config .daily-card:hover img{transform:translateY(-50%) scale(1.06)}
  #config .daily-card:focus-visible{outline:2px solid #ff9d5d;outline-offset:3px}
  #config .daily-card.db-ready::after{content:none}
+ /* there is room for one card here: Cases when they are on, Daily Bonus when they are off */
+ #config .cases-cta:not([hidden])~.daily-card{display:none}
+ #config .cases-cta:not([hidden]){flex:1 1 0;min-height:0;margin-bottom:9px;padding-left:16px;gap:6px}
+ #config .cases-cta strong{font-size:clamp(18px,1.6cqw,30px)}
+ #config .cases-cta span{padding:7px 13px;font-size:13px}
+ #config .cases-cta img{width:auto;height:104%}
+ #config .cases-cta img:nth-of-type(1){right:24%}
  /* one row: Party slides open to the left of Challenge a friend, so the height stays */
  #config .pair{display:flex;margin-top:9px}
  #config .pair .party-btn{flex:1.7 1 0;min-width:0;margin-top:0}
@@ -631,13 +683,26 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .compact #menu .fold{margin-inline:14px;transform:rotate(180deg)}
  .compact #menu nav{padding-inline:10px}
  .compact #menu nav>a,.compact #menu nav>button{justify-content:center;gap:0;padding:0;font-size:0}
+ .compact .nav-cases svg{display:none}
+ .compact .nav-cases img{position:static;width:58px;transform:none}
 }
 
 /* the page column narrows */
-@container main (max-width:1160px){
+@container main (min-width:1010px) and (max-width:1160px){
+ #config .go{height:42px;font-size:16px}
+ #config .party-btn{height:36px;font-size:13px}
+ #config .pair #partyBtn[hidden]{height:36px}
+ #config .pair:has(#partyBtn:not([hidden])) #friendsBtn:has(.count:not([hidden])) svg{display:none}
+ #config .cases-cta:not([hidden]){gap:4px;min-height:54px}
+ #config .cases-cta span{font-size:12px}
+ #rows{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #xbTitle{font-size:19px}
+ #xboard .sub{font:540 13px/1.35 var(--text);word-spacing:0;text-wrap:balance}
+}
+@container main (max-width:1009.98px){
  #config{grid-template-columns:1fr;gap:18px}
  #config .modes{grid-template-columns:repeat(3,1fr)}
- #config .modes strong{font-size:16.5px}
+ #config .modes strong{font-size:clamp(16px,2.36cqw,24px)}
  #config .modes button>span:not(.squad){font-size:12px}
  #config .maps{margin-top:0}
  #config .field{margin-bottom:0}
@@ -650,6 +715,7 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
 /* tablets and phones: the sidebar becomes a drawer */
 @media(max-width:900px){
  :root{--pad:20px}
+ html{scroll-padding-bottom:calc(85px + env(safe-area-inset-bottom))}
  .canvas{margin:0}
  #menu{display:none}
  .drawer #menu{display:flex}
@@ -659,7 +725,9 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  /* the bottom tab bar: under the drawer's shade, above the page; the page ends above it */
  /* it floats over the page, which runs full-screen under it; it slides away while you scroll down (app.js) */
  #tabbar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:62px;padding:0 4px;border-radius:24px;background:#1b1b1bd9;box-shadow:inset 0 0 0 1px #ffffff12,0 10px 30px #000a;-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);transition:opacity .3s ease-out,transform .3s ease-out}
+ #tabbar:has([data-cases][hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}
  #tabbar.away{transform:translateY(14px);opacity:0;pointer-events:none;transition:opacity .7s ease,transform .7s ease}
+ #tabbar.away:has(:focus-visible){transform:none;opacity:1;pointer-events:auto;transition:none}
  #tabbar>a,#tabbar>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:0;border:0;background:none;color:#8f8f8f;font:700 11px Club,sans-serif;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
  #tabbar svg{width:23px;height:23px}
  #tabbar [aria-current=page],#tabbar [aria-expanded=true]{color:var(--hot)}
@@ -702,17 +770,17 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  #config .modes{gap:8px 6px}
  /* tall cards right under the banner: their names say enough, so the heading is only read aloud */
  #modeField{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
- #config .modes button{aspect-ratio:3/4;padding:0 0 11px 9px;border-radius:14px}
+ #config .modes button{aspect-ratio:3/4;padding:0 0 12px clamp(6px,2.25cqw,12px);border-radius:14px}
  /* a tall card shows less than half of the 16:9 clip: both the picture and the clip have the player in the middle */
  #config .modes .squad img{left:58%}
+ #config .modes [data-mode] video.clip{mask-image:none}
  #config .modes [data-mode="0"] video.clip{object-position:88% 50%}
  #config .modes [data-mode="1"] video.clip{object-position:70% 50%}
- #config .modes button[aria-pressed=true]:before{top:6px;left:6px;width:14px;height:14px;font-size:10px}
- #config .modes [data-mode="2"][aria-pressed=true]:before{top:3px;left:4px;width:12px;height:12px;font-size:9px}
+ #config .modes button>svg{top:7px;left:7px;width:16px;height:16px}
  /* the narrower cut: "SpinCounter" is the longest name and has a third of the screen */
- #config .modes strong{font-size:clamp(11px,3.5vw,15px);font-stretch:87.5%;letter-spacing:-.02em}
+ #config .modes strong{font-size:clamp(11px,3.6cqw,19px);font-stretch:87.5%}
  .rv-tiles.pics .opt{font-size:clamp(11px,3.4vw,15px);font-stretch:87.5%;letter-spacing:-.02em}
- #config .modes button>span:not(.squad){margin-top:3px;font-size:clamp(9px,2.6vw,12px)}
+ #config .modes button>span:not(.squad){margin-top:4px;font-size:clamp(9px,2.73cqw,13px)}
  #config .maps{order:2;gap:4px;grid-template-columns:repeat(3,minmax(0,1fr))}
  #config .maps button{height:50px;border-radius:9px;font-size:12px}
  #matches>.line,.block>.line{flex-wrap:wrap;margin:23px 0 13px;gap:10px}
@@ -780,6 +848,125 @@ video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opa
  .accountbar .brand{padding:12px 0}
  .canvas .foot nav :is(a,button){padding:8px 0}
  .stage-back,.stage-copy,.stage-leave{min-height:36px}
- .stage .fair summary,.dp-bonus summary,.db-rules>summary{padding:8px 0}
+ .stage .fair summary,.db-rules>summary{padding:8px 0}
  #banner .sc-terms{padding:10px 0}
+}
+
+/* Shared interaction timing for the lobby and its pages. The game reels, match
+   wheel and timers own their own animation and never depend on these effects. */
+:root{
+ --out:cubic-bezier(.2,.72,.28,1);
+ --settle:cubic-bezier(.2,.85,.3,1.16);
+ --rim:inset 0 2px 0 #ffffff48,inset 0 -2px 0 #9a32065c;
+}
+
+/* Keep the silhouette and hit area steady as the surface catches the light. */
+:is(#topWallet .deposit,#config .go,.rv-go,.promo-btn,.cs-go,.info-dialog button,.btn.primary):not(:disabled,.off){
+ box-shadow:var(--rim);
+}
+#menu nav>.nav-cases:not(.selected){box-shadow:inset 0 1px #ffb48c80,inset 0 -2px #a03e114d}
+#menu nav>.nav-cases.selected{box-shadow:inset 0 0 0 1.5px #ffbe97,0 3px 16px #ff680e18}
+#topWallet .profile[aria-expanded=true] svg{transform:rotate(-90deg);color:var(--hot)}
+#caseRow .cs-chip:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;rotate:45deg}
+:is(#menu,.accountbar,#main) :is(button,a){-webkit-tap-highlight-color:#ff884922}
+:is(#menu,.accountbar,#config,#main) :is(button,a):focus-visible{outline:2px solid #ffac73;outline-offset:2px}
+#main :is(.sc-hit,.cs-drop,.promo-card a,.modes button):focus-visible{outline-offset:-3px}
+
+@media(hover:hover) and (pointer:fine){
+ :is(#topWallet .deposit,#config .go,.rv-go,.promo-btn,.cs-go,.info-dialog button,.btn.primary):hover:not(:disabled,.off){
+  box-shadow:var(--rim),0 5px 20px #ff6b242f;
+ }
+ #menu nav>:is(a,button):not(.nav-cases,.selected):hover{background:#ffffff0b;color:white}
+ #menu nav>:is(a,button):not(.nav-cases):hover svg{color:var(--hot)}
+ #config .modes button:not([aria-pressed=true]):hover:after{box-shadow:inset 0 0 0 1.5px #ffffff63,inset 0 10px 32px #ffffff15}
+ #config .modes button:hover,#config .maps button:hover{filter:brightness(1.1)}
+ .mcard:hover:not(.mine){background:#202020;box-shadow:inset 0 0 0 1px #ffffff1a}
+ .mcard:hover .cardbody :is(a,button:enabled){background:#393939}
+ .mcard:hover .cardbody :is(a,button:enabled):hover{background:#494949}
+ .cs-controls .cs-fast:hover{color:#fff}
+ .cs-drop:hover{filter:brightness(1.16)}
+ .xb-row:not(.xb-open):hover{background-color:#292929}
+}
+
+@media(prefers-reduced-motion:no-preference){
+ /* Moving the action is deliberately quicker than moving its artwork. */
+ :is(#topWallet .deposit,#config .go,#friendsBtn,.cardbody button,.cardbody a,.rv-go,.promo-btn,.cs-go,.cs-chip,.cs-ghost,.info-dialog button,.btn){
+  transition:translate .18s var(--out),scale .18s var(--settle),background-color .18s,color .18s,box-shadow .2s;
+ }
+ #menu nav>:is(a,button),.me-menu>:is(a,button),#topWallet .profile,.xb-row,.foot nav :is(a,button){
+  transition:color .16s,background-color .18s,scale .16s var(--out);
+ }
+ #menu nav svg,#topWallet .profile svg,#config .go svg,#topWallet .deposit svg,.cs-chip svg,
+ #caseRow .cs-chip:after,.sc-ui button svg,.sc-dot:after,#tabbar svg{
+  transition:color .16s,transform .22s var(--out),translate .22s var(--out),rotate .24s var(--out),scale .18s var(--out),background-color .2s,width .2s var(--out);
+ }
+ .nav-cases img{transition:scale .26s var(--settle)}
+ .accountbar{transition:box-shadow .2s,background-color .2s}
+ #backTop{transition:opacity .18s,translate .22s var(--out),visibility .18s,color .18s,background-color .18s;translate:0 5px}
+ .accountbar.deep #backTop{translate:none}
+ #config .modes button,#config .maps button,#config .cases-cta,.mcard,.promo-card,.cs-card,.cs-drop{
+  transition:filter .2s,background-color .2s,box-shadow .22s,scale .2s var(--out);
+ }
+ #config .modes button:after{transition:box-shadow .24s}
+ #config .modes :is(.squad,video.clip){transition:opacity .3s,scale .32s var(--out);transform-origin:60% 60%}
+ #config .modes strong,#config .cases-cta strong,.cs-name,.cs-drop img{
+  transition:translate .24s var(--out),scale .28s var(--out);
+ }
+ .cs-count button,.rv-tiles .opt,.filters button,.rv-close,.cs-fast{
+  transition:background-color .15s,color .15s,scale .16s var(--settle),filter .16s;
+ }
+ .cs-controls .cs-fast:after{
+  background:#3a3a3a radial-gradient(circle,#fff 8px,transparent 8.6px) left center / 24px 24px no-repeat;
+  transition:background-position .22s var(--settle),background-color .18s;
+ }
+ .cs-controls .cs-fast[aria-pressed=true]:after{
+  background:var(--orange) radial-gradient(circle,#fff 8px,transparent 8.6px) right center / 24px 24px no-repeat;
+ }
+ @media(hover:hover) and (pointer:fine){
+  :is(#topWallet .deposit,#config .go,#friendsBtn,.rv-go,.promo-btn,.cs-go,.cs-chip,.cs-ghost,.btn,.info-dialog button,.cardbody button,.cardbody a):hover:not(:disabled,.off){translate:0 -1px}
+  #menu nav>:is(a,button):hover svg{translate:2px 0;scale:1.08}
+  .nav-cases:hover img{scale:1.08}
+  #config .daily-card:hover img,#config .cases-cta:hover img:nth-of-type(2){transform:translateY(-50%) scale(1.06)}
+  #topWallet .deposit:hover svg,#config .go:hover svg{rotate:90deg}
+  #config .modes button:is(:hover,:focus-visible) :is(.squad,video.clip){scale:1.055}
+  #config .modes button:is(:hover,:focus-visible) strong,#config .cases-cta:hover strong{translate:0 -2px}
+  #caseRow .cs-chip:hover:after{translate:2px 0}
+  .cs-chip:hover svg,.sc-ui button:hover svg,.cs-drop:hover img{scale:1.09}
+  .cs-card:is(:hover,:focus-visible) .cs-name{translate:0 -2px}
+  .sc-ui button:hover:after{background-color:var(--hot)}
+ }
+ :is(#topWallet .deposit,#config .go,.rv-go,.promo-btn,.cs-go,.info-dialog button,.btn.primary):active:not(:disabled,.off){
+  box-shadow:inset 0 2px 4px #8f30066b;
+ }
+ :is(#topWallet .deposit,#config .go,#friendsBtn,.rv-go,.promo-btn,.cs-go,.cs-ghost,.btn,.info-dialog button,.cardbody button,.cardbody a):active:not(:disabled,.off){
+  translate:0 1px;scale:.98;transform:none;transition-duration:65ms;
+ }
+ :is(.cs-chip,.cs-count button,.rv-tiles .opt,.filters button,.rv-close,#menu nav>a,#menu nav>button,#tabbar svg,.cs-fast):active:not(:disabled){
+  scale:.96;translate:none;transition-duration:65ms;
+ }
+ :is(#config .modes button,#config .maps button,#config .cases-cta,.cs-card,.promo-card):active{scale:.983;transition-duration:80ms}
+ #config .modes button[aria-pressed=true]>svg,#tabbar [aria-current=page] svg{animation:choice-in .25s var(--settle)}
+ .me-menu:not([hidden]),#mapPick:not([hidden]){animation:surface-in .2s var(--out);transform-origin:top right}
+ :is(.review-dialog,.info-dialog,.db-dialog)[open]{animation:surface-in .22s var(--out)}
+ :is(.review-dialog,.info-dialog,.db-dialog,.dp-dialog)[open]::backdrop{animation:shade-in .2s ease-out}
+ @media(max-width:900px){
+  .drawer #menu{animation:drawer-in .24s var(--out)}
+  .drawer #shade{animation:shade-in .22s ease-out}
+ }
+ /* The content is readable even during fast scrolling. No scroll event handlers
+    or additional animation loops are needed for the short entrance. */
+ @supports (animation-timeline:view()){
+  :is(#caseCards,.cs-classic .cs-grid)>.cs-card,.promos-grid>.promo-card,.cs-inside .sk-tile{
+   animation:rise-in linear both;animation-timeline:view();animation-range:entry 0% entry 32%;
+  }
+ }
+}
+@keyframes choice-in{from{scale:.78;opacity:.4}}
+@keyframes surface-in{from{translate:0 6px;scale:.985;opacity:.35}}
+@keyframes shade-in{from{opacity:0}}
+@keyframes drawer-in{from{translate:-36px 0;opacity:.4}}
+@keyframes rise-in{from{translate:0 11px;opacity:.68}to{translate:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){
+ #tabbar,#tabbar.away{transition:none}
+ #config .go:active,.btn:active,.rv-go:active:not(:disabled),#tabbar>:active{scale:none;transform:none}
 }

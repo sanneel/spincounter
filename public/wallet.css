@@ -24,8 +24,6 @@
 .w-stats div{display:grid;gap:2px}
 .w-stats small{color:var(--muted)}
 .w-stats b{font-size:20px;font-weight:820}
-.w-check{display:inline-flex;align-items:center;gap:8px}
-.w-check input{width:18px;height:18px;accent-color:var(--accent)}
 .w-terms{width:min(460px,92vw);padding:26px;border:0;border-radius:22px;background:var(--surface);color:inherit}
 .w-terms::backdrop{background:#000b}
 .w-terms ul{display:grid;gap:8px;margin:16px 0 20px;padding-left:18px;list-style:disc}

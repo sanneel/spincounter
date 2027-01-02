@@ -47,5 +47,6 @@ test('the banner slide in the page says the same as the one promo.js draws',()=>
  const slide=html.match(/<div class="sc-slide sc-operator active">[^]*?class="sc-copy".*/)[0],text=slide.replace(/<[^>]+>/g,'|').replace(/ \|/g,' ').replace(/\|+/g,'|');
  for(const key of ['tag','lead','emphasis','headline'])assert.ok(text.includes('|'+of(key)),key+': '+text);
  assert.ok(slide.includes('class="sc-hit" aria-label="'+of('action')+'"'),'the slide itself is the button');
+ assert.ok(slide.includes('class="sc-cta" aria-hidden="true">'+of('action')+'<'),'the visible label matches the button before hydration');
  assert.ok(slide.includes('class="op-turn"'),'app.js draws the wheel there');
 });
