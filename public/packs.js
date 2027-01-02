@@ -106,6 +106,8 @@
  const KINDS={budget:"Budget",weapons:"Weapon",knives:"Knife and glove",classic:"Classic"};
  const kindOf=p=>p.until?"limited":p.category;
  let kind="all";
+ // a long series shows its first cases and a Show more button; the ones already opened up stay open
+ const FIRST=8,whole=new Set();
  function collection(p,featured){
   const sec=el("section",undefined,p.until?"cs-season":"cs-classic"),title=el("h2",p.season||"Limited cases");
   if(p.until){
@@ -143,7 +145,7 @@
    sort.title=descending?"Highest price first in each series":"Lowest price first in each series";
    sort.setAttribute("aria-label",sort.title+". Switch order");
    for(const b of kinds.children)b.setAttribute("aria-pressed",String(b.dataset.kind===kind));
-   const term=query.trim().toLowerCase(),groups=new Map();
+   const term=query.trim().toLowerCase(),groups=new Map(),counts=new Map();
    const matches=data.packs.filter(p=>kind==="all"||kindOf(p)===kind).filter(p=>p.name.toLowerCase().includes(term)||p.season?.toLowerCase().includes(term)||p.skins.some(s=>s.name.toLowerCase().includes(term)));
    matches.sort((a,b)=>(descending?-1:1)*(a.price-b.price));
    const featured=!term&&!matches.some(p=>p.until)&&(kind!=="all"?kind:Object.keys(KINDS).find(k=>matches.some(p=>p.category===k)));
@@ -151,8 +153,15 @@
    status.textContent=matches.length+(matches.length===1?" case. ":" cases. ")+sort.title;
    for(const [index,p] of matches.entries()){
     const key=p.until?p.season+"-"+p.until:p.category;
-    if(!groups.has(key))groups.set(key,collection(p,featured===p.category));
-    groups.get(key).querySelector(".cs-grid").append(card(p,index<6));
+    if(!groups.has(key)){const sec=collection(p,featured===p.category);sec.dataset.series=key;groups.set(key,sec);}
+    const n=(counts.get(key)||0)+1;counts.set(key,n);
+    if(n<=FIRST||term||whole.has(key))groups.get(key).querySelector(".cs-grid").append(card(p,index<6));
+   }
+   for(const [key,n] of counts)if(n>FIRST&&!term&&!whole.has(key)){
+    groups.get(key).append(button("Show more ("+(n-FIRST)+")","cs-chip cs-more",()=>{
+     whole.add(key);populate();
+     results.querySelectorAll('[data-series="'+key+'"] .cs-card')[FIRST].focus({preventScroll:true});
+    }));
    }
    const last=Object.keys(KINDS).filter(k=>groups.has(k)).map(k=>{const sec=groups.get(k);groups.delete(k);return sec;});
    results.replaceChildren(...groups.values(),...last);

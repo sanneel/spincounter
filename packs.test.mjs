@@ -169,6 +169,19 @@ test('an order the supplier never got can be given back, but not early and not i
  found=false;await packs.release(skin.id);assert.equal(packs.view(ME).skins[0].status,'owned');
 });
 
+test('csboard: over the limit it waits as long as it is told, and every skin still gets its price',async()=>{
+ let asked=0;const slept=[];
+ const fetcher=async url=>{const name=new URL(url).searchParams.get('name');
+  return ++asked===2?new Response('{"code":"rate_limit_exceeded"}',{status:429,headers:{'retry-after':'23'}}):Response.json({items:[{market_hash_name:name,tradable:true,price_usd:1.5}]});};
+ const got=await makeCsboard({key:'k',fetcher,sleep:async ms=>{slept.push(ms);}}).prices(['a','b','c','d','e','f','g']);
+ assert.equal(got.size,7);assert.equal(asked,8);assert.deepEqual(slept,[23000]);
+});
+
+test('packs.json: every lasting case but the two first 10 SD ones has a price of its own',()=>{
+ const raw=JSON.parse(readFileSync(new URL('./packs.json',import.meta.url),'utf8')).filter(p=>!p.until&&p.id!=='breach');
+ assert.equal(new Set(raw.map(p=>p.price)).size,raw.length);
+});
+
 test('packs.json: real names, a picture for each, and chances that work at the saved prices',async()=>{
  const raw=JSON.parse(readFileSync(new URL('./packs.json',import.meta.url),'utf8')),prices=fixtureSupplier(raw);
  for(const p of parsePacks(raw)){
