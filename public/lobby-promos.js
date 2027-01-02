@@ -12,7 +12,7 @@
 
  const num=n=>Number(n).toLocaleString("en-US");
  const meter=(n,goal)=>{const m=el("div","","promo-meter"),i=el("i");i.style.width=Math.min(100,100*n/goal)+"%";m.append(i);return m;};
- const crate=(c,cls)=>{const i=el("img","",cls);i.src="/assets/cases/"+c.id+".webp";i.alt="";i.loading="lazy";return i;};
+ const crate=(c,cls)=>{const i=el("img","",cls);i.src="/assets/cases/"+c.id+"-sm.avif";i.alt="";i.loading="lazy";return i;};
  const freeCount=p=>Object.values(p.free||{}).reduce((a,b)=>a+b,0);
  // the button of a promotion that pays in cases: open what is waiting, or go and play
  function caseCta(p){

@@ -1,6 +1,6 @@
 // CSBoard, the skin supplier (https://api.csboard.com). Prices need no key. Buying needs a key with
 // trading turned on, and sends the skin straight from the seller to the player's Steam trade link.
-const BASE='https://csboard.com/v1', PRICE_GAP_MS=65e3;
+const BASE='https://csboard.com/v1', PRICE_GAP_MS=65e3, LIST_MS=8*60e3;
 const refuse=message=>Object.assign(new Error(message),{refused:true});
 const cents=usd=>Math.round(usd*100);
 
@@ -25,19 +25,21 @@ function clear({status,data}){
  throw new Error('HTTP '+status+' '+code);
 }
 
-export function makeCsboard({key=null,fetcher=fetch}={}){
+export function makeCsboard({key=null,fetcher=fetch,sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
  let feed=null,feedAt=0;
  async function call(path,{method='GET',body}={}){
   if(!key)throw refuse('CSBOARD_API_KEY is not set');
   const r=await fetcher(BASE+path,{method,redirect:'error',signal:AbortSignal.timeout(method==='POST'?60e3:15e3),
    headers:{authorization:'Bearer '+key,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
-  return {status:r.status,data:await r.json().catch(()=>null)};
+  return {status:r.status,data:await r.json().catch(()=>null),wait:Math.min(60,Number(r.headers?.get('retry-after'))||0)*1e3};
  }
  async function instant(names){
-  const out=new Map(),left=[...names];
+  const out=new Map(),left=[...names],end=Date.now()+LIST_MS;
   await Promise.all(Array.from({length:5},async()=>{
    for(let name;(name=left.shift())!==undefined;){
-    const {status,data}=await call('/listings?'+new URLSearchParams({name,sort:'price_asc',delivery:'instant',limit:'10'}));
+    const {status,data,wait}=await call('/listings?'+new URLSearchParams({name,sort:'price_asc',delivery:'instant',limit:'10'}));
+    // CSBoard counts requests by the minute and says how long to wait
+    if(status===429&&wait&&Date.now()+wait<end){left.push(name);await sleep(wait);continue;}
     if(status!==200||!Array.isArray(data?.items)){left.length=0;throw new Error('HTTP '+status);}
     const item=data.items.find(i=>i.market_hash_name===name&&i.tradable&&i.price_usd>0);
     if(item)out.set(name,cents(item.price_usd));

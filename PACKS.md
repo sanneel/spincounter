@@ -3,10 +3,10 @@
 The site says cases; the code, the database and the settings say packs. A player pays SD, opens a case and gets one real CS2 skin. They can sell it for SD at once, keep it, or later have it sent to Steam. It works alone and on a phone, so the site has something to do when no table is waiting.
 
 ## Where the skins come from
-- `packs.json` lists 24 lasting cases (0.10 to 250 SD) and the limited ones, with seven or ten skins each: the exact market name, picture and rarity. `usd` is the price on the day the case was made, for local tests only.
+- `packs.json` lists 48 lasting cases (0.10 to 500 SD, each at its own price) and the limited ones, with seven or ten skins each: the exact market name, picture and rarity. `usd` is the price on the day the case was made, for local tests only.
 - A lasting case has a `category`: `budget`, `weapons`, `knives` or `classic`. The page groups and filters by it.
-- Prices come from CSBoard (https://csboard.com/v1/public/prices). This needs no key, but it also counts slow offers and runs a few percent low. With `CSBOARD_API_KEY` set, the price is the cheapest offer that can be bought and sent right now, and a skin with no such offer leaves the case until there is one. Each skin is then one request, about 250 in all. Prices are read every 10 minutes. If they are older than 6 hours, cases go off sale until prices are back.
-- The pictures are Valve's: in `public/assets/skins`, or straight from Steam's image server for the newer cases.
+- Prices come from CSBoard (https://csboard.com/v1/public/prices). This needs no key, but it also counts slow offers and runs a few percent low. With `CSBOARD_API_KEY` set, the price is the cheapest offer that can be bought and sent right now, and a skin with no such offer leaves the case until there is one. Each skin is then one request, about 470 in all. CSBoard allows 100 a minute unless it raised the key's limit; over that the site waits as long as CSBoard says, so the first prices after a restart can take five minutes. Prices are read every 10 minutes. If they are older than 6 hours, cases go off sale until prices are back.
+- The pictures are Valve's, kept in `public/assets/skins` as AVIF. Steam's own are PNGs about ten times as large, so do not link to them.
 
 ## Chances
 - A skin is worth its CSBoard price in USD, to the cent.
@@ -20,7 +20,7 @@ The site says cases; the code, the database and the settings say packs. A player
 - The reel is only for show. The server has already picked the skin, and the skins rolling past are drawn with the same chances. Tap it to skip.
 
 ## Pictures
-`public/assets/cases/<id>.webp` is drawn in Blender by `art/cases/case.py`. A new case needs a look of its own in `art/cases/themes.py`; the box, latches and padlock stay the same. The 16 budget, weapon and knife cases are the first ones in new colours, painted by `art/cases/recolor.py`.
+`public/assets/cases/<id>.webp` is drawn in Blender by `art/cases/case.py`. After adding one, run `python art/cases/web.py`: it makes `<id>-sm.avif`, the light picture the cards use, and turns new skin pictures into AVIF. A new case needs a look of its own in `art/cases/themes.py`; the box, latches and padlock stay the same. The 16 budget, weapon and knife cases are the first ones in new colours, painted by `art/cases/recolor.py`. The 24 after them have patterns, metal and stencils of their own, drawn over the same 3D cases by `art/cases/wrap.py`; add a line there for a new one.
 
 ## Limited cases
 A case with `"until"` in `packs.json` is limited: the page shows LIMITED and the time left, grouped under its `"season"`. The server stops opening it at that moment, whatever the page shows. Skins won from it stay with their owners. Ranks and missions never give a limited case.

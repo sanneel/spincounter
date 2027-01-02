@@ -98,6 +98,8 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
  let offers=[],pricedAt=0,loading=null;
  // a limited case ends at `until`; the skins won from it stay with their owners
  const onSale=p=>!p.until||clock()<p.until;
+ // a skin won earlier shows the picture packs.json has for it today, so picture files can be replaced
+ const pictures=new Map(packs.flatMap(p=>p.skins.map(s=>[s.name,s.image]))),picture=r=>pictures.get(r.name)??r.image;
 
  async function refresh(){
   if(loading)return loading;
@@ -115,7 +117,7 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
   return loading;
  }
  const fresh=()=>Date.now()-pricedAt<STALE_MS?offers.filter(onSale):[];
- const card=r=>({id:r.id,pack:r.pack,name:r.name,image:r.image,rarity:r.rarity,value:r.value,status:r.status,note:r.note,at:r.at});
+ const card=r=>({id:r.id,pack:r.pack,name:r.name,image:picture(r),rarity:r.rarity,value:r.value,status:r.status,note:r.note,at:r.at});
  function nextHash(user){
   let seed=q.seed.get(user)?.seed;
   if(!seed)q.setSeed.run(user,seed=newSeed());
@@ -125,7 +127,7 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
  function move(r,to,note=null){if(!q.move.run(to,note,Date.now(),r.id,r.status).changes)throw fail(409,'That skin has just changed. Reload the page.');}
  // what everyone won lately; kept in memory, since every visitor asks for it
  let drops=null;
- const live=()=>drops??=q.drops.all().map(d=>({id:createHash('sha256').update(d.id).digest('hex').slice(0,12),pack:d.pack,name:d.name,image:d.image,rarity:d.rarity,value:d.value,at:d.at,player:d.player||'Player',key:playerKey(d.user)}));
+ const live=()=>drops??=q.drops.all().map(d=>({id:createHash('sha256').update(d.id).digest('hex').slice(0,12),pack:d.pack,name:d.name,image:picture(d),rarity:d.rarity,value:d.value,at:d.at,player:d.player||'Player',key:playerKey(d.user)}));
 
  return {
   refresh,

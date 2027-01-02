@@ -55,7 +55,7 @@ const PUBLIC=[
  ...['app','alerts','clips','coin','deposit','levels','lobby-wallet','daily-bonus','lobby-promos','packs','promo','promo-terms','qr','ticker','wallet','partners','partners-dashboard','admin'].map(f=>f+'.js'),
  ...['style','coin','deposit','lobby','lobby-promos','daily-bonus','packs','promo','terms','wallet','dash','partners','partners-dashboard','admin'].map(f=>f+'.css'),
  'logo.svg','hero-ct.webp','hero-t.webp',...['promo/missions','promo/missions-800','promo/ranks','promo/ranks-800'].map(f=>'assets/'+f+'.webp'),...['promo/promo-hero','promo/invite','promo/cup','promo/cup-800','promo/chip-bonus','banners/operator-ember','banners/operator-ember-480'].map(f=>'assets/'+f+'.avif'),
- ...['edge','winter','winter-sm','armory','armory-sm'].map(f=>'assets/cases/'+f+'.webp'),
+ 'assets/cases/edge.webp',...['winter','winter-sm','armory','armory-sm'].map(f=>'assets/cases/'+f+'.avif'),
  ...['duo1','duo2','duo3'].map(f=>'assets/banners/'+f+'.avif'),
  ...['darryl_royale','ava','ksk','chemhaz','blueberries','gendarm_b','sas_g','squad'].map(f=>'assets/agents/'+f+'.avif'),
  ...['pack-orange','pack-violet','pack-teal','packs'].map(f=>'assets/daily/'+f+'.avif'),
@@ -68,7 +68,8 @@ const assets=Object.fromEntries([['/','index.html'],['/wallet','wallet.html'],['
 const PACKS_RAW=JSON.parse(readFileSync(new URL('./packs.json',import.meta.url),'utf8'));
 for(const p of PACKS_RAW){
  assets['/assets/cases/'+p.id+'.webp']=['assets/cases/'+p.id+'.webp','image/webp'];
- for(const s of p.skins)if(s.image.startsWith('/'))assets[s.image]=[s.image.slice(1),'image/webp'];
+ assets['/assets/cases/'+p.id+'-sm.avif']=['assets/cases/'+p.id+'-sm.avif','image/avif'];
+ for(const s of p.skins)assets[s.image]=[s.image.slice(1),'image/avif'];
 }
 // The lobby's style sheets as one file, in the order they build on each other.
 const LOBBY_CSS=['style','coin','promo','lobby','lobby-promos','daily-bonus','packs','deposit'].map(f=>f+'.css');
@@ -366,7 +367,8 @@ export function build(env=process.env,{fetcher:rawFetcher=fetch,provider:givenPr
  const demo=demoOn?makeDemo({lobby,store,setProfile,profiles,saveResult}):null;
  const demoTimer=demo?setInterval(()=>{try{demo.refill();}catch(e){console.error('[demo]',String(e?.message||e).slice(0,200));}},15000).unref():null;
  const clips=makeClips();
- const files=makeStatic(new URL('./public/',import.meta.url),assets,{fresh:local});
+ // with cases off the page arrives with their links already hidden, so they do not flash on every visit
+ const files=makeStatic(new URL('./public/',import.meta.url),assets,{fresh:local,edit:packsOn?null:html=>html.replaceAll(' data-cases>',' data-cases hidden>')});
  const packTick=()=>packs?.tick().catch(e=>console.error('[packs]',String(e?.message||e).slice(0,200)));
  void packTick();
  const packTimer=packs?setInterval(packTick,60e3).unref():null;

@@ -102,7 +102,7 @@ body{background:#050505;color:#fafafa}
  --light:#ff761e;--shade:#421607;
  position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:flex-end;align-items:start;
  aspect-ratio:16/9;height:auto;padding:0 0 clamp(12px,1.22cqw,24px) clamp(13px,1.32cqw,26px);overflow:hidden;border-radius:16px;
- background:linear-gradient(111deg,#0007,transparent 70%),radial-gradient(ellipse at 75% 21%,var(--light),var(--shade) 85%),url(/assets/cases/armory-sm.webp) 75% 47%/cover;
+ background:linear-gradient(111deg,#0007,transparent 70%),radial-gradient(ellipse at 75% 21%,var(--light),var(--shade) 85%),url(/assets/cases/armory-sm.avif) 75% 47%/cover;
  background-blend-mode:normal,hard-light,normal;color:#fff;text-align:left;text-transform:uppercase
 }
 #config .modes [data-mode="1"]{--light:#55baff;--shade:#10294e}

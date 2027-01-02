@@ -3,6 +3,9 @@
 .cs-xmas{--c:#e8434b}.cs-ginger{--c:#d98a3a}.cs-lights{--c:#22a860}.cs-gift{--c:#e0283a}.cs-santa{--c:#d8202c}.cs-midnight{--c:#4a5ae8}
 .cs-penny{--c:#b08a55}.cs-pocket{--c:#2f7fb8}.cs-scrap{--c:#8b95a3}.cs-rookie{--c:#e0601c}.cs-glock{--c:#8d5fd3}.cs-deagle{--c:#e39a2d}.cs-sidearm{--c:#c0264a}.cs-spray{--c:#2fb0a4}
 .cs-scout{--c:#2fb4dd}.cs-carbine{--c:#7fb02a}.cs-kalash{--c:#d8202c}.cs-sniper{--c:#2fb573}.cs-shank{--c:#cf6a35}.cs-gloves{--c:#e0509a}.cs-blade{--c:#a9bccb}.cs-crown{--c:#c9305c}
+.cs-dust{--c:#c9a56b}.cs-mint{--c:#4fcfa4}.cs-rust{--c:#b0562a}.cs-neon{--c:#b32fd0}.cs-tango{--c:#e8b21c}.cs-silent{--c:#5f7485}.cs-riot{--c:#25c5b8}.cs-rebel{--c:#b5342a}
+.cs-boom{--c:#e2442c}.cs-pulse{--c:#5a3ee0}.cs-spectre{--c:#9aa7b5}.cs-royal{--c:#7a35c0}.cs-scope{--c:#2f9a68}.cs-redline{--c:#d01f26}.cs-arctic{--c:#7cc0e4}.cs-legend{--c:#f09a1c}
+.cs-fang{--c:#6f8c42}.cs-wraps{--c:#2bb59a}.cs-flip{--c:#b3202a}.cs-fade{--c:#e0509a}.cs-bayonet{--c:#8a97a3}.cs-doppler{--c:#c92a86}.cs-talon{--c:#a83bd0}.cs-butterfly{--c:#f08a24}
 .r-consumer{--r:#b0c3d9}.r-industrial{--r:#5e98d9}.r-mil-spec{--r:#4b69ff}.r-restricted{--r:#8847ff}.r-classified{--r:#d32ce6}.r-covert{--r:#eb4b4b}.r-rare-special{--r:#ffb81c}
 .cs-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:20px}
 .cs-head h1{margin:0;font:820 clamp(28px,2.6cqw,40px)/1.1 var(--text)}
@@ -43,6 +46,7 @@
 /* Catalog and home row. The art and price stay in the same place across collections. */
 .cs-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(10px,1.2cqw,20px)}
 .cs-collections{display:grid;gap:30px}
+.cs-more{display:flex;margin:16px auto 0;padding-inline:24px}
 .cs-classic h2,.cs-inside h2{display:flex;align-items:center;gap:10px;margin:0 0 16px;font:820 clamp(22px,2cqw,30px)/1.15 var(--text);letter-spacing:-.02em}
 .cs-classic .cs-icon,.cs-inside .cs-icon{width:23px;height:23px;color:var(--hot)}
 .cs-card{--wash:color-mix(in srgb,var(--c) 36%,transparent);position:relative;isolation:isolate;display:grid;justify-items:center;align-content:end;gap:10px;padding:14px 0 20px;border-radius:18px;overflow:hidden;background:radial-gradient(ellipse 68% 77% at 50% 32%,var(--wash),transparent),#151515;color:white;text-decoration:none;box-shadow:inset 0 0 0 1px #ffffff0d;transition:box-shadow .22s}
@@ -75,8 +79,8 @@
 
 /* The banner fades into the series, keeping the illustration separate from the controls. */
 .cs-season{position:relative;isolation:isolate;border-radius:22px;overflow:hidden;background:linear-gradient(140deg,#213757,#101926 78%);box-shadow:inset 0 0 0 1px #85bef21c}
-.cs-winter{--winter-art:url(/assets/cases/winter.webp)}
-.cs-armory,.cs-open{--armory-art:url(/assets/cases/armory.webp)}
+.cs-winter{--winter-art:url(/assets/cases/winter.avif)}
+.cs-armory,.cs-open{--armory-art:url(/assets/cases/armory.avif)}
 .cs-armory{position:relative;display:flex;align-items:center;border-radius:20px;overflow:hidden;min-height:clamp(150px,16cqw,285px);padding:20px 4%;margin-bottom:16px;background:#151515 var(--armory-art) center 57%/cover}
 .cs-armory h2{display:block;z-index:1;margin:0;font:italic 900 expanded clamp(34px,4.5cqw,78px)/.93 var(--title);text-transform:uppercase;filter:drop-shadow(0 3px 6px #000a)}
 .cs-armory img{position:absolute;right:12%;height:95%;max-width:29%;object-fit:contain;filter:drop-shadow(0 10px 8px #000c)}
@@ -103,7 +107,7 @@
 .cs-filtered .cs-label,.cs-filtered .cs-banner:before{display:none}
 #caseCards .limited{background:radial-gradient(ellipse 70% 65% at 50% 40%,var(--wash),transparent),linear-gradient(#1a314b,#101722)}
 #caseCards .cs-art{margin-top:12px}
-#config .cases-cta.cs-winter{background:linear-gradient(90deg,#07182ddd 10%,#11243544),url(/assets/cases/winter-sm.webp) left 41%/158% auto;box-shadow:inset 0 0 0 1px #ffffff1f}
+#config .cases-cta.cs-winter{background:linear-gradient(90deg,#07182ddd 10%,#11243544),url(/assets/cases/winter-sm.avif) left 41%/158% auto;box-shadow:inset 0 0 0 1px #ffffff1f}
 #config .cases-cta.cs-winter span{background:none;color:#c8e8ff;padding:0;text-shadow:0 2px 6px #000}
 #config .cases-cta.cs-winter strong{text-shadow:0 2px 8px #020810}
 #config .cases-cta.cs-winter img{height:95%;width:auto;max-width:42%;object-fit:contain}
@@ -240,8 +244,8 @@
  .cs-search{flex:1}
  .cs-search input{font-size:16px}
  .cs-grid{gap:10px}
- .cs-winter{--winter-art:url(/assets/cases/winter-sm.webp)}
- .cs-armory,.cs-open{--armory-art:url(/assets/cases/armory-sm.webp)}
+ .cs-winter{--winter-art:url(/assets/cases/winter-sm.avif)}
+ .cs-armory,.cs-open{--armory-art:url(/assets/cases/armory-sm.avif)}
  .cs-armory{min-height:clamp(118px,21cqw,165px);margin-bottom:10px}
  .cs-armory h2{font-size:clamp(22px,5.7cqw,36px)}
  .cs-armory img{right:5%;max-width:37%}
