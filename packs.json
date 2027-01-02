@@ -70,5 +70,53 @@
   {"name":"★ Gut Knife | Lore (Field-Tested)","image":"/assets/skins/knife_gut_cu_gut_lore.webp","rarity":"Rare Special","usd":58.84},
   {"name":"★ Shadow Daggers | Lore (Field-Tested)","image":"/assets/skins/knife_push_cu_push_lore.webp","rarity":"Rare Special","usd":41.03},
   {"name":"XM1014 | Ancient Lore (Field-Tested)","image":"/assets/skins/xm1014_am_ancient_warm.webp","rarity":"Restricted","usd":14.48}
- ]}
+ ]},
+ {"id":"xmas","name":"Xmas","price":2,"season":"New Year special","until":"2027-01-14T20:00:00Z","skins":[
+  {"name":"Five-SeveN | Candy Apple (Minimal Wear)","image":"/assets/skins/fiveseven_so_red.webp","rarity":"Industrial","usd":46.85},
+  {"name":"Nova | Toy Soldier (Factory New)","image":"/assets/skins/nova_cu_nova_toy_soldier.webp","rarity":"Restricted","usd":10.76},
+  {"name":"USP-S | Cyrex (Field-Tested)","image":"/assets/skins/usp_silencer_cu_usp_cyrex.webp","rarity":"Restricted","usd":3.05},
+  {"name":"Nova | Toy Soldier (Minimal Wear)","image":"/assets/skins/nova_cu_nova_toy_soldier.webp","rarity":"Restricted","usd":3.1},
+  {"name":"AK-47 | Emerald Pinstripe (Minimal Wear)","image":"/assets/skins/ak47_cu_pinstripe_ak47.webp","rarity":"Restricted","usd":2.92},
+  {"name":"Glock-18 | Candy Apple (Minimal Wear)","image":"/assets/skins/glock_so_red.webp","rarity":"Mil-Spec","usd":1.17},
+  {"name":"CZ75-Auto | Red Astor (Minimal Wear)","image":"/assets/skins/cz75a_gs_cz75a_redastor.webp","rarity":"Restricted","usd":1.61}]},
+ {"id":"ginger","name":"Gingerbread","price":5,"season":"New Year special","until":"2027-01-14T20:00:00Z","skins":[
+  {"name":"Galil AR | Sugar Rush (Field-Tested)","image":"/assets/skins/galilar_cu_galil_candychaos.webp","rarity":"Classified","usd":40.55},
+  {"name":"MAC-10 | Gold Brick (Field-Tested)","image":"/assets/skins/mac10_am_gold_brick.webp","rarity":"Restricted","usd":26.55},
+  {"name":"MP9 | Food Chain (Factory New)","image":"/assets/skins/mp9_cu_mp9_food_chain.webp","rarity":"Classified","usd":16.49},
+  {"name":"Glock-18 | Snack Attack (Field-Tested)","image":"/assets/skins/glock_cu_glock_snackattack.webp","rarity":"Classified","usd":14.97},
+  {"name":"USP-S | Jawbreaker (Field-Tested)","image":"/assets/skins/usp_silencer_usps_doggy.webp","rarity":"Classified","usd":3.11},
+  {"name":"MP9 | Food Chain (Field-Tested)","image":"/assets/skins/mp9_cu_mp9_food_chain.webp","rarity":"Classified","usd":3.6},
+  {"name":"Galil AR | Firefight (Field-Tested)","image":"/assets/skins/galilar_gs_galilar_incenerator.webp","rarity":"Restricted","usd":1.15}]},
+ {"id":"lights","name":"Lights","price":10,"season":"New Year special","until":"2027-01-14T20:00:00Z","skins":[
+  {"name":"AK-47 | Neon Rider (Minimal Wear)","image":"/assets/skins/ak47_cu_ak_neon_rider.webp","rarity":"Covert","usd":62.47},
+  {"name":"M4A4 | In Living Color (Field-Tested)","image":"/assets/skins/m4a1_cu_m4a4_love.webp","rarity":"Covert","usd":35.71},
+  {"name":"AWP | Chromatic Aberration (Field-Tested)","image":"/assets/skins/awp_cu_awp_chroma_pink.webp","rarity":"Covert","usd":29.73},
+  {"name":"AK-47 | Green Laminate (Field-Tested)","image":"/assets/skins/ak47_hy_ak47lam_green.webp","rarity":"Mil-Spec","usd":14.78},
+  {"name":"MAC-10 | Disco Tech (Field-Tested)","image":"/assets/skins/mac10_cu_mac10_nacre.webp","rarity":"Classified","usd":4.89},
+  {"name":"Glock-18 | Vogue (Field-Tested)","image":"/assets/skins/glock_cu_glock_eyecontact.webp","rarity":"Classified","usd":3.52},
+  {"name":"P250 | Visions (Field-Tested)","image":"/assets/skins/p250_gs_p250_visions.webp","rarity":"Classified","usd":3.15}]},
+ {"id":"gift","name":"Gift","price":15,"season":"New Year special","until":"2027-01-14T20:00:00Z","skins":[
+  {"name":"AK-47 | First Class (Field-Tested)","image":"/assets/skins/ak47_cu_green_leather_ak47.webp","rarity":"Restricted","usd":72.84},
+  {"name":"M4A1-S | Golden Coil (Field-Tested)","image":"/assets/skins/m4a1_silencer_gs_m4a1s_snakebite_gold.webp","rarity":"Covert","usd":60.09},
+  {"name":"Glock-18 | Gold Toof (Field-Tested)","image":"/assets/skins/glock_glock_chomper.webp","rarity":"Covert","usd":26.38},
+  {"name":"P90 | Baroque Red (Field-Tested)","image":"/assets/skins/p90_am_veneto_red.webp","rarity":"Mil-Spec","usd":18.58},
+  {"name":"Desert Eagle | Conspiracy (Field-Tested)","image":"/assets/skins/deagle_cu_deagle_aureus.webp","rarity":"Classified","usd":18.21},
+  {"name":"M4A1-S | Leaded Glass (Field-Tested)","image":"/assets/skins/m4a1_silencer_gs_m4a1_shatter.webp","rarity":"Classified","usd":9.41},
+  {"name":"P250 | Cartel (Field-Tested)","image":"/assets/skins/p250_aq_p250_cartel.webp","rarity":"Classified","usd":8.1}]},
+ {"id":"santa","name":"Santa","price":25,"season":"New Year special","until":"2027-01-14T20:00:00Z","skins":[
+  {"name":"★ Flip Knife | Slaughter (Minimal Wear)","image":"/assets/skins/knife_flip_am_zebra.webp","rarity":"Rare Special","usd":226.13},
+  {"name":"AK-47 | Bloodsport (Field-Tested)","image":"/assets/skins/ak47_gs_ak47_bloodsport.webp","rarity":"Covert","usd":107.19},
+  {"name":"AK-47 | Red Laminate (Field-Tested)","image":"/assets/skins/ak47_hy_ak47lam.webp","rarity":"Classified","usd":45.8},
+  {"name":"Desert Eagle | Code Red (Field-Tested)","image":"/assets/skins/deagle_gs_deagle_aggressor.webp","rarity":"Covert","usd":40.29},
+  {"name":"AWP | Redline (Field-Tested)","image":"/assets/skins/awp_cu_awp_cobra.webp","rarity":"Classified","usd":33.89},
+  {"name":"AK-47 | Redline (Field-Tested)","image":"/assets/skins/ak47_cu_ak47_cobra.webp","rarity":"Classified","usd":26.31},
+  {"name":"Dual Berettas | Hemoglobin (Field-Tested)","image":"/assets/skins/elite_am_ossify_red.webp","rarity":"Restricted","usd":13.44}]},
+ {"id":"midnight","name":"Midnight","price":50,"season":"New Year special","until":"2027-01-14T20:00:00Z","skins":[
+  {"name":"★ Bayonet | Marble Fade (Factory New)","image":"/assets/skins/bayonet_am_marble_fade.webp","rarity":"Rare Special","usd":303.69},
+  {"name":"★ Gut Knife | Marble Fade (Factory New)","image":"/assets/skins/knife_gut_am_marble_fade.webp","rarity":"Rare Special","usd":96.43},
+  {"name":"AK-47 | Nightwish (Field-Tested)","image":"/assets/skins/ak47_cu_ak47_nightwish.webp","rarity":"Covert","usd":55.49},
+  {"name":"MP9 | Starlight Protector (Field-Tested)","image":"/assets/skins/mp9_gs_mp9_starlight.webp","rarity":"Covert","usd":54.26},
+  {"name":"Desert Eagle | Ocean Drive (Field-Tested)","image":"/assets/skins/deagle_cu_deagle_kitch.webp","rarity":"Covert","usd":59.34},
+  {"name":"USP-S | Printstream (Field-Tested)","image":"/assets/skins/usp_silencer_cu_usp_printstream.webp","rarity":"Covert","usd":33.67},
+  {"name":"M4A1-S | Nightmare (Minimal Wear)","image":"/assets/skins/m4a1_silencer_cu_m4a1s_nightmare.webp","rarity":"Classified","usd":20.06}]}
 ]

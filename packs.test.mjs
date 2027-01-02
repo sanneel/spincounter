@@ -74,6 +74,20 @@ test('chances that moved are shown before anything is paid',async t=>{
  assert.equal(store.ledger.balance(ME),1000);
 });
 
+test('a limited case opens until its last second and its skins stay',async t=>{
+ const store=openStore(':memory:',{log:quiet});t.after(()=>store.close());
+ let now=1000,asked=[];const limited=parsePacks([...PACK,{...PACK[0],id:'santa',name:'Santa',until:'1970-01-01T00:00:05Z'}]);
+ const packs=makePacks({store,packs:limited,now:()=>now,log:quiet,supplier:{prices:async names=>{asked=names;return new Map(list);}}});
+ await packs.refresh();
+ const go=()=>{const v=packs.view(ME);return packs.open(ME,{pack:'santa',rev:v.packs[0].rev,next:v.next});};
+ assert.deepEqual(packs.view(ME).packs.map(p=>[p.id,p.until]),[['tiger',null],['santa',5000]]);assert.equal(packs.view(ME).now,1000);
+ now=4999;const won=go().skins[0];assert.equal(store.ledger.balance(ME),990);
+ now=5000;assert.throws(go,/has ended/);assert.equal(store.ledger.balance(ME),990);
+ assert.deepEqual(packs.view(ME).packs.map(p=>p.id),['tiger']);
+ packs.sell(ME,won.id);assert.equal(store.ledger.balance(ME),990+won.value);
+ assert.throws(()=>parsePacks([{...PACK[0],until:'soon'}]),/until/);
+});
+
 test('no SD, no pack; a banned account opens nothing',async t=>{
  const {store,open}=await setup(t);
  store.money.tx(()=>store.money.credit(ME,-995,'test'));

@@ -17,14 +17,14 @@
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const sum=list=>list.reduce((n,s)=>n+s.value,0);
  const fresh=(pack,more)=>({pack,wins:[],sold:new Set(),note:"",proof:null,demo:false,rolling:false,...more});
- let data=null,off=false,at=0,busy=false,count=1,fast=false,stage=fresh(null),sending=null,skinsNote="";
+ let data=null,off=false,at=0,skew=0,busy=false,count=1,fast=false,stage=fresh(null),sending=null,skinsNote="";
 
  async function load(){
   if(off)return;
   try{
    const r=await fetch("/api/packs",{credentials:"same-origin",cache:"no-store"});
    if(r.status===404){off=true;data=null;document.querySelectorAll("[data-cases]").forEach(n=>n.hidden=true);}
-   else if(r.ok){data=await r.json();at=Date.now();}
+   else if(r.ok){data=await r.json();at=Date.now();skew=data.now-at;}
   }catch{}
  }
  async function post(path,body){
@@ -41,9 +41,20 @@
  function card(p){
   const a=link(undefined,"cs-card cs-"+p.id,"#/cases/"+p.id),best=p.skins[0],free=data.free?.[p.id];
   a.append(box("cs-art",pic(crate(p.id),"cs-crate"),pic(best.image,"cs-best")),el("b",p.name,"cs-name"),el("span",money(p.price),"cs-price"));
+  if(p.until){a.classList.add("limited");a.append(pic("/assets/cases/edge.webp","cs-snow"),el("span","Limited","cs-limited"),timer(p));}
   if(free)a.append(el("span",free>1?free+" free":"Free","cs-free"));
-  a.setAttribute("aria-label",p.name+" case, "+p.price+" SD, best skin "+best.value+" SD"+(free?", "+free+" free":""));return a;
+  a.setAttribute("aria-label",p.name+" case, "+p.price+" SD, best skin "+best.value+" SD"+(p.until?", limited":"")+(free?", "+free+" free":""));return a;
  }
+ // limited cases: the time left by the server's clock; at zero the case leaves the page
+ const day=p=>new Date(p.until-1).toLocaleDateString("en-GB",{day:"numeric",month:"long"});
+ const left=until=>{const s=Math.max(0,Math.ceil((until-Date.now()-skew)/1000)),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60;return s>=86400?Math.floor(s/86400)+"D:"+h+"H:"+m+"M":h+"H:"+m+"M:"+s%60+"S";};
+ function timer(p){const t=el("span",left(p.until),"cs-timer");t.dataset.until=p.until;return t;}
+ setInterval(()=>{
+  if(document.hidden||busy||!data)return;
+  const on=data.packs.filter(p=>!p.until||p.until>Date.now()+skew);
+  if(on.length<data.packs.length){data.packs=on;draw();home();}
+  for(const t of document.querySelectorAll(".cs-timer")){const s=left(+t.dataset.until);if(t.textContent!==s)t.textContent=s;}
+ },1000);
  // what everyone won lately, the newest first
  function drops(){
   const d=box("cs-drops"),ul=el("ul");d.setAttribute("aria-label","Latest wins");
@@ -63,10 +74,16 @@
   const head=box("cs-head",el("h1","Cases","x")),links=box("cs-links");
   if(data.balance!==null)links.append(link("My skins"+(data.skins.length?" ("+data.skins.length+")":""),"cs-chip","#/skins"));
   links.append(link("Earn free cases","cs-chip","#/promotions/missions"));head.append(links);
-  const grid=box("cs-grid");grid.append(...data.packs.map(card));
-  view.replaceChildren(drops(),head,data.packs.length?grid:el("p","No case is on sale right now. Try again in a minute.","muted"));
+  const grid=box("cs-grid");grid.append(...data.packs.filter(p=>!p.until).map(card));
+  const seasons=[...new Set(data.packs.filter(p=>p.until).map(p=>p.season))].map(name=>{
+   const some=data.packs.filter(p=>p.until&&p.season===name),sec=el("section",undefined,"cs-season"),cards=box("cs-grid");cards.append(...some.map(card));
+   sec.append(box("cs-head",el("h2",name),el("p","Last day: "+day(some[0])+". The skins you win stay yours.")),cards);return sec;});
+  view.replaceChildren(drops(),head,...seasons,data.packs.length?grid:el("p","No case is on sale right now. Try again in a minute.","muted"));
  }
- function home(){const row=by("caseRow");if(!row)return;row.hidden=!data?.packs.length;if(!row.hidden)by("caseCards").replaceChildren(...data.packs.slice(0,8).map(card));}
+ function home(){const row=by("caseRow");if(!row)return;row.hidden=!data?.packs.length;if(row.hidden)return;
+  const limited=data.packs.filter(p=>p.until);by("caseCards").replaceChildren(...limited.concat(data.packs.filter(p=>!p.until)).slice(0,8).map(card));
+  const cta=document.querySelector(".cases-cta"),[back,front]=cta.querySelectorAll("img"),[a,b]=limited.length>1?limited.slice(-2):[{id:"eagle"},{id:"tiger"}];
+  cta.querySelector("span").textContent=limited[0]?.season||"Open a case";back.src=crate(a.id);front.src=crate(b.id);}
 
  /* ---------- one case ---------- */
  const pick=p=>{let r=Math.random()*1e5;return p.skins.find(s=>(r-=s.chance)<0)||p.skins[0];};
@@ -161,10 +178,10 @@
   const was=v.querySelector(".cs-fair")?.open,area=box("cs-stage");
   if(stage.wins.length)area.append(result(p));
   else area.append(pic(crate(id),"cs-big"+(stage.rolling?" opening":""),true),...(stage.note?[el("p",stage.note,"cs-note")]:[]));
-  const head=box("cs-head",el("h1",p.name+" case","x"),box("cs-links",link("All cases","cs-chip","#/cases"),...(data.balance!==null?[link("My skins","cs-chip","#/skins")]:[])));
+  const head=box("cs-head",el("h1",p.name+" case","x"),box("cs-links",...(p.until?[el("span","Limited","cs-limited"),timer(p)]:[]),link("All cases","cs-chip","#/cases"),...(data.balance!==null?[link("My skins","cs-chip","#/skins")]:[])));
   const ul=el("ul",undefined,"sk-tiles");
   for(const s of p.skins){const li=tile(s,el("span",pct(s.chance),"sk-chance"));if(stage.wins.some(w=>w.name===s.name))li.classList.add("got");ul.append(li);}
-  const sec=el("section",undefined,"cs-inside");sec.append(el("h2","What is inside"),ul,el("p","This case gives back "+Math.round(p.average/p.price*100)+"% of its price on average, and most openings give less than that. 18+","cs-fine"),fairness(p));
+  const sec=el("section",undefined,"cs-inside");sec.append(el("h2","What is inside"),ul,el("p","This case gives back "+Math.round(p.average/p.price*100)+"% of its price on average, and most openings give less than that."+(p.until?" Its last day is "+day(p)+".":"")+" 18+","cs-fine"),fairness(p));
   const frame=box("cs-open cs-"+id,area,controls(p));
   v.replaceChildren(drops(),head,frame,sec);if(was)v.querySelector(".cs-fair").open=true;
  }

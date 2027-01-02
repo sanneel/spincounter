@@ -31,7 +31,7 @@ export const weekOf=at=>Math.floor((at/DAY+3)/7), weekStart=week=>(week*7-3)*DAY
 // cases: packs.json as parsed. rates() → what the house keeps of $1: {spin,duel}, for the page only.
 export function makeProgress({store,cases,config,rates=()=>({spin:0,duel:0}),now=()=>Date.now()}){
  const {db,tx}=store.money,byId=new Map(cases.map(c=>[c.id,c]));
- for(const id of [MISSION_CASE,...RANKS.map(r=>r[1]).filter(Boolean)])if(!byId.has(id))throw new Error('packs.json has no case "'+id+'", which ranks or missions give away');
+ for(const id of [MISSION_CASE,...RANKS.map(r=>r[1]).filter(Boolean)])if(!byId.has(id)||byId.get(id).until)throw new Error('packs.json has no lasting case "'+id+'", which ranks or missions give away');
  db.exec(`
   CREATE TABLE IF NOT EXISTS player_xp(user TEXT PRIMARY KEY,xp INTEGER NOT NULL,rank INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS mission_progress(user TEXT NOT NULL,week INTEGER NOT NULL,mission TEXT NOT NULL,n INTEGER NOT NULL,PRIMARY KEY(user,week,mission));

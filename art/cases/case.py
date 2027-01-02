@@ -204,8 +204,10 @@ k=LIGHT.get('key',1)
 area((-3.6,-5.6,4.8),(0,0,.9),2.6,560*k,(1,.97,.92));area((6.2,-1.6,3.2),(1.2,0,.9),2.2,270*k,(.86,.92,1));area((.5,3.4,5.2),(0,0,1.7),3.4,420*k);area((-.6,-7.5,1.1),(0,0,.7),4.5,110*k,(1,1,1),.7)
 cam=bpy.data.cameras.new('c');cam.lens=92;co=bpy.data.objects.new('c',cam);S.collection.objects.link(co);S.camera=co
 az,el,dist=math.radians(27),math.radians(15.5),11.2;tg=Vector(LIGHT.get('target',(.02,0,.9)))
+if 'strip' in LIGHT:cam.type='ORTHO';cam.ortho_scale=LIGHT['strip'];az=0;el=math.radians(8)
 co.location=tg+Vector((math.sin(az)*math.cos(el),-math.cos(az)*math.cos(el),math.sin(el)))*dist;co.rotation_euler=(tg-co.location).to_track_quat('-Z','Y').to_euler()
 S.render.engine='CYCLES';C=S.cycles;C.device='CPU';C.samples=samples;C.use_denoising=True;C.denoiser='OPENIMAGEDENOISE';C.max_bounces=LIGHT.get('bounces',6);C.transmission_bounces=LIGHT.get('bounces',6);C.use_adaptive_sampling=True;C.adaptive_threshold=.02;C.caustics_reflective=False;C.caustics_refractive=False
 S.render.film_transparent=True;S.render.resolution_x=int(1380*scale);S.render.resolution_y=int(1002*scale);S.render.image_settings.file_format='PNG';S.render.image_settings.color_mode='RGBA'
+if 'strip' in LIGHT:S.render.resolution_y=int(170*scale)
 S.view_settings.view_transform='AgX';S.view_settings.look='AgX - Medium High Contrast';S.view_settings.exposure=LIGHT.get('exp',.25)
 S.render.filepath=os.path.abspath(name+'.png');bpy.ops.render.render(write_still=True)

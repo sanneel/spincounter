@@ -15,7 +15,9 @@ export function parsePacks(raw){
   names.add(p.id);
   if(!Number.isInteger(p.price)||p.price<1||p.price>1000)throw new Error(p.id+': price must be 1 to 1000');
   if(!Array.isArray(p.skins)||p.skins.length<3||new Set(p.skins.map(s=>s.name)).size!==p.skins.length)throw new Error(p.id+': needs at least 3 different skins');
-  return {id:p.id,name:p.name,price:p.price,skins:p.skins.map(s=>({name:s.name,image:s.image,rarity:s.rarity}))};
+  const until=p.until===undefined?null:Date.parse(p.until);
+  if(Number.isNaN(until))throw new Error(p.id+': until must be a date');
+  return {id:p.id,name:p.name,price:p.price,season:p.season||null,until,skins:p.skins.map(s=>({name:s.name,image:s.image,rarity:s.rarity}))};
  });
 }
 
@@ -51,7 +53,7 @@ export function parseTradeUrl(url,user){
  return m[0];
 }
 
-export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,playerKey=()=>null,free=null,log=console}){
+export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,playerKey=()=>null,free=null,now:clock=Date.now,log=console}){
  const {db,tx,credit,journal}=store.money;
  db.exec(`
   CREATE TABLE IF NOT EXISTS skins(id TEXT PRIMARY KEY,user TEXT NOT NULL,pack TEXT NOT NULL,name TEXT NOT NULL,image TEXT NOT NULL,rarity TEXT NOT NULL,price INTEGER NOT NULL,value INTEGER NOT NULL,
@@ -76,24 +78,26 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
   setUrl:db.prepare('INSERT INTO trade_urls(user,url) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET url=excluded.url'),
  };
  let offers=[],pricedAt=0,loading=null;
+ // a limited case ends at `until`; the skins won from it stay with their owners
+ const onSale=p=>!p.until||clock()<p.until;
 
  async function refresh(){
   if(loading)return loading;
   loading=(async()=>{
-   const cents=await supplier.prices([...new Set(packs.flatMap(p=>p.skins.map(s=>s.name)))]);
-   offers=packs.map(p=>{
+   const open=packs.filter(onSale),cents=await supplier.prices([...new Set(open.flatMap(p=>p.skins.map(s=>s.name)))]);
+   offers=open.map(p=>{
     const skins=p.skins.map(s=>({...s,value:Math.floor((cents.get(s.name)||0)/100)})).filter(s=>s.value>=1).sort((a,b)=>b.value-a.value);
     const chances=skins.length>=3?chancesFor(skins.map(s=>s.value),p.price):null;
     if(!chances)return null;
     const list=skins.map((s,i)=>({...s,chance:chances[i]}));
-    return {id:p.id,name:p.name,price:p.price,skins:list,average:list.reduce((n,s)=>n+s.value*s.chance,0)/CHANCE_TOTAL,
+    return {id:p.id,name:p.name,price:p.price,season:p.season??null,until:p.until??null,skins:list,average:list.reduce((n,s)=>n+s.value*s.chance,0)/CHANCE_TOTAL,
      rev:createHash('sha256').update(JSON.stringify(list.map(s=>[s.name,s.value,s.chance]))).digest('hex').slice(0,16)};
    }).filter(Boolean);
    pricedAt=Date.now();
   })().finally(()=>{loading=null;});
   return loading;
  }
- const fresh=()=>Date.now()-pricedAt<STALE_MS?offers:[];
+ const fresh=()=>Date.now()-pricedAt<STALE_MS?offers.filter(onSale):[];
  const card=r=>({id:r.id,pack:r.pack,name:r.name,image:r.image,rarity:r.rarity,value:r.value,status:r.status,note:r.note,at:r.at});
  function nextHash(user){
   let seed=q.seed.get(user)?.seed;
@@ -119,7 +123,7 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
    }
   },
   drops:live,
-  view:user=>({delivery,packs:fresh(),max:MAX_OPEN,drops:live(),...(user?{free:free?.left(user)??{},next:nextHash(user),skins:q.mine.all(user).map(card),tradeUrl:q.url.get(user)?.url??null}:{})}),
+  view:user=>({delivery,now:clock(),packs:fresh(),max:MAX_OPEN,drops:live(),...(user?{free:free?.left(user)??{},next:nextHash(user),skins:q.mine.all(user).map(card),tradeUrl:q.url.get(user)?.url??null}:{})}),
   // rev and next: what the player was looking at. If the chances moved, or this is the same click twice, nothing is taken.
   // gift: the case is one the player earned (progress.mjs), so nothing is paid.
   open(user,{pack,rev,next,count=1,gift=false}){
@@ -127,7 +131,7 @@ export function makePacks({store,supplier,packs,delivery=false,canOpen=()=>null,
    if(!Number.isInteger(count)||count<1||count>MAX_OPEN)throw fail(400,'Open 1 to '+MAX_OPEN+' cases at a time');
    if(gift&&(!free||count!==1))throw fail(400,'Free cases are opened one at a time');
    const p=fresh().find(x=>x.id===pack);
-   if(!p)throw fail(409,'That case is not on sale right now');
+   if(!p)throw fail(409,packs.some(x=>x.id===pack&&!onSale(x))?'That case was limited and has ended':'That case is not on sale right now');
    if(p.rev!==rev)throw fail(409,'Skin prices have just changed. Look at the new chances first.');
    if(nextHash(user)!==next)throw fail(409,'You just opened a case in another window. Try again.');
    const price=gift?0:p.price;

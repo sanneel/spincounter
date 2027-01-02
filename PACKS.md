@@ -3,7 +3,7 @@
 The site says cases; the code, the database and the settings say packs. A player pays SD, opens a case and gets one real CS2 skin. They can sell it for SD at once, keep it, or later have it sent to Steam. It works alone and on a phone, so the site has something to do when no table is waiting.
 
 ## Where the skins come from
-- `packs.json` lists eight cases (2 to 100 SD) with seven skins each: the exact market name, picture and rarity.
+- `packs.json` lists eight cases (2 to 100 SD) and the limited ones, with seven skins each: the exact market name, picture and rarity.
 - Prices come from CSBoard (https://csboard.com/v1/public/prices). This needs no key, but it also counts slow offers and runs a few percent low. With `CSBOARD_API_KEY` set, the price is the cheapest offer that can be bought and sent right now, and a skin with no such offer leaves the case until there is one. Prices are read every 10 minutes. If they are older than 6 hours, cases go off sale until prices are back.
 - The pictures in `public/assets/skins` are Valve's.
 
@@ -19,6 +19,11 @@ The site says cases; the code, the database and the settings say packs. A player
 
 ## Pictures
 `public/assets/cases/<id>.webp` is drawn in Blender by `art/cases/case.py`. A new case needs a look of its own in `art/cases/themes.py`; the box, latches and padlock stay the same.
+
+## Limited cases
+A case with `"until"` in `packs.json` is limited: the page shows LIMITED and the time left, grouped under its `"season"`. The server stops opening it at that moment, whatever the page shows. Skins won from it stay with their owners. Ranks and missions never give a limited case.
+
+The New Year special (Xmas, Gingerbread, Lights, Gift, Santa, Midnight) ends at `2027-01-14T20:00:00Z`, midnight in Tbilisi after the Old New Year. To bring a case back, set a new date; to end it early, set a past one.
 
 ## Live wins
 The strip on top shows the last 20 skins won, with the player's Steam name. It never holds a SteamID or the id of the skin. `GET /api/drops` is the same list.
