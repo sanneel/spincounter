@@ -7,7 +7,7 @@
  // text with a $ amount gets the coin icon (coin.js: coins)
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null){if(/\$\d/.test(text))n.append(window.coins(text));else n.textContent=text;}if(cls)n.className=cls;return n;};
  const cents=c=>"$"+(c/100).toFixed(2);
- const pct=x=>(x*100<1?(x*100).toFixed(1):Math.round(x*100))+"%";
+ const pct=x=>Number((x*100).toFixed(x<.001?2:1))+"%";
  const two=n=>String(n).padStart(2,"0");
  const left=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return two(Math.floor(s/3600))+":"+two(Math.floor(s/60)%60)+":"+two(s%60);};
  let data=null,tick=0,busy=false;

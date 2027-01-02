@@ -68,7 +68,7 @@
  function renderState(){
   const declined=data.status==="declined";
   set("stateTitle",declined?"Not approved":"In review");
-  set("stateText",declined?(data.note||"This channel doesn’t fit the program."):"We’re looking at your channel. Your rate will show here once you’re approved. You can download the banner now.");
+  set("stateText",declined?(data.note||"This channel doesn’t fit the program."):"We’re looking at your channel. Your code will show here once you’re approved. You can download the banner now.");
   const ch=el("div"),dd=el("dd");ch.append(el("dt","Channel"),dd);data.channels.forEach(c=>dd.append(out(c.url,PLATFORM[c.platform]+" "+c.name)));
   const co=el("div");co.append(el("dt","Contact"),el("dd",data.contact));
   const at=el("div");at.append(el("dt","Sent"),el("dd",day(data.applied)));
@@ -101,8 +101,11 @@
  const FILTERS=[["all","All"],["review","In review"],["counted","Counted"],["declined","Declined"]];
  function renderPartner(){
   const paused=data.status==="paused",min=data.program.minPayout,waiting=data.list.filter(v=>v.status==="review").length;
-  show("paused",paused);set("paused","Your account is paused, so you can’t add videos."+(data.note?" "+data.note:""));
-  show("videoForm",!paused);set("rate",usdt(data.rate)+" USDT");
+  show("paused",paused);set("paused","Your account is paused, so your code doesn’t work now."+(data.note?" "+data.note:""));
+  show("videoForm",!paused&&data.rate>0);
+  // a partner approved before codes came has one once the host saves it
+  show("codeBox",Boolean(data.code));set("code",data.code||"");
+  set("codeText",(data.playerBonus?"Players who use it get "+data.playerBonus+"% more on their first top-up. ":"")+"You earn "+data.share+"% of what we keep from their matches"+(data.rate?", and "+usdt(data.rate)+" USDT per 1,000 views":"")+".");set("rate",data.share+"%");
   for(const b of document.querySelectorAll("[data-count]")){b.textContent=waiting;b.hidden=!waiting;}
   // what is owed, and how far it is from the smallest payout
   const ready=data.balance>0&&data.balance>=min,goal=ready?"Ready for payout":usdt(min-data.balance)+" USDT to go until payout";
@@ -111,7 +114,7 @@
   set("goalText",ready&&!data.address?"Add your USDT address to get paid":goal);
   set("nextText",ready&&!data.address?"Add your USDT address to get paid":ready?"Ready. We send it to your address.":goal);
   set("purseLink",data.address?"Payouts":"Add address");
-  set("views",num(data.views));set("earned",usdt(data.earned));set("paid",usdt(data.paid));set("waiting",num(waiting));
+  set("players",num(data.players));set("paying",num(data.paying));set("earned",usdt(data.earned));set("paid",usdt(data.paid));
   const none="No videos yet. Post one with the banner, then paste its link at the top.";
   rows("latest",data.list.slice(0,5),none);show("allVideos",data.list.length>5);
   by("filters").replaceChildren(...FILTERS.map(([id,label])=>{const b=el("button",label);b.type="button";b.setAttribute("aria-pressed",String(filter===id));
@@ -128,7 +131,10 @@
  by("videoForm").onsubmit=e=>{e.preventDefault();send(e.target,"videoError","/api/partners/video",{url:by("videoUrl").value},()=>{by("videoUrl").value="";});};
  by("addrForm").onsubmit=e=>{e.preventDefault();send(e.target,"addrError","/api/partners/address",{address:by("addrInput").value.trim()},()=>{editAddr=false;by("addrInput").value="";});};
  by("addrEdit").onclick=()=>{editAddr=true;render();by("addrInput").focus();};
- by("addrCopy").onclick=async()=>{try{await navigator.clipboard.writeText(data.address);set("addrCopy","Copied");setTimeout(()=>set("addrCopy","Copy"),1500);}catch{getSelection().selectAllChildren(by("address"));}};
+ async function copy(id,text,shown){const was=by(id).textContent;try{await navigator.clipboard.writeText(text);if(was==="Copied")return;set(id,"Copied");setTimeout(()=>set(id,was),1500);}catch{getSelection().selectAllChildren(by(shown));}}
+ by("addrCopy").onclick=()=>copy("addrCopy",data.address,"address");
+ by("codeCopy").onclick=()=>copy("codeCopy",data.code,"code");
+ by("linkCopy").onclick=()=>copy("linkCopy",location.origin+"/r/"+data.code,"code");
  by("addrCancel").onclick=()=>{editAddr=false;show("addrError",false);render();};
 
  /* ---------- page ---------- */
@@ -137,7 +143,9 @@
   const partner=data?.status==="approved"||data?.status==="paused";
   if(partner||data?.status==="pending")applying=false;
   if(data&&!data.status&&!applying)return openApply();
-  let view=location.hash.slice(1);if(!VIEWS[view]||(!partner&&view!=="banner"))view="overview";
+  // videos are for partners who are also paid per view, or were
+  const views=partner&&(data.rate>0||data.list.length>0);
+  let view=location.hash.slice(1);if(!VIEWS[view]||(!partner&&view!=="banner")||(view==="videos"&&!views))view="overview";
   const gate=!partner&&view==="overview";
   show("who",Boolean(data));show("rateBox",partner);
   if(!partner)for(const id of ["videoForm","paused","videoError"])show(id,false);
@@ -145,6 +153,7 @@
    const a=by("avatar");a.replaceChildren();
    if(data.me.avatar){const i=el("img");i.src=data.me.avatar;i.alt="";i.referrerPolicy="no-referrer";a.append(i);}else a.textContent=data.me.name.charAt(0).toUpperCase();}
   for(const n of document.querySelectorAll("[data-partner]"))n.hidden=!partner;
+  for(const n of document.querySelectorAll("[data-views]"))n.hidden=!views;
   for(const n of document.querySelectorAll("[data-view]")){const on=n.dataset.view===view;n.classList.toggle("selected",on);on?n.setAttribute("aria-current","page"):n.removeAttribute("aria-current");}
   for(const k in VIEWS)show(VIEWS[k],k===view&&!gate);
   show("gate",gate&&(!signed||Boolean(data)));show("signedOut",!signed);show("apply",Boolean(data)&&applying);show("state",Boolean(data)&&!applying);

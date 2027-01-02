@@ -12,16 +12,16 @@ import {codeAt,counterAt,verify,parseSecret,base32Encode,base32Decode,newSecret}
 const quiet={error(){},log(){}};
 const IDS=Array.from({length:10},(_,i)=>'765611980000001'+String(i+1).padStart(2,'0'));
 
-test('the default wheel: 3x on 80% of spins, 90% of entries paid back, 10% to the house',()=>{
+test('the default wheel: 3x on 85% of spins, 85.85% of entries paid back, 14.15% to the house',()=>{
  const m=wheelMath(DEFAULT_WHEEL);
- assert.equal(DEFAULT_WHEEL.segments.find(s=>s.times===3).weight,8000);
- assert.ok(Math.abs(m.ev-3.6)<1e-9);assert.ok(Math.abs(m.rtp-0.9)<1e-9);assert.ok(Math.abs(m.edge-0.1)<1e-9);
- assert.equal(m.top,100);
- assert.deepEqual(DEFAULT_WHEEL.segments.map(s=>s.times),[3,4,5,10,50,100]);
+ assert.equal(DEFAULT_WHEEL.segments.find(s=>s.times===3).weight,8500);
+ assert.ok(Math.abs(m.ev-3.434)<1e-9);assert.ok(Math.abs(m.rtp-0.8585)<1e-9);assert.ok(Math.abs(m.edge-0.1415)<1e-9);
+ assert.equal(m.top,50);
+ assert.deepEqual(DEFAULT_WHEEL.segments.map(s=>s.times),[3,4,5,10,50]);
  // 20,000 spins land close to the configured chances
  const seed=newSeed(),seen=new Map();
  for(let i=0;i<20000;i++){const r=spin(DEFAULT_WHEEL,seed,'m'+i);seen.set(r.times,(seen.get(r.times)||0)+1);}
- assert.ok(Math.abs(seen.get(3)/20000-0.8)<0.015,'3x near 80%');
+ assert.ok(Math.abs(seen.get(3)/20000-0.85)<0.015,'3x near 85%');
  assert.throws(()=>parseWheel({segments:[{times:3,weight:9000}]}),/100%/);
  assert.throws(()=>parseWheel({segments:[{times:3,weight:5000},{times:3,weight:5000}]}),/once/);
  assert.deepEqual(parseWheel({segments:[{times:10,weight:1000},{times:3,weight:9000}]}).segments.map(s=>s.times),[3,10]);
@@ -104,7 +104,7 @@ test('back office: host only; ban stops a player from playing and unban lets the
  assert.equal((await get('/api/admin/overview',b)).status,404,'others are told it does not exist');
  const ov=(await get('/api/admin/overview',host)).body;
  assert.equal(ov.days.length,30);assert.ok(ov.days.at(-1).at<=Date.now()&&ov.days.at(-1).at>Date.now()-864e5,'the last bar is today');
- assert.ok(Math.abs(ov.wheel.rtp-0.9)<1e-9);assert.equal(ov.flags.tagged,1);assert.equal(ov.sources.faceit,'fixture');
+ assert.ok(Math.abs(ov.wheel.rtp-0.8585)<1e-9);assert.equal(ov.flags.tagged,1);assert.equal(ov.sources.faceit,'fixture');
  const flagged=(await get('/api/admin/players?filter=flagged',host)).body.players;
  assert.deepEqual(flagged.map(p=>p.user),[IDS[5]]);
  assert.equal((await post('/api/admin/ban',b,{user:IDS[2],reason:'x'})).status,404);

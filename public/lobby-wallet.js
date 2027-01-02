@@ -121,7 +121,7 @@
   if(o){
    by("wlBar").style.width=Math.round(100*(o.wagerTotal-o.wagerLeft)/o.wagerTotal)+"%";
    by("wlLeft").textContent=money(o.wagerLeft)+" of SpinCounter entries left by "+new Date(o.expires).toLocaleDateString("en-GB",{day:"numeric",month:"short"})+". Then up to "+money(o.cashCap)+" becomes cash.";
-   by("wlTerms").replaceChildren(...window.promoTerms(promo,money).bonus.map(t=>el("li",t)));
+   by("wlTerms").replaceChildren(...window.promoTerms(promo,money).running.map(t=>el("li",t)));
   }
  }
  async function load(){

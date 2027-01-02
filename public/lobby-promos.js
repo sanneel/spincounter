@@ -7,26 +7,25 @@
  // text with a $ amount gets the coin icon (coin.js: coins)
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null){if(/\$\d/.test(text))n.append(window.coins(text));else n.textContent=text;}if(cls)n.className=cls;return n;};
  const money=n=>"$"+Number(n).toLocaleString("en-US");
- const pct=x=>(x*100<1?(x*100).toFixed(1):Math.round(x*100))+"%";
+ // with cents where there are any: $50, $1.50
+ const money2=n=>"$"+Number(n).toLocaleString("en-US",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+ const topPrize=p=>Math.max(...p.depositWheel.prizes.map(x=>x.percent));
+ const pct=x=>Number((x*100).toFixed(x<.001?2:1))+"%";
  async function post(path,body){const r=await fetch(path,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-spin-action":"1"},body:JSON.stringify(body)});const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||"HTTP "+r.status);return b;}
  const btn=(text,href,ghost)=>{const a=el("a",text,"promo-btn"+(ghost?" ghost":""));a.href=href;return a;};
+ // the same without the coin icon: "$20" stays as it is written (coin.js looks for "$1" in one piece)
+ const plain=(tag,text,cls)=>{const n=document.createElement(tag);n.append(...String(text).split(/(?<=\$)/));if(cls)n.className=cls;return n;};
  const signIn=()=>btn("Sign in with Steam","/auth/steam");
 
  const CATS=[["all","All"],["bonus","Bonuses"],["invite","Invite"],["cup","Tournaments"]];
  // Each promotion: banner art, category, card text (mark is the large word on it), and its page: lead text, call to action, rules.
  const PROMOS=[
-  {id:"wheel",cat:"bonus",title:"Top Up wheel",art:"/assets/promo/promo-hero.avif",
-   mark:p=>money(Math.max(...p.depositWheel.prizes.map(x=>x.amount))),
+  {id:"wheel",cat:"bonus",title:"Deposit bonus",art:"/assets/promo/deposit-card.avif",
+   mark:p=>topPrize(p)+"%",
    on:p=>Boolean(p.depositWheel?.on),
-   big:p=>"A spin for every "+money(p.depositWheel.minDeposit)+"+ top-up. Win up to "+money(Math.max(...p.depositWheel.prizes.map(x=>x.amount)))+" in bonus.",
+   big:p=>"Deposit "+p.depositWheel.minDeposit+" USD or more, play it, spin",
    tag:p=>p.signedIn&&p.depositWheel.spins?p.depositWheel.spins+(p.depositWheel.spins===1?" spin ready":" spins ready"):null,
-   lead:p=>{const w=p.depositWheel;return "Top up "+money(w.minDeposit)+" or more and the wheel is yours to spin. Every prize is a bonus for SpinCounter entries, from "+money(Math.min(...w.prizes.map(x=>x.amount)))+" up to "+money(Math.max(...w.prizes.map(x=>x.amount)))+". Up to "+w.maxPerDay+" spins every 24 hours.";},
-   facts:p=>{const w=p.depositWheel;return [money(w.minDeposit)+"+ top-up","Up to "+w.maxPerDay+" spins a day","Play "+w.wager+"× in "+w.days+" days"];},
-   cta:p=>wheelWidget(p),
-   rules:p=>window.promoTerms(p,money).wheel,
-   extra:p=>{const t=el("table","","promo-odds"),h=el("tr");h.append(el("th","Prize"),el("th","Chance"));t.append(h);
-    for(const x of [...p.depositWheel.prizes].sort((a,b)=>a.amount-b.amount)){const tr=el("tr");tr.append(el("td",money(x.amount)+" bonus"),el("td",pct(x.chance)));t.append(tr);}
-    return t;}},
+   page:p=>wheelPage(p)},
   {id:"welcome",cat:"bonus",title:"Welcome bonus",art:"/assets/promo/topup-mask.avif",
    mark:p=>"+"+p.firstDeposit.percent+"%",
    on:p=>p.firstDeposit.on&&p.realMoney,
@@ -76,52 +75,112 @@
  ];
 
  /* ---------- the deposit wheel ---------- */
- let turned=0;
- function wheelSvg(prizes){
-  const n=prizes.length,step=360/n,r=100,ns="http://www.w3.org/2000/svg",top=Math.max(...prizes.map(p=>p.amount));
-  const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","-110 -110 220 220");svg.setAttribute("class","wheel-svg");
-  const g=document.createElementNS(ns,"g");g.setAttribute("class","wheel-rot");g.style.transform="rotate("+turned+"deg)";
-  const pt=(deg,rad)=>{const a=(deg-90)*Math.PI/180;return [rad*Math.cos(a),rad*Math.sin(a)];};
+ const NS="http://www.w3.org/2000/svg";
+ const svgEl=(tag,attrs,...kids)=>{const n=document.createElementNS(NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);n.append(...kids);return n;};
+ const pt=(deg,rad)=>{const a=(deg-90)*Math.PI/180;return (rad*Math.cos(a)).toFixed(2)+" "+(rad*Math.sin(a)).toFixed(2);};
+ // a piece of a ring, from one angle and radius to the other
+ const ringPart=(a,b,r1,r2)=>"M"+pt(a,r2)+"A"+r2+" "+r2+" 0 0 1 "+pt(b,r2)+"L"+pt(b,r1)+"A"+r1+" "+r1+" 0 0 0 "+pt(a,r1)+"Z";
+ const ORANGE=["#d9590d","#ff8f3c","#dd5f12","#ff7a2c"],DARK=["#1a1a1a","#3a3a3a","#1f1f1f","#303030"],PLATES=18;
+ let turned=0,pick=50;
+ // The first prize stands under the pointer, the others follow clockwise. Labels are drawn by setLabels.
+ function makeWheel(prizes){
+  const n=prizes.length,step=360/n,stage=el("div","","wheel-stage"),disc=el("div","","wheel-rot");
+  const tint=prizes.map((x,i)=>{const c=i%2?DARK:ORANGE;return [0,.38,.72,1].map((f,k)=>c[k]+" "+((i+f)*step).toFixed(2)+"deg").join(",");});
+  disc.style.background="conic-gradient(from "+-step/2+"deg,"+tint.join(",")+")";
+  const face=svgEl("svg",{viewBox:"-100 -100 200 200","aria-hidden":"true"});
   prizes.forEach((x,i)=>{
-   const [x1,y1]=pt(i*step,r),[x2,y2]=pt((i+1)*step,r);
-   const path=document.createElementNS(ns,"path");path.setAttribute("d","M0 0L"+x1+" "+y1+"A"+r+" "+r+" 0 0 1 "+x2+" "+y2+"Z");
-   path.setAttribute("class","seg "+(i%2?"b":"a")+(x.amount===top?" top":""));g.append(path);
-   const [tx,ty]=pt((i+.5)*step,70),t=document.createElementNS(ns,"text"),at=document.createElementNS(ns,"g");
-   // the label turns against the wheel (turnWheel), so it is always upright
-   at.setAttribute("transform","translate("+tx+" "+ty+")");t.setAttribute("class","wtext");t.style.transform="rotate("+-turned+"deg)";t.textContent=money(x.amount);at.append(t);g.append(at);
+   const [tx,ty]=pt(i*step,66).split(" "),t=svgEl("g",{class:"wtext"},svgEl("text",{transform:"scale(.76 1.12)"})),seg=svgEl("g",{class:"seg "+(i%2?"b":"a")});
+   seg.append(svgEl("path",{d:"M0 0L"+pt((i-.5)*step,100)+"A100 100 0 0 1 "+pt((i+.5)*step,100)+"Z"}),svgEl("g",{transform:"translate("+tx+" "+ty+")"},t));face.append(seg);
   });
-  const hub=document.createElementNS(ns,"circle");hub.setAttribute("r","18");hub.setAttribute("class","hub");g.append(hub);
-  const rim=document.createElementNS(ns,"circle");rim.setAttribute("r","103");rim.setAttribute("class","rim");
-  const ptr=document.createElementNS(ns,"path");ptr.setAttribute("d","M-10 -114L10 -114L0 -92Z");ptr.setAttribute("class","ptr");
-  svg.append(rim,g,ptr);return svg;
- }
- function turnWheel(svg,deg,transition){
-  for(const x of svg.querySelectorAll(".wheel-rot,.wtext")){x.style.transition=transition;x.style.transform="rotate("+(x.classList.contains("wtext")?-deg:deg)+"deg)";}
- }
- function wheelWidget(p){
-  const w=p.depositWheel,box=el("div","","promo-cta wheel-cta");
-  const stage=el("div","","wheel-stage");stage.append(wheelSvg(w.prizes));
-  const side=el("div","","wheel-side"),msg=el("p","","promo-note");
-  if(!p.signedIn){side.append(el("b","Sign in to spin","wheel-count"),signIn());}
-  else if(!w.spins){side.append(el("b","No spins yet","wheel-count"),el("p","Top up "+money(w.minDeposit)+" or more to get a spin.","promo-note"),btn("Top up "+money(w.minDeposit)+"+","/wallet"));}
-  else{
-   const go=el("button","Spin","promo-btn big");go.type="button";
-   go.onclick=async()=>{
-    go.disabled=true;msg.textContent="";
-    try{
-     const r=await post("/api/promo/spin",{}),step=360/w.prizes.length;
-     // land the middle of the winning segment under the pointer, after a few full turns
-     const target=360-(r.segment+.5)*step+(Math.random()-.5)*step*.6;
-     turned+=360*6+((target-turned%360)+360)%360;
-     turnWheel(stage,turned,"transform 4.6s cubic-bezier(.12,.6,.1,1)");
-     setTimeout(()=>{msg.replaceChildren(window.coins("You won "+money(r.prize)+" in bonus."));msg.classList.add("win");setTimeout(()=>setData(r.view),1800);},4700);
-    }catch(x){msg.textContent=x.message;go.disabled=false;}
-   };
-   side.append(el("b",w.spins+(w.spins===1?" spin ready":" spins ready"),"wheel-count"),go);
+  disc.append(face);
+  const rim=svgEl("svg",{viewBox:"-120 -120 240 240",class:"wheel-rim","aria-hidden":"true"});
+  for(let i=0;i<PLATES;i++){
+   const at=(i+.5)*360/PLATES,[x,y]=pt(at,109).split(" "),bulb=svgEl("circle",{cx:x,cy:y,r:1.7,class:"bulb"});
+   bulb.style.animationDelay=(i*.1-1.8).toFixed(1)+"s";
+   rim.append(svgEl("path",{d:ringPart(at-5.8,at+5.8,103.5,114.5),class:"plate"}),bulb);
   }
-  if(w.last?.length)side.append(el("p","Your last spins: "+w.last.map(x=>money(x.prize)).join(", "),"promo-note dim"));
-  side.append(msg);
-  box.append(stage,side);return box;
+  const hub=el("div","","wheel-hub");hub.append(el("i"));
+  const ptr=svgEl("svg",{viewBox:"0 0 40 60",class:"wheel-ptr","aria-hidden":"true"},svgEl("path",{d:"M2 2H38L33.5 33 20 58 6.5 33Z"}),svgEl("circle",{cx:20,cy:15,r:5.5}));
+  stage.append(rim,disc,hub,ptr);turnWheel(stage,turned,"none");return stage;
+ }
+ // of: the deposit, in dollars, that the prizes are a percent of
+ function setLabels(stage,prizes,of){
+  stage.querySelectorAll(".wtext text").forEach((t,i)=>{const s=money2(prizes[i].percent*of/100);t.textContent=s;t.classList.toggle("long",s.length>4);});
+  stage.setAttribute("role","img");stage.setAttribute("aria-label","Prizes for a $"+of+" deposit: "+prizes.map(x=>money2(x.percent*of/100)).join(", "));
+ }
+ // the labels turn against the wheel, so they are always upright
+ function turnWheel(stage,deg,transition){
+  for(const x of stage.querySelectorAll(".wheel-rot,.wtext")){x.style.transition=transition;x.style.transform="rotate("+(x.classList.contains("wtext")?-deg:deg)+"deg)";}
+ }
+ // while the wheel turns, every border that passes knocks the pointer
+ function knock(stage,step){
+  const disc=stage.querySelector(".wheel-rot"),ptr=stage.querySelector(".wheel-ptr");let last=null,bent=0;
+  const frame=()=>{
+   if(!stage.classList.contains("turning")||!stage.isConnected){ptr.style.transform="";return;}
+   const m=new DOMMatrix(getComputedStyle(disc).transform),at=Math.floor(((Math.atan2(m.b,m.a)*180/Math.PI+360)%360+step/2)/step);
+   bent=last!==null&&at!==last?-20:bent*.84;last=at;ptr.style.transform="rotate("+bent.toFixed(1)+"deg)";requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+ }
+ const shortDay=at=>new Date(at).toLocaleDateString("en-GB",{day:"numeric",month:"short"});
+ function wheelPage(p){
+  const w=p.depositWheel,prizes=w.prizes,step=360/prizes.length,ready=p.signedIn&&w.spins>0,playing=p.signedIn&&!ready&&w.playing;
+  const banner=el("div","","promo-banner dep-banner"),img=el("img");
+  img.src="/assets/promo/deposit-bonus.avif";img.srcset="/assets/promo/deposit-bonus-800.avif 800w, /assets/promo/deposit-bonus.avif 1332w";img.sizes="(max-width:760px) 130vw, 80vw";img.alt="Deposit bonus";banner.append(img);
+  // before a deposit the player can look at the prizes of different ones
+  const sums=[...new Set([w.minDeposit,50,w.cap])].filter(n=>n>=w.minDeposit&&n<=w.cap).sort((a,b)=>a-b);
+  if(!sums.includes(pick))pick=sums.at(-1);
+  const of=()=>ready?w.of:playing?Math.min(w.cap,playing.deposit):pick,paid=()=>playing?playing.deposit:of();
+  const at=ready?3:playing?2:1,steps=el("ol","","dep-steps"),names=[()=>"Deposit $"+paid(),()=>"Play $"+paid(),()=>"Spin for a bonus"];
+  const play=el("section","","dep-play"),stage=makeWheel(prizes),msg=el("p","","dep-msg"),under=el("p","","dep-under");msg.setAttribute("role","status");
+  const odds=el("table","","promo-odds");
+  let go;
+  function label(){
+   steps.replaceChildren(...names.map((name,i)=>{
+    const li=el("li","",i+1<at?"done":i+1===at?"now":"");if(i+1===at)li.setAttribute("aria-current","step");
+    // the line after step 2 fills while the deposit is being played
+    const bar=el("i"),part=i+1<at?1:0;bar.style.setProperty("--part",i===1&&playing?(playing.deposit-playing.left)/playing.deposit:part);
+    li.append(el("b",i+1<at?"✓":String(i+1)),plain("span",name()));if(i<2)li.append(bar);return li;
+   }));
+   setLabels(stage,prizes,of());
+   if(go?.dataset.pay)go.replaceChildren(...plain("span","Deposit $"+pick).childNodes);
+   const head=el("tr");head.append(el("th","Prize"),el("th","Share"),el("th","Chance"));
+   odds.replaceChildren(head,...[...prizes].sort((a,b)=>a.percent-b.percent).map(x=>{const tr=el("tr");tr.append(plain("td",money2(x.percent*of()/100)),el("td",x.percent+"% of $"+of()),el("td",pct(x.chance)));tr.children[1].replaceChildren(...plain("span",x.percent+"% of $"+of()).childNodes);return tr;}));
+  }
+  play.append(steps,stage);
+  if(!ready&&!playing&&sums.length>1){
+   const row=el("div","","dep-sums");row.setAttribute("role","group");row.setAttribute("aria-label","Deposit");
+   for(const n of sums){const b=plain("button","$"+n);b.type="button";b.setAttribute("aria-pressed",String(n===pick));
+    b.onclick=()=>{pick=n;for(const x of row.children)x.setAttribute("aria-pressed",String(x===b));stage.classList.remove("swap");void stage.offsetWidth;stage.classList.add("swap");label();};row.append(b);}
+   play.append(row);
+  }
+  if(!p.signedIn){go=el("a","Sign in with Steam","dep-go");go.href="/auth/steam";}
+  else if(ready){go=el("button","Spin","dep-go");go.type="button";go.onclick=spin;stage.classList.add("ready");stage.onclick=()=>go.click();under.append(w.spins+(w.spins===1?" spin available":" spins available"));}
+  else if(playing){go=el("a","Play","dep-go");go.href="#/";under.append(...plain("span","$"+(playing.deposit-playing.left)+" of $"+playing.deposit+" played, until "+shortDay(playing.expires)).childNodes);}
+  else{go=el("button","","dep-go");go.type="button";go.dataset.pay="1";go.onclick=()=>window.spinDeposit?.open(null,pick);under.append("0 spins available");}
+  async function spin(){
+   if(go.disabled)return;go.disabled=true;msg.textContent="";
+   try{
+    const r=await post("/api/promo/spin",{});
+    // land the winning prize under the pointer, after a few full turns
+    const target=-r.segment*step+(Math.random()-.5)*step*.7;
+    turned+=360*6+((target-turned)%360+360)%360;
+    stage.classList.remove("ready");stage.classList.add("turning");under.textContent=w.spins-1+(w.spins===2?" spin available":" spins available");turnWheel(stage,turned,"transform 4.6s cubic-bezier(.12,.6,.1,1)");knock(stage,step);
+    setTimeout(()=>{
+     stage.classList.remove("turning");stage.classList.add("won");stage.querySelectorAll(".seg")[r.segment]?.classList.add("hit");
+     msg.replaceChildren(...plain("span","You won a $"+money2(r.prize).slice(1)+" bonus").childNodes);
+     window.spinRefresh?.();setTimeout(()=>setData(r.view),3200);
+    },4700);
+   }catch(x){msg.textContent=x.message;go.disabled=false;}
+  }
+  play.append(msg,go,under);
+  if(w.last?.length)play.append(plain("p","Your last spins: "+w.last.map(x=>money2(x.prize)).join(", "),"dep-under"));
+  label();
+  const rules=el("section","","dep-rules"),list=el("ol");
+  list.append(...window.promoTerms(p,money).wheelShort.map(t=>plain("li",t)));rules.append(el("h2","Rules"),list);
+  const fold=(name,...kids)=>{const d=el("details","","dep-fold"),box=el("div");box.append(...kids);d.append(el("summary",name),box);return d;};
+  const terms=el("ol");terms.append(...window.promoTerms(p,money).wheel.map(t=>plain("li",t)));
+  return [el("h1","Deposit bonus","sr-only"),banner,play,rules,fold("Prizes and odds",odds),fold("Full terms",terms)];
  }
 
  /* ---------- list and pages ---------- */
@@ -148,7 +207,9 @@
   return a;
  }
  function page(d){
-  const p=data,back=el("a","← Promotions","promo-back");back.href="#/promotions";
+  const p=data;
+  if(d.page){by("promosDetail").replaceChildren(...d.page(p));return;}
+  const back=el("a","← Promotions","promo-back");back.href="#/promotions";
   const body=el("div","","promo-body");
   const facts=el("ul","","promo-facts");facts.append(...d.facts(p).map(f=>el("li",f)));
   body.append(el("h1",d.title,"x promo-title"),el("p",d.lead(p),"promo-lead"),facts,d.cta(p));

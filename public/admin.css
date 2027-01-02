@@ -211,6 +211,8 @@ form.rules{grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
 /* Partners */
 .pa-tools{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .pa-tools input,.pay input{width:104px;height:36px;padding:0 10px}
+#paList .pa-tools input[type=number],#paApps .pa-tools input[type=number]{width:64px}
+#paList td:nth-child(2) a{white-space:nowrap}
 .bo-table .link{white-space:normal;overflow-wrap:anywhere}
 .bo-dialog.pay{width:min(520px,calc(100vw - 32px))}
 .pay code{display:block;min-height:0;margin:14px 0 18px;padding:12px 14px;font:600 14px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}

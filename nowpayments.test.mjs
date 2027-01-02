@@ -110,6 +110,7 @@ test('webhook finished: credited once, also when it is repeated or arrives twice
 
 test('the first top-up shows the bonus it brought; the next one brings none',async t=>{
  const {call,event,deposit,app}=await setup(t),shown=async d=>(await call(PLAYER,'/api/deposits')).body.deposits.find(x=>x.id===d.id).bonus;
+ assert.equal((await call(HOST,'/api/admin/promo',{config:{firstDeposit:{on:true}}})).status,200);
  assert.equal((await call(PLAYER,'/api/promo/optin',{offer:'first-deposit',on:true})).status,200);
  const d=await deposit(11);assert.equal(await shown(d),0);
  await event(d,'finished',{paid:11});await event(d,'finished',{paid:11});

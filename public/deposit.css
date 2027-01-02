@@ -1,6 +1,7 @@
 /* The top up window (deposit.js) and the withdraw window (lobby-wallet.js). */
 .dp-dialog{--orange:#ff7029;--hot:#ff8849;--mute:#aaa;--line:#2b2b2b;width:min(1040px,94vw);max-height:calc(100dvh - 32px);box-sizing:border-box;padding:0;border:0;border-radius:24px;background:#1a1a1a;color:#fff;font:500 15px/1.5 var(--text);overflow:auto}
 .dp-dialog::backdrop{background:#000c}
+.dp-bag.dp-coins{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:5px 12px 44px 2px;-webkit-mask:linear-gradient(#000 calc(100% - 48px),#0000);mask:linear-gradient(#000 calc(100% - 48px),#0000)}
 .dp-dialog[open]{animation:dp-in .22s cubic-bezier(.2,.9,.3,1)}
 @keyframes dp-in{from{opacity:0;transform:translateY(14px)}}
 .dp-dialog *{box-sizing:border-box}
@@ -27,16 +28,28 @@
 .dp-side{display:flex;flex-direction:column;gap:20px;padding:20px 24px;background:#121212}
 .dp-pay{display:flex;flex-direction:column;gap:12px;padding:20px 24px 24px;border-left:1px solid var(--line)}
 .dp-bar{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:0 6px 0 16px;border-radius:12px;background:#232323;color:#bbb}
-.dp-bar b{padding:7px 14px;border-radius:9px;background:var(--orange);color:#15100e;font-size:14px;font-weight:700;line-height:1.3}
+.dp-bar b{display:flex;align-items:center;gap:8px;padding:9px 18px;border-radius:9px;background:var(--orange);color:#15100e;font-size:16px;font-weight:700;line-height:1.2}
+.dp-ico svg{display:block;width:20px;height:20px}
+.dp-bar.two{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;min-height:54px;padding:5px;background:#0f0f0f}
+.dp-bar.two button{display:flex;align-items:center;justify-content:center;gap:10px;height:44px;padding:0;border:0;border-radius:9px;background:none;color:#8f8f8f;font-size:17px;font-weight:700;transition:background .2s,color .2s}
+.dp-bar.two button[aria-pressed=true]{background:var(--orange);color:#15100e}
 .dp-coins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .dp-coin{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:116px;padding:14px 8px 12px;border-radius:12px;background:#1f1f1f;text-align:center;cursor:pointer;transition:background .15s}
-.dp-coin:hover{background:#272727}
+label.dp-coin{min-height:132px;gap:4px;overflow:hidden;border-radius:10px;background:#1d1d1d;transition:background .2s,transform .22s cubic-bezier(.2,.9,.3,1.4),box-shadow .2s}
+label.dp-coin>*{position:relative}
+label.dp-coin span{flex-direction:column;gap:10px}
+label.dp-coin b{font-size:17px;font-weight:600}
+label.dp-coin .dp-mark{width:40px;height:40px;transition:transform .35s cubic-bezier(.2,.9,.3,1.6)}
+/* the second line is the network; on the chosen tile, and under the pointer, the fee takes its place */
+label.dp-coin :is(small,em){grid-area:auto;height:18px;font-size:13px;line-height:18px;transition:transform .22s,opacity .22s}
+label.dp-coin em{margin-top:-22px;transform:translateY(10px);opacity:0}
+label.dp-coin:has(:checked) small{transform:translateY(-10px);opacity:0}
+label.dp-coin:has(:checked) em{transform:none;opacity:1;color:#ffb185}
 .dp-coin input{position:absolute;opacity:0;pointer-events:none}
-.dp-coin:has(:checked){background:linear-gradient(#26211e,#5a2c15);box-shadow:inset 0 0 0 1.5px var(--orange)}
+.dp-coin:has(:checked){background:linear-gradient(#211d1b,#5a2c15);box-shadow:inset 0 0 0 1.5px var(--orange)}
 .dp-coin:has(:checked) small{color:#ddc9be}
 .dp-coin span{display:flex;align-items:center;gap:9px}
 .dp-coin em{color:var(--hot);font-size:13px;font-style:normal;font-weight:600;line-height:1.2}
-.dp-coin small+em{margin-top:-6px}
 .dp-coin b,.dp-coinline b{font-size:21px;font-weight:700;line-height:1.2}
 .dp-open h3{margin-bottom:10px}
 .dp-open button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;margin-top:8px;padding:6px 16px 6px 10px;border:0;border-radius:12px;background:#1f1f1f;text-align:left}
@@ -46,6 +59,7 @@
 .dp-open b{color:var(--hot)}
 .dp-fine{color:var(--mute);font-size:13px;line-height:1.45}
 .dp-card{padding:16px;border-radius:14px;background:#262626}
+.dp-amount>i{transition:transform .25s,color .25s}
 .dp-amount{display:flex;align-items:center;gap:9px;height:64px;padding:0 16px;border-radius:12px;background:#141414;box-shadow:inset 0 0 0 1.5px var(--orange);cursor:text}
 .dp-amount:focus-within{box-shadow:inset 0 0 0 2px var(--hot),0 0 0 3px #ff702933}
 .dp-amount.bad{box-shadow:inset 0 0 0 2px #e5484d}
@@ -53,7 +67,7 @@
 .dp-amount input{flex:1;width:100%;min-width:0;padding:0;border:0;outline:0;background:none;font-variant-numeric:tabular-nums}
 .dp-amount small{flex:none}
 .dp-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
-.dp-quick button{height:40px;padding:0;border:0;border-radius:10px;background:#343434;font-size:14px;font-weight:700}
+.dp-quick button{height:38px;transition:background .2s,transform .2s,box-shadow .2s;padding:0;border:0;border-radius:10px;background:#343434;font-size:14px;font-weight:700}
 .dp-quick button:hover{background:#404040}
 .dp-quick button[aria-pressed=true]{background:#fff;color:#111}
 .dp-quick i{margin-right:3px;color:var(--hot)}
@@ -73,22 +87,42 @@
 .dp-bonus details{margin-top:10px;font-size:13px}
 .dp-bonus summary{width:max-content;cursor:pointer;text-decoration:underline}
 .dp-bonus ul{display:grid;gap:5px;margin:8px 0 0;padding-left:18px}
+/* a creator's code: a ticket, torn off at the dashed line */
+.dp-code{--notch:#0000 11px,#000 11.5px;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:16px 0 16px 28px;border-radius:12px;background:radial-gradient(220px circle at var(--mx,80%) var(--my,0),#a8501f99,#0000),linear-gradient(100deg,#5a2c17,#3c1d10);
+ -webkit-mask:radial-gradient(circle at 0 50%,var(--notch)) 0 0/51% 100% no-repeat,radial-gradient(circle at 100% 50%,var(--notch)) 100% 0/51% 100% no-repeat;mask:radial-gradient(circle at 0 50%,var(--notch)) 0 0/51% 100% no-repeat,radial-gradient(circle at 100% 50%,var(--notch)) 100% 0/51% 100% no-repeat}
+.dp-code>div{min-width:0;padding-right:20px}
+.dp-code span{display:block;font-weight:600;line-height:1.3}
+.dp-dialog .dp-code p{display:flex;align-items:baseline;gap:10px;margin-top:2px}
+.dp-code p b{font-size:20px;font-weight:800;letter-spacing:.03em;line-height:1.3}
+.dp-code em{color:#ffb185;font-style:normal;font-weight:700}
+.dp-code input{width:100%;height:34px;margin-top:2px;padding:0 4px;border:0;border-bottom:1.5px solid #ffffffb3;border-radius:0;outline:0;background:linear-gradient(var(--hot),var(--hot)) 0 100%/0 2px no-repeat;color:#fff;font:600 16px/1 Club,sans-serif;text-transform:uppercase;transition:background-size .3s,border-color .2s}
+.dp-code input::placeholder{color:#cdb3a6;font-weight:500;text-transform:none}
+.dp-code input:is(:hover,:focus){background-size:100% 2px}
+.dp-code input:focus{border-color:#0000}
+.dp-dialog .dp-code small{display:block;margin-top:6px;color:#ffb3bd}
+.dp-dialog .dp-code small:empty{display:none}
+.dp-dialog .dp-apply{align-self:center;position:relative;min-width:96px;height:44px;margin:0 26px 0 24px;padding:0 20px;border:1.5px solid var(--hot);border-radius:12px;background:linear-gradient(var(--orange),var(--orange)) 0 0/0 100% no-repeat;color:#ffa26c;font-weight:700;transition:background-size .28s cubic-bezier(.2,.8,.2,1),color .2s,transform .15s}
+.dp-apply::before{content:"";position:absolute;left:-26px;top:-16px;bottom:-16px;border-left:1.5px dashed #ffffffa6}
+.dp-dialog .dp-apply:hover:not(:disabled){background-size:100% 100%;color:#15100e}
+.dp-code details{margin-top:4px;color:#e0c4b6;font-size:13px}
+.dp-code summary{width:max-content;cursor:pointer;text-decoration:underline}
+.dp-code ul{display:grid;gap:5px;margin:8px 0 0;padding-left:18px}
+.dp-note-row{margin-top:auto}
+.dp-note-row:empty{display:none}
+.dp-spin{color:#ccc;font-size:13px;line-height:1.4}
+.dp-note-row:not(:empty)+.dp-total{margin-top:0}
 .dp-total{margin-top:auto;border-radius:14px;background:#262626}
 .dp-get{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:72px;padding:12px 16px}
 .dp-get>span{display:grid;line-height:1.35}
 .dp-get>span+span{justify-items:end;white-space:nowrap}
 .dp-get strong{font-size:26px;font-weight:700;line-height:1.1}
 .dp-get>span+span small{color:var(--hot)}
-.dp-dialog .dp-go{display:block;width:100%;min-height:54px;padding:0 20px;border:0;border-radius:14px;background:var(--orange);color:#15100e;font:700 18px/1.2 var(--text)}
+.dp-dialog .dp-go{position:relative;overflow:hidden;transition:background .2s,transform .2s,box-shadow .25s;display:block;width:100%;min-height:54px;padding:0 20px;border:0;border-radius:14px;background:var(--orange);color:#15100e;font:700 18px/1.2 var(--text)}
 .dp-go i{margin-right:4px}
 .dp-dialog .dp-go:hover:not(:disabled){background:var(--hot)}
 .dp-dialog .dp-go:disabled{background:#3a3a3a;color:#bbb;cursor:default}
 
 /* paying with skins */
-.dp-ways{display:flex;gap:4px}
-.dp-ways button{padding:7px 16px;border:0;border-radius:99px;background:none;color:#ccc;font-size:14px;font-weight:700;line-height:1.3;transition:background .15s,color .15s}
-.dp-ways button:hover{background:#333;color:#fff}
-.dp-ways button[aria-pressed=true]{background:#fff;color:#111}
 .dp-dialog a:not(.dp-go,.dp-pill){color:var(--hot);text-decoration:underline}
 .dp-dialog a.dp-go{display:grid;place-items:center;text-decoration:none}
 .dp-dialog a:focus-visible,.dp-skin:has(:focus-visible){outline:2px solid var(--hot);outline-offset:2px}
@@ -228,8 +262,49 @@ div.dp-coin:hover{background:#1f1f1f}
  body:has(#tabbar) .dp-notes{bottom:calc(82px + env(safe-area-inset-bottom))}
 }
 
-/* tablets: four coins side by side are too narrow for their names */
-@media (min-width:761px) and (max-width:900px){.dp-coins{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* everything answers the pointer */
+.dp-get strong.pop{animation:dp-pop .32s cubic-bezier(.2,.9,.3,1.5)}
+@keyframes dp-pop{0%{transform:scale(.82)}55%{transform:scale(1.12)}}
+@keyframes dp-tilt{30%{transform:rotate(-10deg) scale(1.12)}65%{transform:rotate(7deg) scale(1.1)}}
+@keyframes dp-flip{to{transform:rotateY(360deg)}}
+@media (hover:hover){
+ .dp-head button{transition:background .2s,color .2s,transform .3s cubic-bezier(.2,.9,.3,1.4)}
+ .dp-head .dp-close:hover{transform:rotate(90deg)}
+ .dp-head .dp-back:hover{transform:translateX(-3px)}
+ .dp-bar.two button:hover:not([aria-pressed=true]){background:#232323;color:#fff}
+ .dp-bar :is(button,b):hover .dp-ico{animation:dp-tilt .5s}
+ label.dp-coin::before{content:"";position:absolute;inset:0;background:radial-gradient(130px circle at var(--mx,50%) var(--my,50%),#ff702947,#0000);opacity:0;transition:opacity .25s}
+ label.dp-coin:hover{background:#232120;transform:translateY(-3px);box-shadow:inset 0 0 0 1.5px #ff702999,0 10px 22px #0008}
+ label.dp-coin:has(:checked):hover{background:linear-gradient(#26211e,#6b3418);box-shadow:inset 0 0 0 1.5px var(--hot),0 10px 24px #ff702933}
+ label.dp-coin:hover::before{opacity:1}
+ label.dp-coin:hover .dp-mark{transform:scale(1.16) rotate(-6deg)}
+ label.dp-coin:hover small{transform:translateY(-10px);opacity:0}
+ label.dp-coin:hover em{transform:none;opacity:1}
+ .dp-amount{transition:box-shadow .2s}
+ .dp-amount:hover:not(.bad,:focus-within){box-shadow:inset 0 0 0 2px var(--hot),0 0 22px #ff702926}
+ .dp-amount:hover>i{transform:scale(1.15) rotate(-8deg);color:var(--hot)}
+ .dp-quick button:hover{transform:translateY(-2px);background:radial-gradient(60px circle at var(--mx,50%) var(--my,50%),#ff70298c,#404040);box-shadow:0 6px 14px #0007}
+ .dp-quick button[aria-pressed=true]:hover{background:#fff}
+ .dp-code{transition:transform .25s}
+ .dp-code:hover{transform:scale(1.012)}
+ .dp-get .coin-ic{transition:transform .2s}
+ .dp-total:hover .coin-ic{animation:dp-flip .7s}
+ .dp-go::after{content:"";position:absolute;inset:0 auto 0 -45%;width:36%;background:linear-gradient(100deg,#fff0,#ffffff8c,#fff0);transform:skewX(-18deg);pointer-events:none}
+ .dp-dialog .dp-go:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 10px 30px #ff702959}
+ .dp-go:hover:not(:disabled)::after{left:115%;transition:left .65s ease-out}
+ .dp-open button{transition:background .2s,transform .2s}
+ .dp-open button:hover{transform:translateX(4px)}
+ .dp-skin{transition:background .15s,box-shadow .15s,transform .22s}
+ .dp-skin:hover{transform:translateY(-3px)}
+ .dp-pic img{transition:transform .35s cubic-bezier(.2,.9,.3,1.4)}
+ .dp-skin:hover .dp-pic img{transform:scale(1.1) rotate(-4deg)}
+ .dp-dialog .dp-pill{transition:background .2s,transform .2s}
+ .dp-dialog .dp-pill:hover{transform:translateY(-2px)}
+}
+.dp-dialog :is(.dp-go,.dp-apply,.dp-pill,.dp-quick button,label.dp-coin):active:not(:disabled){transform:scale(.97);transition-duration:.06s}
+
+/* tablets: the withdraw window's four coins side by side are too narrow for their names */
+@media (min-width:761px) and (max-width:900px){.dp-coins:not(.dp-bag){grid-template-columns:repeat(2,minmax(0,1fr))}label.dp-coin{min-height:112px}}
 @media (max-width:760px){
  /* phones: a sheet from the bottom, small enough to need no scrolling */
  .dp-dialog,.dp-dialog:has(.dp-order){width:100%;max-width:100%;max-height:100dvh;margin:auto 0 0;border-radius:20px 20px 0 0;font-size:14px}
@@ -239,9 +314,8 @@ div.dp-coin:hover{background:#1f1f1f}
  .dp-grid{display:block;min-height:0}
  .dp-side{gap:8px;padding:12px 16px}
  .dp-bar{display:none}
- .dp-bar.two{display:block;min-height:0;padding:4px}
- .dp-bar.two>span{display:none}
- .dp-ways button{flex:1}
+ .dp-bar.two{display:grid;min-height:0;padding:4px}
+ .dp-bar.two button{height:36px;font-size:15px}
  .dp-dialog[open]:has(.dp-long){height:100dvh;border-radius:0}
  .dp-long{display:flex;flex-direction:column}
  .dp-long .dp-side{flex:1;gap:10px}
@@ -267,8 +341,18 @@ div.dp-coin:hover{background:#1f1f1f}
  .dp-coin b{font-size:15px}
  .dp-coin small{font-size:12px}
  .dp-coin em{font-size:11px}
- .dp-coin small+em{margin-top:0}
  .dp-coin .dp-mark{width:22px;height:22px}
+ .dp-dialog label.dp-coin{min-height:88px;gap:1px}
+ label.dp-coin span{gap:5px}
+ label.dp-coin b{font-size:14px}
+ label.dp-coin .dp-mark{width:28px;height:28px}
+ label.dp-coin :is(small,em){font-size:12px;height:16px;line-height:16px}
+ label.dp-coin em{margin-top:-17px}
+ .dp-code{padding:10px 0 10px 22px}
+ .dp-code input{height:28px}
+ .dp-code p b{font-size:17px}
+ .dp-dialog .dp-apply{min-width:80px;height:36px;margin:0 20px 0 18px;padding:0 14px}
+ .dp-apply::before{left:-20px;top:-12px;bottom:-12px}
  /* the newest unpaid one; the wallet page lists them all */
  .dp-open :is(h3,button~button){display:none}
  .dp-open button{min-height:40px;margin:0;padding-block:4px}
