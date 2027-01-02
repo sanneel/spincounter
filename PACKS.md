@@ -6,7 +6,7 @@ The site says cases; the code, the database and the settings say packs. A player
 - `packs.json` lists 24 lasting cases (0.10 to 250 SD) and the limited ones, with seven or ten skins each: the exact market name, picture and rarity. `usd` is the price on the day the case was made, for local tests only.
 - A lasting case has a `category`: `budget`, `weapons`, `knives` or `classic`. The page groups and filters by it.
 - Prices come from CSBoard (https://csboard.com/v1/public/prices). This needs no key, but it also counts slow offers and runs a few percent low. With `CSBOARD_API_KEY` set, the price is the cheapest offer that can be bought and sent right now, and a skin with no such offer leaves the case until there is one. Each skin is then one request, about 250 in all. Prices are read every 10 minutes. If they are older than 6 hours, cases go off sale until prices are back.
-- The pictures are Valve's: in `public/assets/skins`, or straight from Steam's image server for the newer cases.
+- The pictures are Valve's, kept in `public/assets/skins` as AVIF. Steam's own are PNGs about ten times as large, so do not link to them.
 
 ## Chances
 - A skin is worth its CSBoard price in USD, to the cent.
@@ -20,7 +20,7 @@ The site says cases; the code, the database and the settings say packs. A player
 - The reel is only for show. The server has already picked the skin, and the skins rolling past are drawn with the same chances. Tap it to skip.
 
 ## Pictures
-`public/assets/cases/<id>.webp` is drawn in Blender by `art/cases/case.py`. A new case needs a look of its own in `art/cases/themes.py`; the box, latches and padlock stay the same. The 16 budget, weapon and knife cases are the first ones in new colours, painted by `art/cases/recolor.py`.
+`public/assets/cases/<id>.webp` is drawn in Blender by `art/cases/case.py`. After adding one, run `python art/cases/web.py`: it makes `<id>-sm.avif`, the light picture the cards use, and turns new skin pictures into AVIF. A new case needs a look of its own in `art/cases/themes.py`; the box, latches and padlock stay the same. The 16 budget, weapon and knife cases are the first ones in new colours, painted by `art/cases/recolor.py`.
 
 ## Limited cases
 A case with `"until"` in `packs.json` is limited: the page shows LIMITED and the time left, grouped under its `"season"`. The server stops opening it at that moment, whatever the page shows. Skins won from it stay with their owners. Ranks and missions never give a limited case.

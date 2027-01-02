@@ -31,7 +31,7 @@
  const pct=c=>Number((c/1000).toFixed(c<1000?3:2))+"%";
  const tone=s=>"r-"+s.rarity.toLowerCase().replace(/\W+/g,"-");
  const pic=(src,cls,now)=>{const i=el("img",undefined,cls);i.src=src;i.alt="";if(!now)i.loading="lazy";return i;};
- const crate=id=>"/assets/cases/"+id+".webp";
+ const crate=id=>"/assets/cases/"+id+".webp",crateSmall=id=>"/assets/cases/"+id+"-sm.avif";
  const names=n=>{const m=n.match(/^(★ )?(.*?) \| (.*) \((.*?)\)$/);return m?{gun:m[2],skin:m[3].replace(/^[^\x00-\x7f]+ \((.*)\)$/,"$1"),wear:m[4]}:{gun:n,skin:n,wear:""};};
  const still=matchMedia("(prefers-reduced-motion: reduce)");
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -60,8 +60,10 @@
   li.append(pic(s.image),box("sk-name",el("small",n.gun),el("b",n.skin),el("small",n.wear)),el("b",money(s.value),"sk-value"),...more);return li;
  }
  function card(p,eager=false){
-  const a=link(undefined,"cs-card cs-"+p.id,"#/cases/"+p.id),best=p.skins[0],free=data?.free?.[p.id];
-  a.append(box("cs-art",pic(crate(p.id),"cs-crate",eager),pic(best.image,"cs-best")),el("b",p.name,"cs-name"),el("span",money(p.price),"cs-price"));
+  const a=link(undefined,"cs-card cs-"+p.id,"#/cases/"+p.id),best=p.skins[0],free=data?.free?.[p.id],hidden=el("img",undefined,"cs-best");
+  // the best skin shows on hover only, so it is not loaded before that
+  hidden.alt="";a.addEventListener("pointerenter",()=>{hidden.src=best.image;},{once:true});
+  a.append(box("cs-art",pic(crateSmall(p.id),"cs-crate",eager),hidden),el("b",p.name,"cs-name"),el("span",money(p.price),"cs-price"));
   if(p.until)a.classList.add("limited");
   if(free)a.append(el("span",free>1?free+" free":"Free","cs-free"));
   a.setAttribute("aria-label",p.name+" case, "+sd(p.price)+", best skin "+sd(best.value)+(p.until?", limited":"")+(free?", "+free+" free":""));return a;
@@ -182,7 +184,7 @@
   by("caseCards").replaceChildren(...cards);
   const cta=document.querySelector(".cases-cta"),[back,front]=cta.querySelectorAll("img"),[a,b]=limited.length>1?limited.slice(-2):items.slice(-2).reverse();
   cta.classList.toggle("cs-winter",!!limited.length&&winter(limited[0]));
-  cta.querySelector("span").textContent=limited[0]?.season||"View collection";back.src=crate(a.id);front.src=crate((b||a).id);back.hidden=!b;
+  cta.querySelector("span").textContent=limited[0]?.season||"View collection";back.src=crateSmall(a.id);front.src=crateSmall((b||a).id);back.hidden=!b;
  }
 
  /* ---------- one case ---------- */
@@ -288,7 +290,7 @@
   const meta=box("cs-meta",box("cs-unit",el("span","Per case"),el("b",money(p.price))));
   if(p.until)meta.append(timer(p));
   const ul=el("ul",undefined,"sk-tiles");
-  for(const s of p.skins){const li=tile(s,el("span",pct(s.chance),"sk-chance"));if(stage.wins.some(w=>w.name===s.name))li.classList.add("got");ul.append(li);}
+  for(const s of p.skins){const li=tile(s,el("span",pct(s.chance),"sk-chance"));li.querySelector("img").loading="eager";if(stage.wins.some(w=>w.name===s.name))li.classList.add("got");ul.append(li);}
   const sec=el("section",undefined,"cs-inside"),title=el("h2","Case contents");title.prepend(icon("crate"));
   const info=el("p","This case gives back "+Math.round(p.average/p.price*100)+"% of its price on average, and most openings give less than that."+(p.until?" Last day: "+day(p)+" (Tbilisi).":"")+" 18+","cs-fine");
   sec.append(title,ul,fairness(p));

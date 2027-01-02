@@ -175,9 +175,7 @@ test('packs.json: real names, a picture for each, and chances that work at the s
   const cents=await prices.prices(p.skins.map(s=>s.name));
   const list=fitCase(p.skins.map(s=>({...s,value:cents.get(s.name)/100})),p.price);assert.equal(list?.length,p.skins.length,p.id);
   assert.ok(Math.abs(list.reduce((n,s)=>n+s.value*s.chance,0)/CHANCE_TOTAL/p.price-.9)<.001,p.id);
-  // other pictures come from Steam, from an address the page is allowed to load
-  for(const s of p.skins)if(!s.image.startsWith('/'))assert.match(s.image,/^https:\/\/community\.akamai\.steamstatic\.com\/economy\/image\/[\w-]+$/);
-  for(const f of [...p.skins.map(s=>s.image).filter(i=>i.startsWith('/')),'/assets/cases/'+p.id+'.webp'])assert.ok(existsSync(new URL('./public'+f,import.meta.url)),f);
+  for(const f of [...p.skins.map(s=>s.image),'/assets/cases/'+p.id+'.webp','/assets/cases/'+p.id+'-sm.avif'])assert.ok(existsSync(new URL('./public'+f,import.meta.url)),f);
  }
 });
 
@@ -242,5 +240,5 @@ test('over HTTP: sign-in needed, no other origin, and real skins never leave for
  assert.equal(r.view.balance,1000-p.price);assert.equal(r.view.skins[0].id,r.skins[0].id);
  assert.equal((await post('/api/packs/send',{id:r.skins[0].id,tradeUrl:URL_ME},{cookie})).status,409);
  assert.equal((await post('/api/admin/skin-approve',{id:r.skins[0].id},{cookie})).status,404);
- assert.equal((await fetch(base+r.skins[0].image)).headers.get('content-type'),'image/webp');
+ assert.equal((await fetch(base+r.skins[0].image)).headers.get('content-type'),'image/avif');
 });

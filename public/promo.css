@@ -58,7 +58,7 @@
 .sc-operator{background:
  linear-gradient(90deg,#0a0909f2,#100d0be0 23%,#130d08a6 44%,#150b0414 70%,#14090366),
  radial-gradient(ellipse 70% 100% at 85% 70%,#ff66003d,transparent),
- url(/assets/cases/armory.webp) center 47%/cover #100d0c}
+ url(/assets/cases/armory.avif) center 47%/cover #100d0c}
 .sc-operator:before{content:"";position:absolute;inset:0;z-index:-2;
  background:linear-gradient(111deg,transparent 5%,#ff924508 5% 8%,transparent 8% 10%,#ff924508 10% 19%,transparent 19% 73%,#ff7620cf 73% 82%,transparent 82% 83%,#ff752250 83% 85%,transparent 85%),
  radial-gradient(ellipse 60% 74% at 3% 116%,#c8521638,transparent)}
@@ -106,7 +106,7 @@
  .op-wheel{height:auto;width:39%;top:50%;translate:0 -50%}
 }
 @container banner (max-width:720px){
- .sc-operator{background-image:linear-gradient(90deg,#0a0909ee,#130d08bb 38%,#11080424 78%),url(/assets/cases/armory-sm.webp)}
+ .sc-operator{background-image:linear-gradient(90deg,#0a0909ee,#130d08bb 38%,#11080424 78%),url(/assets/cases/armory-sm.avif)}
  .sc-stage{height:clamp(182px,53cqw,270px)}
  .sc-image{width:64%;background-position:var(--phone,80%) 50%;mask-image:linear-gradient(90deg,transparent,#0006 32%,#000 58%)}
  .sc-copy{padding:0 0 18px 5%}
